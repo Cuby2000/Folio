@@ -21,7 +21,7 @@ final class HomeScreen extends LinearLayout {
     HomeScreen(Reader r){
         super(r);this.r=r;setOrientation(VERTICAL);setBackground(GlassUI.backdrop(r));
         LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
-        TextView brand=r.label("Folio",38,GlassUI.enabled()?GlassUI.DEEP:INK,true);brand.setTypeface(r.display);r.flex(header,brand);
+        TextView brand=r.label("Folio",38,GlassUI.deep(),true);brand.setTypeface(r.display);r.flex(header,brand);
         TextView back=r.actionButton(tr("Reader","Lector","Cititor","Lecture"),r::openReader,false);header.addView(back);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
@@ -29,17 +29,17 @@ final class HomeScreen extends LinearLayout {
         welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
         space(content,12);
         LinearLayout search=r.box(false);r.pad(search,10,3);search.setBackground(GlassUI.ripple(r,r.round(Color.WHITE,28)));search.setMinimumHeight(r.dp(52));
-        Icons magnifier=new Icons(r,"Search",GlassUI.enabled()?GlassUI.GREEN:INK);magnifier.setFocusable(false);magnifier.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);search.addView(magnifier,r.dp(32),r.dp(32));
+        Icons magnifier=new Icons(r,"Search",GlassUI.accent());magnifier.setFocusable(false);magnifier.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);search.addView(magnifier,r.dp(32),r.dp(32));
         String searchText=tr("Search books, features or help","Buscar libros, funciones o ayuda","Caută cărți, funcții sau ajutor","Chercher livres, fonctions ou aide");
         TextView hint=r.label(searchText,16,MUTED,false);hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.flex(search,hint);search.setContentDescription(searchText);search.setFocusable(true);search.setOnClickListener(v->r.help());content.addView(search,-1,-2);
         space(content,14);
-        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,28));resume.setElevation(GlassUI.enabled()?r.dp(4):0);r.pad(resume,18,16);content.addView(resume,-1,-2);
+        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,28));resume.setElevation(GlassUI.shadows()?r.dp(4):0);r.pad(resume,18,16);content.addView(resume,-1,-2);
         TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
         book=r.label("",23,Color.WHITE,true);book.setTypeface(r.display);r.pad(book,0,6);resume.addView(book,-1,-2);
         position=r.label("",15,0xffe1e7f0,false);resume.addView(position,-1,-2);
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
-        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.enabled()?GlassUI.gradient(r,22,0xfffffaf0,0xffe3eddc):r.round(0xffffd1ad,14)));resume.addView(continueButton,-1,-2);
+        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.themed(r,Themes.current(),false,22)));resume.addView(continueButton,-1,-2);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);resume.addView(listenButton,-1,-2);
         if(Ui.prefs().getBoolean("simpleHome",false)){
             for(String title:new String[]{"My library","Find books","Explore all features","Settings","Switch to full mode"}){
@@ -68,6 +68,7 @@ final class HomeScreen extends LinearLayout {
         pair(tile("Text",tr("Text size & style","Tamaño y estilo","Mărime și stil","Taille et style"),tr("Fonts, paper and size","Letras, papel y tamaño","Fonturi, hârtie și mărime","Polices, papier et taille"),r::appearance),
             tile("Saved audio",tr("Saved audiobooks","Audiolibros guardados","Cărți audio salvate","Livres audio enregistrés"),tr("Play saved recordings","Escucha grabaciones","Ascultă înregistrări","Écouter les enregistrements"),r::audioLibrary));
         heading(tr("More","Más","Mai multe","Plus"));
+        content.addView(r.actionButton(tr("Theme studio","Estudio de temas","Studio de teme","Atelier de thèmes"),r::interfaceStyle,false),-1,-2);space(content,8);
         pair(tile("Note",Ui.s(R.string.notes),tr("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),()->r.notes.open(Notebook.LIST)),
             tile("Reading tools",tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"),tr("More features and settings","Más funciones y ajustes","Alte funcții și setări","Autres fonctions et réglages"),r::allTools));
         pair(tile("Search",tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),tr("Find words in your notes","Encuentra palabras en tus notas","Găsește cuvinte în notițe","Trouver des mots dans vos notes"),()->{r.openReader();new ReadingTools(r).find();}),
@@ -110,11 +111,11 @@ final class HomeScreen extends LinearLayout {
         space(content,10);
     }
     private View tile(String icon,String title,String detail,Runnable action){
-        LinearLayout card=r.box(true);card.setGravity(Gravity.TOP);r.pad(card,14,14);card.setMinimumHeight(r.dp(116));
-        GradientDrawable bg=GlassUI.tile(r,icon);if(GlassUI.enabled())card.setElevation(r.dp(2));
+        LinearLayout card=r.box(true);card.setGravity(Gravity.TOP);r.pad(card,14,GlassUI.compact()?8:14);card.setMinimumHeight(r.dp(GlassUI.compact()?88:116));
+        GradientDrawable bg=GlassUI.tile(r,icon);if(GlassUI.shadows())card.setElevation(r.dp(2));
         card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20708098),bg,null));
-        Icons symbol=new Icons(r,icon,GlassUI.enabled()?GlassUI.GREEN:ORANGE);symbol.setFocusable(false);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(symbol,r.dp(36),r.dp(36));
+        Icons symbol=new Icons(r,icon,GlassUI.accent());symbol.setFocusable(false);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(symbol,r.dp(GlassUI.compact()?28:36),r.dp(GlassUI.compact()?28:36));
         TextView name=r.label(title,19,INK,true);r.pad(name,0,3);card.addView(name,-1,-2);
         TextView desc=r.label(detail,14,MUTED,false);card.addView(desc,-1,-2);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);desc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
