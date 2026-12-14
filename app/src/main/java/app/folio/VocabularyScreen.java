@@ -21,6 +21,7 @@ final class VocabularyScreen extends FolioScreen {
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());v.setPadding(i.left+r.dp(18),i.top+r.dp(12),i.right+r.dp(18),i.bottom+r.dp(12));return in;});
         LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Vocabulary notebook",25,INK,true));head.addView(r.actionButton("Back",this::dismiss,false));
         search=Controls.input(r);search.setSingleLine();search.setHint("Search saved words");root.addView(search,-1,-2);
+        root.addView(r.actionButton("Practice vocabulary",()->new Flashcards(r).show(),true),-1,-2);
         ScrollView sc=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);sc.addView(rows,-1,-2);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);Notebook.watch(search,this::render);render();
     }
