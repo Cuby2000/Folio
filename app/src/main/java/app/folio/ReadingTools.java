@@ -20,6 +20,8 @@ final class ReadingTools {
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_listening_tools)).setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).create();
+        button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
+        button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
         button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
         button(panel,Ui.s(R.string.import_files),()->{dialog.dismiss();Imports.prompt(r);});
         toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);

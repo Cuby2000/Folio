@@ -1,8 +1,21 @@
 # Folio for Android
 
-[Download Folio 1.7 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.7/downloads/Folio-1.7.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.6)
+[Download Folio 1.8 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.8/downloads/Folio-1.8.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.7)
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.7 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.8 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+
+## Notes and highlights in Folio 1.8
+
+**Hold a sentence** to pause narration and write a note on that passage. Choose gold, mint or lilac. You can also tap a color to highlight without typing. A colored mark stays beside the sentence during playback. Hold it again to edit the same note. For a thought about the entire book, tap **Notes → Book note**.
+
+- Open **Notes** beside the book title or in the sliders menu. Switch between **This book** and **All books**. The newest edits appear first. Search titles, quotes and your own words.
+- Tap a result and choose **Go to text** to return to its passage. Saved audio uses the source book’s sentence numbers, even for partial recordings. A translation has its own notes.
+- **Export** writes the current scope and search results as a UTF-8 text file with titles, locations and quotations. Clear the search and select **All books** to export everything.
+- **Delete** asks for confirmation. Removing a book keeps your notes in **All books**. You can still read, edit and export them. Jumping back requires the original library entry.
+
+Notes save on the phone after a short typing pause and when you leave the editor. Wait for **Saved on device** to confirm a write. If a save fails, retry before closing. Each note has its own versioned record. Folio queues writes in order, syncs a temporary file and replaces the previous copy atomically. Updates keep the app’s private data. Uninstalling or clearing storage deletes it. Export important notes for a separate readable copy.
+
+The interaction draws on [Google Play Books notes](https://support.google.com/googleplay/answer/3165868?hl=en). The combination of position and quote follows ideas from [Readium locators](https://readium.org/architecture/models/locators/) and [W3C annotation selectors](https://www.w3.org/TR/annotation-model/#text-quote-selector). The implementation follows Android guidance on [persistent storage](https://developer.android.com/topic/libraries/architecture/saving-states) and [atomic file writes](https://developer.android.com/reference/android/util/AtomicFile). The Java storage tests in `tests/NotesTest.java` exercise ordered updates, reopening, failure recovery, audio mapping, export and deletion.
 
 ## Language and document setup in Folio 1.7
 
@@ -59,7 +72,7 @@ There is no automatic eviction. Allow roughly 160–175 MB per hour per version 
 
 ## Listening tools
 
-Open **Tools** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Long-press a sentence to jump to its bookmark controls. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
+Open **Tools** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Hold a sentence and tap Bookmarks below the note editor to bookmark it. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
 
 ## Library and playback
 

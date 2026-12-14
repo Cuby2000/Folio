@@ -178,7 +178,7 @@ final class Bookshelf extends Dialog {
     }
     private void remove(String key){
         new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
-            .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list))
+            .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list)+" "+Ui.s(R.string.note_retained))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_remove_81),(d,i)->{
                 if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}
                 n.books.edit().remove(key).apply();

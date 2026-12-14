@@ -26,6 +26,7 @@ public class Reader extends Activity {
         if(n.archive!=null){n.message(Ui.s(R.string.ui_open_the_source_book_to_translate_it));return;}
         translator=new TranslateBook(this);translator.show();
     }
+    Notebook notes;
     String exportDir;
     boolean night;
     void audioLibrary(){
@@ -37,6 +38,7 @@ public class Reader extends Activity {
         if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
     }
     protected void onSaveInstanceState(Bundle out){
+        notes.state(out);
         out.putString("export",exportDir);super.onSaveInstanceState(out);
     }
     LinearLayout body;
@@ -142,6 +144,7 @@ public class Reader extends Activity {
         voice=chip(Ui.s(R.string.ui_voice),this::voices);
         voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
         voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
+        notes=new Notebook(this,b);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
         if(!Ui.prefs().getBoolean("firstImport",false)){
             Ui.prefs().edit().putBoolean("firstImport",true).apply();
@@ -156,6 +159,7 @@ public class Reader extends Activity {
     };
     AlertDialog importProgress;
     protected void onDestroy(){
+        if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
         if(recordings!=null && recordings.isShowing())recordings.dismiss();
@@ -189,12 +193,12 @@ public class Reader extends Activity {
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
-            shown=n.id;page=n.pos/PAGE;selected=-1;track();render();
+            shown=n.id;page=n.pos/PAGE;selected=-1;track();render();notes.refresh();
         }
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0){
-                current.setBackground(null);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
+                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
             }
             selected=n.pos;current=rows.get(selected%PAGE);
             current.setBackground(round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(night?Color.WHITE:INK);
@@ -204,6 +208,7 @@ public class Reader extends Activity {
             s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         current.setText(s);
         if(tracking && (changed || n.end>0))center();
+        notes.follow();
     }
     void center(){
         scroll.post(()->{
@@ -233,13 +238,15 @@ public class Reader extends Activity {
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+n.archive.voice+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
+        TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
+        pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
         if(n.archive==null)options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
             t.setTypeface(n.prefs.getBoolean("serif",true)?prose:regular);
-            t.setOnLongClickListener(v->{jump(index);new ReadingTools(this).bookmarks();return true;});
+            t.setOnLongClickListener(v->{notes.open(index);return true;});
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
             body.addView(t,-1,-2);rows.add(t);
@@ -277,6 +284,7 @@ public class Reader extends Activity {
         picker=new VoicePicker(this,n);
         picker.show();
     }
+    protected void onPause(){notes.flush();super.onPause();}
     protected void onStop(){
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
@@ -319,6 +327,7 @@ public class Reader extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==Notebook.EXPORT && result==RESULT_OK && data!=null && data.getData()!=null)notes.write(data.getData());
         if((request==41 || request==42) && result==RESULT_OK && data!=null)Imports.start(this,request,data);
         if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
             AudioLibrary.write(this,exportDir,data.getData());exportDir=null;
