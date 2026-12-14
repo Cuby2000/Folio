@@ -2,6 +2,10 @@ plugins { id 'com.android.application' version '8.7.3' }
 def previewKey = System.getenv('FOLIO_PREVIEW_KEYSTORE')
 def previewPassword = System.getenv('FOLIO_PREVIEW_PASSWORD')
 def persistentPreview = previewKey != null && previewPassword != null
+// Keep the same ID and signing certificate for all distributed builds.
+// CI run numbers increase within this workflow; reserve a range above legacy code 11.
+def runNumber = System.getenv('GITHUB_RUN_NUMBER')
+def updateCode = runNumber ? 1000 + Integer.parseInt(runNumber) : 12
 android {
     namespace 'app.folio'
     compileSdk 35
@@ -10,8 +14,8 @@ android {
         applicationId 'app.folio'
         minSdk 26
         targetSdk 35
-        versionCode 11
-        versionName '2.0'
+        versionCode updateCode
+        versionName '2.0.1'
         manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -27,10 +31,11 @@ android {
     }
     buildTypes {
         debug {
-            // A one-time new ID avoids overwriting old, randomly signed preview installations.
-            applicationIdSuffix persistentPreview ? '.preview2' : '.glass' + (System.getenv('GITHUB_RUN_ID') ?: 'local')
-            versionNameSuffix persistentPreview ? '-preview' : '-temporary'
-            manifestPlaceholders = [folioLabel: persistentPreview ? 'Folio Preview' : 'Folio Glass Preview']
+            // Retain the existing persistent preview identity for in-place updates.
+            // Unsigned CI/developer builds are test-only and never distributed.
+            applicationIdSuffix persistentPreview ? '.preview2' : '.dev'
+            versionNameSuffix persistentPreview ? '' : '-dev'
+            manifestPlaceholders = [folioLabel: persistentPreview ? 'Folio' : 'Folio Dev (test only)']
             if (persistentPreview) signingConfig signingConfigs.persistent
         }
     }
