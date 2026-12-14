@@ -476,8 +476,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Theme studio","Art & textures","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
-        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::interfaceStyle,this::visuals,this::customizeShortcuts,this::bookTrash,this::backup,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::tools,this::allTools};
+        String[] items={"Theme studio\nPersonalize colors and glass","Settings","Explore all features / Ask Folio","Choose a voice","Dictionary","Vocabulary notebook","Study this book","Downloads","Language resources","Saved audiobooks","Art & textures","Simple / full mode","Customize shortcuts","Backup and restore","Storage","Recently removed books","Diagnostics","Check for updates","All reading tools"};
+        Runnable[] actions={this::interfaceStyle,this::tools,this::help,this::voices,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::downloads,this::languageResources,this::audioLibrary,this::visuals,this::interfaceMode,this::customizeShortcuts,this::backup,this::storageSummary,this::bookTrash,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
