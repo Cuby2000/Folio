@@ -13,6 +13,7 @@ final class InkTools {
     final ArrayList<InkLayer> layers=new ArrayList<>();InkLayer last;
     boolean drawing,marker,eraser;int color=0xff245843,width=3;
     final Runnable begin;
+    java.util.function.Consumer<Boolean> onMode=on->{};
     InkTools(Reader r,Runnable begin){
         this.r=r;this.begin=begin;
         bar=r.box(true);r.pad(bar,8,4);GlassUI.raised(r,bar,18);
@@ -42,7 +43,7 @@ final class InkTools {
     }
     void toggle(){setDrawing(!drawing);}
     void setDrawing(boolean on){
-        if(on)begin.run();drawing=on;mode.setText(on?"Done / scroll":"Draw on page");controls.setVisibility(on?View.VISIBLE:View.GONE);
+        if(on)begin.run();drawing=on;onMode.accept(on);mode.setText(on?"Done / scroll":"Draw on page");controls.setVisibility(on?View.VISIBLE:View.GONE);
         for(InkLayer l:layers)l.invalidate();toolStatus();
     }
     void toolStatus(){status.setText(!drawing?"Read / scroll":eraser?"Eraser":marker?"Marker":"Pen · "+width);}
