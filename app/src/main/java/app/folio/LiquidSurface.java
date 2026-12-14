@@ -33,7 +33,7 @@ final class LiquidSurface extends Drawable {
             int ring=canvas.save();canvas.clipPath(rim);expanded.set(rect);expanded.inset(-edge,-edge);canvas.drawBitmap(image,null,expanded,paint);canvas.restoreToCount(ring);
         }
         // Retain readable dark labels even when underlying content is dark.
-        int tint=Math.max(58,Math.min(92,theme.opacity-8));
+        int tint=Math.max(55,Math.min(92,theme.opacity-12));
         paint.setColor(GlassUI.alpha(theme.surface,tint));canvas.drawRect(rect,paint);
         paint.setShader(new LinearGradient(rect.left,rect.top,rect.left,rect.bottom,new int[]{0x65ffffff,0x10ffffff,0x00ffffff,0x300e293d},new float[]{0,.22f,.70f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(rect,paint);paint.setShader(null);
