@@ -20,10 +20,7 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
     for item in src:
         if not item.isfile():continue
         name=item.name.split('/',1)[1]
-        if name=='model.int8.onnx':
-            with open(out/'model.xz','wb') as f:
-                subprocess.run(['xz','-6','-T2','-c'],input=src.extractfile(item).read(),stdout=f,check=True)
-        elif name=='voices.bin':
+        if name=='voices.bin':
             stride=510*256*4
             data=src.extractfile(item).read()
             assert len(data)==stride*54

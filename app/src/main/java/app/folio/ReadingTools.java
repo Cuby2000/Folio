@@ -20,6 +20,7 @@ final class ReadingTools {
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(r).setTitle("Listening tools").setView(scroll)
             .setPositiveButton("Done",null).create();
+        if(n.archive==null)button(panel,"Translate & listen",()->{dialog.dismiss();r.translate();});
         button(panel,"Find in this book",()->{dialog.dismiss();find();});
         button(panel,"Bookmarks  ·  "+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
         String timer=n.afterSentence?"After sentence":n.sleepAt==0?"Off":Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+" min left";

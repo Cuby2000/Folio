@@ -40,6 +40,8 @@ final class VoicePicker extends Dialog {
         resume=n.playing;
         selected=n.speaker;device=n.voice;
         language=selected==103?2:selected>=100?1:0;
+        if(selected<0 && "es".equals(n.language(n.id)))language=1;
+        if(selected<0 && "ro".equals(n.language(n.id)))language=2;
         selection=selected<0?"Phone voice":Neural.name(selected);
     }
     protected void onCreate(Bundle saved){
@@ -106,7 +108,7 @@ final class VoicePicker extends Dialog {
             chip.setSelected(i==language);
         }
         description.setText(phone?"Search installed offline voices. Tap play to hear the current sentence.":
-            language==0?"English · Tap play to compare offline voices.":language==1?
+            language==0?"English · Preview voices before using the shared offline pack.":language==1?
             "Spanish from Spain · Preview first. Luna and Sol share one offline download.":
             "Romanian · Preview Mihai before downloading for offline listening.");
         settings.setVisibility(phone?View.VISIBLE:View.GONE);

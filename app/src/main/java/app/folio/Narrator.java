@@ -39,6 +39,9 @@ public class Narrator extends Service {
     int[] order;
     String layout;
     File recordings(){return new File(getFilesDir(),"recordings");}
+    String family(String book){return prefs.getString("family."+book,book);}
+    String language(String book){return SAMPLE.equals(book)?"en":prefs.getString("lang."+book,"");}
+    String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
         String name=speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
@@ -81,7 +84,7 @@ public class Narrator extends Service {
         books=getSharedPreferences("books",0);
         neural=new Neural(this,main);
         speaker=prefs.getInt("neuralVoice",Locale.getDefault().getLanguage().equals("en")?3:-1);
-        if(speaker>=0)neural.warm(speaker);
+        if(speaker>=0 && VoicePacks.installed(getNoBackupFilesDir(),speaker))neural.warm(speaker);
         speed=prefs.getFloat("speed",1f);
         audio=getSystemService(AudioManager.class);
         lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:reading");
@@ -222,6 +225,9 @@ public class Narrator extends Service {
     }
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
+        if(speaker==-1 && ready && !family(id).equals(id) && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
+            message("Select a phone voice in "+TranslationJob.language(language(id))+" first.");return;
+        }
         if(speaker==-1 && !ready){
             phonePending=error==null;message(phonePending?"Preparing offline voices…":error);return;
         }

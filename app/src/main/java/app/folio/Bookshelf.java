@@ -161,7 +161,8 @@ final class Bookshelf extends Dialog {
         LinearLayout footer=r.box(false);card.addView(footer,-1,-2);
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
-        r.flex(footer,r.label(Neural.name(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
+        String lang=n.language(key);
+        r.flex(footer,r.label((lang.isEmpty()?"":TranslationJob.language(lang)+" · ")+Neural.name(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
     }
     private void rename(String key){
         EditText input=new EditText(r);input.setSingleLine();input.setText(title(key));input.selectAll();
@@ -182,7 +183,9 @@ final class Bookshelf extends Dialog {
                 android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);
                 for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done.","marks."})e.remove(prefix+key);
                 if(key.equals(n.id))e.putString("last",Narrator.SAMPLE);
-                e.apply();r.deleteFile(key);if(isShowing())render();
+                e.apply();r.deleteFile(key);
+                for(String file:r.fileList())if(file.startsWith("translation-"+key+"-"))r.deleteFile(file);
+                if(isShowing())render();
             }).show();
     }
 }

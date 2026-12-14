@@ -20,6 +20,12 @@ public class Reader extends Activity {
     static final int PAGE=30;
     Narrator n;
     AudioLibrary recordings;
+    TranslateBook translator;
+    void translate(){
+        if(n==null || n.id==null || n.loading || busy || n.making)return;
+        if(n.archive!=null){n.message("Open the source book to translate it.");return;}
+        translator=new TranslateBook(this);translator.show();
+    }
     String exportDir;
     boolean night;
     void audioLibrary(){
@@ -118,7 +124,9 @@ public class Reader extends Activity {
         icon(controls,"Previous sentence",46,0,INK,()->{if(n!=null)jump(n.pos-1);});
         play=icon(controls,"Play",66,INK,Color.WHITE,()->{
             if(n==null)return;
-            if(n.playing)n.pause();else{track();n.play();center();}
+            if(n.playing)n.pause();
+            else if(!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
+            else{track();n.play();center();}
         });
         icon(controls,"Next sentence",46,0,INK,()->{if(n!=null)jump(n.pos+1);});
         voice=chip("Voice",this::voices);
@@ -133,6 +141,7 @@ public class Reader extends Activity {
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     protected void onDestroy(){
+        if(translator!=null && translator.isShowing())translator.dismiss();
         if(recordings!=null && recordings.isShowing())recordings.dismiss();
         if(shelf!=null && shelf.isShowing())shelf.dismiss();
         if(n!=null)n.update=null;
@@ -202,7 +211,11 @@ public class Reader extends Activity {
         captions.addView(title);
         art.addView(captions,Math.min(dp(210),(int)(getResources().getDisplayMetrics().widthPixels*.54)),dp(104));
         art.setOnClickListener(v->library());
-        TextView hint=label(n.archive==null?"Tap to listen · Hold to bookmark":"Saved audio · "+n.archive.voice+" · "+rate(n.speed),13,night?0xffc0d6cf:MUTED,false);pad(hint,12,14);body.addView(hint);
+        LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
+        String hintText=n.archive!=null?"Saved audio · "+n.archive.voice+" · "+rate(n.speed):
+            !n.family(n.id).equals(n.id)?TranslationJob.language(n.language(n.id))+" · Translated by Google":"Tap a sentence to listen";
+        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
+        if(n.archive==null)options.addView(chip("Translate",this::translate));
         if(first>0)body.addView(chip("Previous section",()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
@@ -247,6 +260,7 @@ public class Reader extends Activity {
         picker.show();
     }
     protected void onStop(){
+        if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
         if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
         super.onStop();

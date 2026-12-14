@@ -11,7 +11,7 @@ public class NeuralTest {
     public static void main(String[] args) throws Exception {
         Path dir=Files.createTempDirectory("folio-voice");
         try(ZipFile apk=new ZipFile(args[0]);
-            InputStream model=new XZInputStream(apk.getInputStream(apk.getEntry("assets/speech/model.xz")),32768);
+            InputStream model=new XZInputStream(new FileInputStream("downloads/voices/english.xz"),32768);
             ZipInputStream files=new ZipInputStream(apk.getInputStream(apk.getEntry("assets/speech/english.zip")))){
             Files.copy(model,dir.resolve("model.int8.onnx"));
             for(ZipEntry e;(e=files.getNextEntry())!=null;){

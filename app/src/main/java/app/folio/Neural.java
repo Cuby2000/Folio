@@ -36,8 +36,20 @@ final class Neural {
             for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
         }
     }
-    private File install() throws IOException {
-        File dir=installEnglish();
+    private File install(int id) throws IOException {
+        File dir=installVocabulary();
+        if(id<100){
+            File model=new File(dir,"model.int8.onnx");
+            if(model.length()!=114202993){
+                File archive=VoicePacks.file(context.getNoBackupFilesDir(),id);
+                File temp=new File(dir,"unpacking.tmp");
+                try(InputStream in=new XZInputStream(new FileInputStream(archive),32768)){
+                    copy(in,temp);
+                    if(temp.length()!=114202993 || !temp.renameTo(model))throw new IOException("Model unpack failed");
+                }finally{temp.delete();}
+                archive.delete();
+            }
+        }
         File flag=new File(dir,"piper-v1");
         if(!flag.isFile()){
             for(String name:new String[]{"es_dict","ro_dict","100.txt","102.txt","103.txt"}){
@@ -48,14 +60,11 @@ final class Neural {
         }
         return dir;
     }
-    private File installEnglish() throws IOException {
+    private File installVocabulary() throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
         File flag=new File(dir,"ready");
         if(flag.isFile())return dir;
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
-        try(InputStream in=new XZInputStream(context.getAssets().open("speech/model.xz"),32768)){
-            copy(in,new File(dir,"model.int8.onnx"));
-        }
         try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("speech/english.zip"))){
             for(ZipEntry e;(e=zip.getNextEntry())!=null;){
                 File dest=new File(dir,e.getName());
@@ -86,7 +95,7 @@ final class Neural {
         unload();
         File models=context.getNoBackupFilesDir();
         if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
-        model=id>=100?VoicePacks.create(install(),models,id):create(install(),language);
+        model=id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
         accent=language;
     }
     private void unload(){

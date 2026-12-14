@@ -79,10 +79,15 @@ final class AudioLibrary extends Dialog {
                 if(!isShowing() || request!=revision || running)return;
                 list.removeAllViews();
                 long total=0;int count=0;
+                Map<String,List<Item>> groups=new LinkedHashMap<>();
                 for(Item item:items){
                     total+=item.bytes;
                     if(item.rec.dir.equals(target.dir))count=item.indices.length;
-                    row(item);
+                    groups.computeIfAbsent(n.audioGroup(item.rec.book),k->new ArrayList<>()).add(item);
+                }
+                for(List<Item> group:groups.values()){
+                    groupHeader(group);
+                    for(Item item:group)row(item);
                 }
                 summary.setText(size(total)+" saved  ·  "+size(r.getFilesDir().getUsableSpace())+" free");
                 TextView note=r.label("Folio keeps generated sentences until you delete that recording. Export a WAV to keep a copy outside the app.",14,MUTED,false);
@@ -96,19 +101,37 @@ final class AudioLibrary extends Dialog {
             });
         });
     }
+    String language(Recording rec){return TranslationJob.language(n.language(rec.book));}
+    String rootName(Recording rec){
+        return n.books.getString(n.family(rec.book),n.prefs.getString("base."+rec.book,rec.title));
+    }
+    void groupHeader(List<Item> group){
+        Recording first=group.get(0).rec;
+        long total=0;
+        for(Item item:group)total+=item.bytes;
+        LinearLayout head=r.box(false);r.pad(head,2,4);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=r.dp(14);list.addView(head,params);
+        LinearLayout text=r.box(true);r.flex(head,text);
+        TextView title=r.label(rootName(first),16,INK,true);title.setMaxLines(2);text.addView(title);
+        text.addView(r.label(language(first)+" · "+size(total),14,MUTED,true));
+        TextView remove=r.chip("Delete audio",()->removeGroup(group,true));
+        remove.setTextColor(0xff913b27);remove.setBackground(r.round(0xfffcece5,18));
+        remove.setContentDescription("Delete "+language(first)+" audio for "+rootName(first));head.addView(remove);
+    }
     void row(Item item){
         Recording rec=item.rec;
         LinearLayout card=r.box(true);card.setBackground(r.round(Color.WHITE,18));r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
-        TextView name=r.label(n.books.getString(rec.book,rec.title),18,INK,true);name.setMaxLines(2);card.addView(name);
+        TextView name=r.label(rec.voice+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
         long seconds=item.bytes/(2*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
-        TextView sub=r.label(rec.voice+" · "+r.rate(rec.speed)+" · "+duration+"\n"+
+        TextView sub=r.label(language(rec)+" · "+duration+"\n"+
             item.indices.length+" of "+rec.total+" sentences  ·  "+size(item.bytes),14,MUTED,false);
         r.pad(sub,0,9);card.addView(sub);
         LinearLayout actions=r.box(false);card.addView(actions,-1,-2);
         String[] labels={"Play","Export","Delete"};
-        Runnable[] ops={()->{dismiss();n.open(rec.dir.getName(),true);},()->export(item),()->remove(rec)};
+        Runnable[] ops={()->{dismiss();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
         for(int i=0;i<3;i++){
             if(i>0)actions.addView(new Space(r),r.dp(6),1);
             TextView t=r.chip(labels[i],ops[i]);r.pad(t,1,12);r.flex(actions,t);
@@ -139,29 +162,38 @@ final class AudioLibrary extends Dialog {
             r.runOnUiThread(()->{r.busy=false;r.exporting=false;if(!r.isDestroyed())r.show();Toast.makeText(c,result,Toast.LENGTH_LONG).show();});
         },"WAV export").start();
     }
-    void remove(Recording rec){
-        new AlertDialog.Builder(r).setTitle("Delete this recording?")
-            .setMessage(rec.title+" · "+rec.voice+" · "+r.rate(rec.speed)+"\n\nThe book and any exported files will stay. This cannot be undone.")
+    void removeGroup(List<Item> items,boolean wholeLanguage){
+        Recording first=items.get(0).rec;
+        String description=wholeLanguage?language(first)+" · "+items.size()+" recording(s)":first.voice+" · "+r.rate(first.speed);
+        new AlertDialog.Builder(r).setTitle(wholeLanguage?"Delete all "+language(first)+" audio?":"Delete recording?")
+            .setMessage(rootName(first)+"\n"+description+"\n\nThe text, other languages and exported files stay on your phone. This cannot be undone.")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
-                boolean current=rec.dir.getName().equals(n.id);
-                boolean live=n.archive==null && rec.dir.equals(n.edition().dir);
-                if(current || live)n.pause();
-                if(current){dismiss();n.open(original(rec));}
+                String current=n.archive==null?n.edition().dir.getName():n.id;
+                for(Item item:items)if(current.equals(item.rec.dir.getName())){
+                    n.pause();
+                    if(n.archive!=null){dismiss();n.open(original(item.rec));}
+                    break;
+                }
                 n.worker.execute(()->{
-                    try{
-                        rec.delete();
-                        String key=rec.dir.getName();
-                        android.content.SharedPreferences.Editor edit=n.prefs.edit().remove(key);
-                        for(String prefix:new String[]{"count.","recent.","done.","marks."})edit.remove(prefix+key);
-                        if(key.equals(n.prefs.getString("last","")))edit.putString("last",original(rec));
-                        edit.apply();
+                    for(Item item:items){
+                        Recording rec=item.rec;
+                        try{
+                            rec.delete();
+                            String key=rec.dir.getName();
+                            android.content.SharedPreferences.Editor edit=n.prefs.edit().remove(key);
+                            for(String prefix:new String[]{"count.","recent.","done.","marks."})edit.remove(prefix+key);
+                            if(key.equals(n.prefs.getString("last","")))edit.putString("last",original(rec));
+                            edit.apply();
+                        }catch(IOException e){n.main.post(()->n.message("Could not delete all audio."));}
                     }
-                    catch(IOException e){n.main.post(()->n.message("Could not delete all audio."));}
                     n.main.post(()->{if(isShowing())reload();});
                 });
             }).show();
     }
     void confirm(){
+        if(!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
+            dismiss();r.voices();return;
+        }
         if(n.speaker<0 && !n.ready){n.message("Select a working offline voice first.");return;}
         new AlertDialog.Builder(r).setTitle("Generate missing sentences?")
             .setMessage("Playback will pause. Keep this screen open while Folio works. You can stop and resume later. Allow about 175 MB per hour of audio.")

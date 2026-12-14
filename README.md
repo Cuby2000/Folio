@@ -1,19 +1,29 @@
 # Folio for Android
 
-[Download Folio 1.3 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.3/downloads/Folio-1.3.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.2)
+[Download Folio 1.4 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.4/downloads/Folio-1.4.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.3)
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.3 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.4 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+
+## Translate a book
+
+1. Open the source document. Tap **Translate** under its title or **Tools → Translate & listen**.
+2. Select the book’s language and the language you want to hear. English, Spanish and Romanian have dedicated narrators. Other destinations appear when both Google ML Kit and an installed offline phone voice support them.
+3. Tap **Translate & listen** to save a separate library copy and start narration when translation finishes. **Save translated text** skips the voice download. Keep the translation screen open. **Pause** saves completed sentences. Choose the same languages on the same book to resume. Selecting a completed version opens it again.
+4. Listening saves generated audio. To render the entire translation, open that version and select **Audio → Make full audiobook**.
+5. In **Audio**, find the book and language. **Delete audio** in the group header clears that language’s recordings for just that book after confirmation. **Delete** on a single row removes one recording. Neither option deletes translated text, other books, other languages or exported WAV files. To remove the translated text separately, use that copy’s **Library → ⋮ → Remove from library**.
+
+**Translation and privacy.** [Google ML Kit](https://developers.google.com/ml-kit/language/translation/android) translates extracted text on the device. First use may download about 30 MB per non-English language from Google. Downloaded language models work offline. ML Kit may send diagnostic and usage information to Google. Folio does not upload your book for translation. Machine translation may lose context, particularly when translating between two non-English languages through English. Spanish narration uses voices from Spain. The translator offers general Spanish.
 
 ## Saved audio
 
-Folio 1.3 automatically keeps the sentences it generates while reading, including the next sentence it prepares ahead. **Audio** shows separate recordings for each book, voice and speed, along with duration, size and sentence count. A partial recording plays or exports only the saved sentences in book order. Open the source book to change voices or generate missing sentences.
+Folio automatically keeps the sentences it generates while reading, including the next sentence it prepares ahead. **Audio** shows separate recordings for each book, voice and speed, along with duration, size and sentence count. A partial recording plays or exports only the saved sentences in book order. Open the source book to change voices or generate missing sentences.
 
 * **Make full audiobook** fills in missing sentences without playing the book aloud. Keep the Audio screen open for this operation. You can stop, leave and resume later. Finished sentences are kept.
 * **Play** replays saved sound without running a speech model. The text follows along if the source book is still in your library.
 * **Export** lets you choose a location for a mono WAV file up to 4 GB. Exports are unencrypted and independent of the app.
 * **Delete** asks for confirmation and removes only the selected recording. Removing the source text from Library leaves saved recordings intact. Playing the source again can create new audio.
 
-There is no automatic eviction. Allow roughly 160–175 MB per hour per version for Natural voices. A low-space check stops new saves before storage fills up. Normal updates preserve recordings. Clearing app data or uninstalling erases internal recordings, so export important audio first. Earlier versions did not store audio and cannot supply previous recordings. Android phone voices must return audio through the speech API to be saved.
+There is no automatic eviction. Allow roughly 160–175 MB per hour per version for Natural voices. A low-space check stops new saves before storage fills up. Normal updates preserve recordings. Clearing app data or uninstalling erases internal recordings, so export important audio first. Versions before 1.3 did not store audio and cannot supply previous recordings. Android phone voices must return audio through the speech API to be saved.
 
 ## Listening tools
 
@@ -31,19 +41,19 @@ Tap a sentence to start there. The arrows move by sentence, the slider seeks thr
 
 ## Speech and privacy
 
-Tap **Voice** at the bottom right, choose a language and preview voices using the play buttons. Confirm with **Use** or **Download & use**. These voices read the original text. They do not translate it.
+Tap **Voice** at the bottom right, choose a language and preview voices using the play buttons. Confirm with **Use** or **Download & use**. Changing the voice reads the current text. Use Translate to change the language of the text.
 
 | Language | Narrators | Download |
 | --- | --- | --- |
-| American English | Heart, Bella, Michael, Fenrir | Included |
-| British English | Emma, Isabella, George, Daniel | Included |
+| American English | Heart, Bella, Michael, Fenrir | Shared 87 MB English pack |
+| British English | Emma, Isabella, George, Daniel | Shared 87 MB English pack |
 | Spanish (Spain) | Luna and Sol | One shared 22 MB pack |
 | Spanish (Spain) | Dave | 19 MB |
 | Romanian (Romania) | Mihai | 19 MB |
 
 The English voices use [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The Spanish and Romanian voices use [Piper models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.29). Luna and Sol are display names for the female and male Sharvard speakers. See the [credits](app/src/main/assets/Voice-Credits.txt) and [model cards](app/src/main/assets/piper).
 
-All previews are included. The app uses its internet permission for optional voice downloads from this repository on GitHub. It checks the expected length and SHA-256 digest before installing a pack. Folio does not upload book text or listening history. After download, synthesis runs offline with sentence highlighting. The first use unpacks the speech model. Generation may take a few seconds and consume extra battery. Folio prepares the next sentence during playback.
+All previews are included. English voices share one download on fresh installations. The app reuses the unpacked English model from older versions when available. In addition to translation model downloads, Folio uses its internet permission for optional voice downloads from this repository on GitHub. It checks the expected length and SHA-256 digest before installing a pack. Folio does not upload book text or listening history. After download, synthesis runs offline with sentence highlighting. The first use unpacks the speech model. Generation may take a few seconds and consume extra battery. Folio prepares the next sentence during playback.
 
 For additional languages, search **Phone voices**. Folio passes text to your selected Android speech engine for these voices. Use a trusted speech engine. The list is filtered to installed voices marked as offline. Word highlighting depends on engine timing support.
 
@@ -53,8 +63,8 @@ Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text 
 
 ## Build
 
-Run `python3 tools/voices.py` first with Python 3, curl and xz installed. This downloads and verifies the pinned speech runtime and model archive, selects eight voice embeddings and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
+Run `python3 tools/voices.py` first with Python 3 and curl installed. This downloads and verifies the pinned speech runtime and model archive, selects eight voice embeddings and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
 
 Use Android Studio with JDK 17, Android SDK 35 and Gradle 8.9. Open the Folio directory and sync, or run `gradle :app:assembleDebug` from this directory with Gradle installed. The project has no wrapper or signing keys. A locally built APK has a different signature and requires uninstalling the supplied test build first, which erases saved books.
 
-The supplied APK was compiled with Eclipse ECJ, Android SDK 35 build tools and PDFBox Android 2.0.27.0 with Bouncy Castle 1.72. License files are in app/src/main/assets. The standalone tests/ReadingTest.java runs on JDK 17 with app classes, android.jar and PDFBox on the classpath. It covers text segmentation and decoding. tests/NeuralTest.java extracts the APK assets and exercises each voice using the matching sherpa-onnx Linux JNI runtime. tests/PacksTest.java checks interrupted downloads, model hashes, and audio from all four Piper voices. The test takes a directory containing the English espeak-ng-data directory with es_dict and ro_dict added, plus the three numbered token files from assets/piper. tests/RecordingTest.java checks persistent audio, interrupted generation, ordering, deletion, PCM conversion and export. Pass a temporary WAV output path as its argument. Device playback, upgrades and visual behavior still require Android testing.
+The supplied APK was compiled with Android Gradle Plugin 8.7.3, JDK 17, Android SDK 35 build tools and PDFBox Android 2.0.27.0 with Bouncy Castle 1.72. License files are in app/src/main/assets. The standalone tests/ReadingTest.java runs on JDK 17 with app classes, android.jar and PDFBox on the classpath. It covers text segmentation and decoding. tests/NeuralTest.java uses downloads/voices/english.xz and extracts the APK assets and exercises each voice using the matching sherpa-onnx Linux JNI runtime. tests/PacksTest.java checks interrupted downloads, model hashes, and audio from all four Piper voices. The test takes a directory containing the English espeak-ng-data directory with es_dict and ro_dict added, plus the three numbered token files from assets/piper. tests/RecordingTest.java checks persistent audio, interrupted generation, ordering, deletion, PCM conversion and export. Pass a temporary WAV output path as its argument. tests/TranslationTest.java uses fixed test translations to check resume, truncated journal recovery, voice selection and selective deletion. Live ML Kit translation, device playback, upgrades and visual behavior still require Android testing.
