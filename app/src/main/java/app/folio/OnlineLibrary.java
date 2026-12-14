@@ -54,19 +54,22 @@ final class OnlineLibrary extends FolioScreen {
         if(closed||loading)return;loading=true;int ticket=++revision,provider=source;String q=query,lang=language,start=cursor;
         final List<BookSource> previous=localMatches;
         status.setText(provider==0?"Opening saved Gutenberg catalog…":"Loading "+OnlineCatalog.NAMES[source]+"…");spinner.setVisibility(View.VISIBLE);more.setEnabled(false);more.setVisibility(View.GONE);
+        final java.util.concurrent.atomic.AtomicReference<OnlineCatalog.Page> backup=new java.util.concurrent.atomic.AtomicReference<>();
         deadline=()->{
             if(closed||ticket!=revision)return;
             revision++;cancelRequest();loading=false;more.setEnabled(true);more.setText("Retry");more.setVisibility(View.VISIBLE);
-            status.setText("Catalog request timed out. Try again or choose another source.");
+            OnlineCatalog.Page saved=backup.get();
+            if(saved!=null){for(BookSource b:saved.books)if(seen.add(b.id))card(b);cursor=saved.next.equals(start)?"":saved.next;status.setText(seen.size()+" results loaded · Cached (server timed out)");more.setText("Load more");more.setVisibility(cursor.isEmpty()?View.GONE:View.VISIBLE);}
+            else status.setText("Catalog request timed out. Try again or choose another source.");
         };main.postDelayed(deadline,15000);
         task=executor.submit(()->{
             OnlineCatalog.Page page=null;List<BookSource> matches=previous;boolean cached=false;String failure="";
             try{
                 if(provider==0){if(matches==null)matches=CatalogCache.matches(r.getApplicationContext(),q,lang);page=CatalogCache.page(matches,start);}
-                else{page=OnlineCatalog.load(provider,q,lang,start);CatalogCache.write(r.getApplicationContext(),provider,q,lang,start,page);}
+                else{backup.set(CatalogCache.read(r.getApplicationContext(),provider,q,lang,start));page=OnlineCatalog.load(provider,q,lang,start);CatalogCache.write(r.getApplicationContext(),provider,q,lang,start,page);}
             }catch(Exception error){
                 failure=error.getMessage()==null?"":error.getMessage();
-                if(provider!=0){page=CatalogCache.read(r.getApplicationContext(),provider,q,lang,start);cached=page!=null;}
+                if(provider!=0){page=backup.get();cached=page!=null;}
             }
             final OnlineCatalog.Page found=page;final List<BookSource> all=matches;final boolean offline=cached;final String reason=failure;
             main.post(()->{
