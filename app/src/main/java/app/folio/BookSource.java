@@ -77,6 +77,10 @@ final class BookSource {
             "https://gutendex.com/books/?search="+encode(query)+(language.isEmpty()?"":"&languages="+encode(language));
         return parse(get(url,1000000,12000),wiki);
     }
+    static List<BookSource> browse(String query,String topic,String lang,String sort)throws Exception{
+        String url="https://gutendex.com/books/?sort="+encode(sort)+(query.isEmpty()?"":"&search="+encode(query))+(topic.isEmpty()?"":"&topic="+encode(topic))+(lang.isEmpty()?"":"&languages="+encode(lang));
+        return parse(get(url,1500000,15000),false);
+    }
     static List<BookSource> parse(String json,boolean wiki)throws Exception{
         JSONArray list=new JSONObject(json).getJSONArray(wiki?"pages":"results");
         List<BookSource> books=new ArrayList<>();
