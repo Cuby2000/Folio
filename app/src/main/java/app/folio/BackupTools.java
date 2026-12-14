@@ -29,7 +29,7 @@ final class BackupTools {
         try{r.startActivityForResult(intent,IMPORT);}catch(ActivityNotFoundException e){Ui.notifyUser("No file picker available");}
     }
     static void restore(Reader r,Uri uri){
-        new FolioSheet.Builder(r).setTitle("Restore backup").setMessage("Import missing books, notes and vocabulary. Existing items are never overwritten. Settings and reading progress are restored only for newly imported books. Original PDFs are included when available. Audio and language packs are not included.")
+        new FolioSheet.Builder(r).setTitle("Restore backup").setMessage("Import missing books, notes and vocabulary. Existing items are never overwritten. Settings and reading progress are restored only for newly imported books. Original PDFs and saved drawings are included when available. Audio and language packs are not included.")
             .setPositiveButton("Restore",(d,i)->{
                 r.notes.flush();Context context=r.getApplicationContext();r.busy=true;
                 NoteStore.IO.execute(()->{
@@ -51,12 +51,13 @@ final class BackupTools {
                 for(ZipEntry z;(z=zip.getNextEntry())!=null;){
                     String name=z.getName();
                     boolean pdf=name.matches("originals/[0-9a-fA-F-]{36}\\.pdf");
-                    boolean allowed=pdf||name.matches("preferences/(books|state|vocabulary|bookTrash)\\.json")||name.matches("books/[0-9a-fA-F-]{36}\\.txt")||name.matches("notes/(trash/)?[0-9a-fA-F-]{36}\\.note");
+                    boolean drawing=name.startsWith("ink/")&&InkStore.validName(name.substring(4));
+                    boolean allowed=pdf||drawing||name.matches("preferences/(books|state|vocabulary|bookTrash)\\.json")||name.matches("books/[0-9a-fA-F-]{36}\\.txt")||name.matches("notes/(trash/)?[0-9a-fA-F-]{36}\\.note");
                     if(!allowed&&!(z.isDirectory()||name.equals("README.txt")))throw new IOException("Unexpected archive entry");
                     if(!seen.add(name)||seen.size()>20000)throw new IOException("Too many or duplicate files");
                     if(!allowed){long skipped=0;for(int n;(n=zip.read(buf))!=-1;){skipped+=n;total+=n;if(skipped>65536||total>1000000000L)throw new IOException("Invalid archive metadata");}continue;}
                     File file=new File(stage,name);file.getParentFile().mkdirs();long size=0;
-                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(pdf?100L*1024*1024:20000000L)||total>1000000000L)throw new IOException("Backup too large");out.write(buf,0,n);}}
+                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(drawing?512000L:pdf?100L*1024*1024:20000000L)||total>1000000000L)throw new IOException("Backup too large");out.write(buf,0,n);}}
                 }
             }
             JSONObject titles=json(stage,"books"),state=json(stage,"state"),vocab=json(stage,"vocabulary");
@@ -83,11 +84,13 @@ final class BackupTools {
             NoteStore live=new NoteStore(c.getFilesDir());
             Set<String> existing=new HashSet<>();for(NoteStore.Entry e:live.load().entries)existing.add(e.key());for(NoteStore.Entry e:live.removed())existing.add(e.key());
             for(NoteStore.Entry e:records.entries)if(existing.add(e.key())&&!new File(c.getFilesDir(),"notes/"+e.key()+".note").exists()){live.save(e);notes++;}
+            int drawings=0;File[] ink=new File(stage,"ink").listFiles();
+            if(ink!=null)for(File record:ink){String key=record.getName();if(!InkStore.validName(key))continue;String book=key.split("_")[0];if(!library.contains(book)&&!Narrator.SAMPLE.equals(book))continue;File dest=InkStore.file(c.getFilesDir(),key);if(dest.exists()||InkStore.pending.containsKey(dest.getAbsolutePath()))continue;try{List<InkStore.Stroke> strokes=InkStore.read(record);if(!strokes.isEmpty()){InkStore.write(c.getFilesDir(),key,strokes);drawings++;}}catch(IOException ignored){}}
             SharedPreferences vocabulary=c.getSharedPreferences("vocabulary",0);SharedPreferences.Editor ve=vocabulary.edit();
             for(Iterator<String> it=vocab.keys();it.hasNext();){String key=it.next();if(vocabulary.contains(key))continue;Object raw=vocab.get(key);if(!(raw instanceof String)||((String)raw).length()>100000)continue;
                 try{JSONObject entry=new JSONObject((String)raw);if(!Languages.dictionarySupported(entry.getString("lang"))||entry.getString("word").isEmpty()||entry.getString("definition").isEmpty())continue;ve.putString(key,(String)raw);words++;}catch(JSONException ignored){}
             }
-            ve.commit();return "Restored "+books+" books, "+notes+" notes and "+words+" saved words. Existing items unchanged.";
+            ve.commit();return "Restored "+books+" books, "+notes+" notes and "+words+" saved words and "+drawings+" drawings. Existing items unchanged.";
         }finally{delete(stage);}
     }
     static boolean pdfHeader(File file)throws IOException{try(InputStream in=new FileInputStream(file)){byte[] header=new byte[5];return in.read(header)==5&&"%PDF-".equals(new String(header,StandardCharsets.US_ASCII));}}
@@ -132,12 +135,13 @@ final class BackupTools {
             File root=c.getFilesDir();File[] notes=new File(root,"notes").listFiles((d,n)->n.endsWith(".note"));
             if(notes!=null)for(File note:notes)add(zip,note,"notes/"+note.getName());
             File[] removed=new File(root,"notes/trash").listFiles((d,n)->n.endsWith(".note"));if(removed!=null)for(File note:removed)add(zip,note,"notes/trash/"+note.getName());
+            File[] ink=new File(root,"ink").listFiles((d,n)->InkStore.validName(n));if(ink!=null)for(File drawing:ink)add(zip,drawing,"ink/"+drawing.getName());
             Set<String> bookIds=new HashSet<>(c.getSharedPreferences("books",0).getAll().keySet());bookIds.addAll(c.getSharedPreferences("bookTrash",0).getAll().keySet());
             if(books)for(String id:bookIds)if(id.matches("[0-9a-fA-F-]{36}")){
                 File book=new File(root,id);if(book.isFile())add(zip,book,"books/"+id+".txt");
                 File original=new File(root,"original-"+id+".pdf");if(original.isFile())add(zip,original,"originals/"+id+".pdf");
             }
-            zip.putNextEntry(new ZipEntry("README.txt"));zip.write(("Folio backup. Contains private notes, preferences and vocabulary"+(books?" and book text / original PDFs":"")+". Store securely. Use More → Restore backup to import missing books, notes and vocabulary. Audio, voice models and dictionaries are not included.").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("README.txt"));zip.write(("Folio backup. Contains private notes, drawings, preferences and vocabulary"+(books?" and book text / original PDFs":"")+". Store securely. Use More → Restore backup to import missing books, notes and vocabulary. Audio, voice models and dictionaries are not included.").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
         }
     }
     static void add(ZipOutputStream zip,File file,String name)throws IOException{
