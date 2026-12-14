@@ -164,6 +164,7 @@ public class Reader extends Activity {
         voice=actionButton(Ui.s(R.string.ui_voice),this::voices,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
+        LiquidSurface.mount(this,root,scroll,panel);
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}
@@ -433,7 +434,7 @@ public class Reader extends Activity {
     }
     static String mb(long n){return String.format(Locale.getDefault(),"%.1f MB",n/1000000.0);}
     LinearLayout mainNavigation(int active,Runnable close){
-        LinearLayout outer=box(true);pad(outer,6,5);
+        LinearLayout outer=box(true);pad(outer,3,3);
         if(active!=0)outer.addView(new NavigationMini(this),-1,-2);
         LinearLayout bar=box(false);pad(bar,4,4);GlassUI.floatBar(this,bar);
         outer.addView(bar,-1,-2);
@@ -441,8 +442,8 @@ public class Reader extends Activity {
         String[] symbols={"Home","Library","Search","Note","More"};
         for(int i=0;i<names.length;i++){
             final int dest=i;boolean chosen=i==active;
-            LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(60));
-            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
+            LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(54));
+            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.enabled()?GlassUI.gradient(this,GlassUI.radius(Themes.current(),25),0x90ffffff,GlassUI.alpha(GlassUI.tint(),62)):GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
             else item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24245843),null,GlassUI.solid(this,Color.WHITE,20)));
             Icons icon=new Icons(this,symbols[i],chosen?GlassUI.accent():INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             item.addView(icon,dp(27),dp(27));
