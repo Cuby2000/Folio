@@ -6,6 +6,8 @@ On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **C
 
 ## Character voices (source update)
 
+**Test right inside Folio:** on the first launch after this update, choose English or Español. You can also tap **Character voices · Demo → Test now** at any time. The test has editable dialogue, detected speaker names and play/stop controls. It uses the installed Folio neural cast when available, otherwise installed offline Android voices with adjusted pitch and speed. A phone without matching offline voices needs to install one or download the Folio cast. Preview playback does not change your book, position or saved recordings.
+
 Use **Character voices · Demo** in the reader to choose an English or Spanish cast, download both, or open either original dialogue demo. The first launch after the update offers the demos without replacing your library. Each book remembers whether cast mode is enabled and its language. Selecting a normal voice switches back to a single narrator.
 
 The English cast uses the eight existing Kokoro embeddings (87 MB compressed). The Spanish cast uses the shared Sharvard model (22 MB), Dave (19 MB), Daniela (114 MB) and Carlfm (28 MB). Downloads use the existing verified offline model downloader and can be retried. Age and speaking style are simulated through casting, pace and pitch, not verified speaker ages. The local rules recognize quotation marks, dialogue dashes and common English/Spanish speech tags; ambiguous or unusually formatted passages may be attributed incorrectly. Narration and dialogue segments are rendered separately; cast recordings are stored as a distinct edition. No book text is uploaded.

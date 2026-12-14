@@ -156,6 +156,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
@@ -278,16 +279,23 @@ public class Reader extends Activity {
         }
         checkingVoices=false;
     }
+    CastLab castLab;
+    void testCast(String lang){
+        if(n==null||n.loading||n.making||n.choosing||isFinishing())return;
+        if(castLab!=null&&castLab.isShowing()){castLab.choose(lang);return;}
+        castLab=new CastLab(this,n,lang);castLab.show();
+    }
     void castMenu(){
         if(n==null||n.id==null||n.archive!=null||n.loading||n.making)return;
         boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Demo en inglés","Demo en español","Desactivar · una voz"}:
-            new String[]{"Enable English cast","Enable Spanish cast","Download both languages","English dialogue demo","Spanish dialogue demo","Turn off · one narrator"};
+        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz"}:
+            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator"};
         new FolioSheet.Builder(this).setTitle(es?"Voces de personajes":"Character voices")
             .setItems(items,(d,i)->{
-                if(i==0||i==1){String lang=i==0?"en":"es";n.setCast(true,lang);if(!n.castReady())confirmCastDownload(lang);}
-                else if(i==2)confirmCastDownload("both");
-                else if(i==3||i==4){n.open(i==3?Cast.EN:Cast.ES);}
+                if(i==0||i==1)testCast(i==0?"en":"es");
+                else if(i==2||i==3){String lang=i==2?"en":"es";n.setCast(true,lang);if(!n.castReady())confirmCastDownload(lang);}
+                else if(i==4)confirmCastDownload("both");
+                else if(i==5||i==6){n.open(i==5?Cast.EN:Cast.ES);}
                 else{n.setCast(false,n.castLang());voices();}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -303,12 +311,12 @@ public class Reader extends Activity {
     }
     boolean castWelcome;
     void offerCastDemo(){
-        if(castWelcome||n==null||n.loading||n.id==null||n.playing||n.prefs.getBoolean("cast.intro.v1",false))return;
-        castWelcome=true;n.prefs.edit().putBoolean("cast.intro.v1",true).apply();
+        if(castWelcome||n==null||n.loading||n.id==null||n.playing||n.prefs.getBoolean("cast.intro.v2",false))return;
+        castWelcome=true;n.prefs.edit().putBoolean("cast.intro.v2",true).apply();
         boolean es=Ui.locale().getLanguage().equals("es");
         new FolioSheet.Builder(this).setTitle(es?"Descubre las voces de personajes":"Meet the character voices")
             .setMessage(es?"Escucha un diálogo con distintas voces. Elige un idioma.":"Hear a story with different character voices. Choose a language.")
-            .setItems(new String[]{"English","Español"},(d,i)->n.open(i==0?Cast.EN:Cast.ES))
+            .setItems(new String[]{"English · Test now","Español · Probar ahora"},(d,i)->testCast(i==0?"en":"es"))
             .setNegativeButton(es?"Ahora no":"Not now",null).show();
     }
     VoicePicker picker;
@@ -324,6 +332,7 @@ public class Reader extends Activity {
     }
     protected void onPause(){notes.flush();super.onPause();}
     protected void onStop(){
+        if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
         if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();

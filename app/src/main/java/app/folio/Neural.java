@@ -167,6 +167,7 @@ final class Neural {
         });
     }
     private Recording.Clip obtainCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,long ticket,Runnable warning)throws IOException{
+        if(recording==null)return renderCast(parts,speed);
         Recording.Clip clip=recording.read(index);
         if(clip!=null)return clip;
         clip=renderCast(parts,speed);
