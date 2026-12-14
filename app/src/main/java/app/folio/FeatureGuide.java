@@ -46,6 +46,8 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("storage","Offline","Storage","Review local storage used by Folio resources.","space memory storage",r::storageSummary));
         a.add(new Feature("vocabulary","Languages","Vocabulary notebook","Review words saved from the dictionary.","saved vocabulary definitions",r::vocabulary));
         a.add(new Feature("shortcuts","Settings","Customize home shortcuts","Choose the features you want at the top of Home.","personalize shortcuts",r::customizeShortcuts));
+        a.add(new Feature("compare","Languages","Compare language versions","Read original and translated copies next to each other. Section alignment is approximate.","side by side compare original translation",r::compareTranslation));
+        a.add(new Feature("trash","Books","Recently removed books","Restore a removed book from the library trash.","undo deleted restore book",r::bookTrash));
         a.add(new Feature("backup","Settings","Export backup","Save a copy of books, notes, vocabulary and reading settings to a ZIP file.","backup export save files",r::backup));
         return a;
     }
