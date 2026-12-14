@@ -32,7 +32,7 @@ final class BookSource {
         try(BufferedReader in=new BufferedReader(new InputStreamReader(new GZIPInputStream(stream,65536),StandardCharsets.UTF_8))){
             for(String line;(line=in.readLine())!=null;){
                 String[] row=line.split("\t",-1);
-                all.add(new BookSource(row[0],row[1],row[2],row[3]));
+                if(row.length>=4&&row[0].matches("[0-9]+")&&!row[1].isEmpty())all.add(new BookSource(row[0],row[1],row[2],row[3]));
             }
         }
         return all;
