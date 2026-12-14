@@ -32,6 +32,8 @@ final class Neural {
     private Recording.Clip cache;
     private AudioTrack track;
     boolean waiting;
+    volatile String lastFailure="";
+    void recordFailure(Throwable e){String m=e.getMessage();lastFailure=e.getClass().getSimpleName()+(m==null?"":": "+m.substring(0,Math.min(200,m.length())));android.util.Log.e("FolioSpeech",lastFailure,e);}
 
     Neural(Context c,Handler h){context=c.getApplicationContext();main=h;}
     private static void copy(InputStream in,File file) throws IOException {
@@ -40,8 +42,8 @@ final class Neural {
             for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
         }
     }
-    private File install(int id) throws IOException {
-        File dir=installVocabulary();
+    static synchronized File prepareFiles(Context context,int id) throws IOException {
+        File dir=installVocabulary(context);
         if(id<100){
             File model=new File(dir,"model.int8.onnx");
             if(model.length()!=114202993){
@@ -55,7 +57,7 @@ final class Neural {
             }
         }
         File flag=new File(dir,"piper-v1");
-        if(!flag.isFile()){
+        if(!flag.isFile()||new File(dir,"100.txt").length()==0||new File(dir,"102.txt").length()==0||new File(dir,"103.txt").length()==0){
             for(String name:new String[]{"es_dict","ro_dict","100.txt","102.txt","103.txt"}){
                 File target=name.endsWith("_dict")?new File(dir,"espeak-ng-data/"+name):new File(dir,name);
                 try(InputStream in=context.getAssets().open("piper/"+name)){copy(in,target);}
@@ -74,7 +76,7 @@ final class Neural {
                 ready.createNewFile();
             }
             File tokens=new File(dir,VoicePacks.pack(id)+".txt");
-            if(!tokens.exists())try(InputStream in=context.getAssets().open("phonemes/"+Catalog.of(id).tokens)){
+            if(tokens.length()==0)try(InputStream in=context.getAssets().open("phonemes/"+Catalog.of(id).tokens)){
                 File temp=new File(dir,"tokens.tmp");
                 copy(in,temp);
                 if(!temp.renameTo(tokens))throw new IOException("Cannot install voice vocabulary");
@@ -82,15 +84,16 @@ final class Neural {
         }
         return dir;
     }
-    private File installVocabulary() throws IOException {
+    private static File installVocabulary(Context context) throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
         File flag=new File(dir,"ready");
-        if(flag.isFile())return dir;
+        if(flag.isFile()&&new File(dir,"voices.bin").length()>0&&new File(dir,"tokens.txt").length()>0&&new File(dir,"espeak-ng-data").isDirectory())return dir;
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
         try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("speech/english.zip"))){
             for(ZipEntry e;(e=zip.getNextEntry())!=null;){
                 File dest=new File(dir,e.getName());
                 if(!dest.getCanonicalPath().startsWith(dir.getCanonicalPath()+File.separator))throw new IOException();
+                if(e.isDirectory()){if(!dest.isDirectory()&&!dest.mkdirs())throw new IOException("Cannot prepare speech directory");continue;}
                 File parent=dest.getParentFile();
                 if(!parent.isDirectory() && !parent.mkdirs())throw new IOException();
                 copy(zip,dest);
@@ -117,7 +120,8 @@ final class Neural {
         unload();
         File models=context.getNoBackupFilesDir();
         if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
-        model=id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
+        File data=prepareFiles(context,id);
+        model=id>=100?VoicePacks.create(data,models,id):create(data,language);
         accent=language;
     }
     private void unload(){
@@ -128,7 +132,15 @@ final class Neural {
         int request=generation;
         queue.execute(()->{
             if(request!=generation)return;
-            try{load(id);}catch(Exception|LinkageError ignored){/* Retry on play. */}
+            try{load(id);}catch(Exception|LinkageError e){recordFailure(e);/* Retry on play. */}
+        });
+    }
+    void check(int id,String sample,java.util.function.Consumer<String> result){
+        queue.execute(()->{
+            String status;
+            try{render(sample,id,1f);status="Speech engine successfully generated audio for "+name(id);}
+            catch(Exception|LinkageError e){recordFailure(e);status="Voice test failed: "+lastFailure;}
+            String finalStatus=status;main.post(()->result.accept(finalStatus));
         });
     }
     private Recording.Clip render(String text,int id,float speed)throws IOException{
@@ -136,7 +148,10 @@ final class Neural {
         if(key.equals(cacheKey))return cache;
         load(id);
         GeneratedAudio audio=model.generate(text,VoicePacks.speaker(id),speed);
+        if(audio==null)throw new IOException("Speech engine returned no audio");
         float[] raw=audio.getSamples();
+        if(raw==null||raw.length==0||audio.getSampleRate()<=0)throw new IOException("Speech engine returned empty audio for "+name(id));
+        lastFailure="";
         short[] pcm=new short[Math.max(4800,raw.length)];
         for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
         cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
@@ -241,13 +256,13 @@ final class Neural {
                                 main.postDelayed(this,Math.min(100,Math.max(15,(int)(left*1000L/hz))));
                             }
                         },pcm.length*1000L/hz);
-                    }catch(RuntimeException e){failed.run();}
+                    }catch(RuntimeException e){recordFailure(e);failed.run();}
                 });
                 // Generate one sentence ahead while the current audio is playing.
                 if((next!=null||nextParts!=null) && request==generation){
                     try{if(nextParts!=null)obtainCast(recording,index+1,nextParts,speed,ticket,warning);else obtain(recording,index+1,next,id,speed,false,ticket,warning);}catch(Exception ignored){}
                 }
-            }catch(Exception|LinkageError e){main.post(()->{if(request==generation)failed.run();});}
+            }catch(Exception|LinkageError e){recordFailure(e);main.post(()->{if(request==generation){waiting=false;failed.run();}});}
         });
     }
 }

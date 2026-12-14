@@ -92,7 +92,7 @@ public final class DownloadWork extends Worker {
         List<Integer> voices=phoneVoices(Ui.phone());
         if(voices.isEmpty())return "No natural voice pack available for the phone language";
         int ready=0;for(int id:voices)if(VoicePacks.installed(c.getNoBackupFilesDir(),id))ready++;
-        return ready==voices.size()?"Phone language voices ready":("Phone language voices: "+ready+"/"+voices.size()+" packs ready"+(autoWifi()?" · Wi-Fi only":" · Wi-Fi or mobile data"));
+        return ready==voices.size()?"Phone language voice files downloaded":("Phone language voices: "+ready+"/"+voices.size()+" packs ready"+(autoWifi()?" · Wi-Fi only":" · Wi-Fi or mobile data"));
     }
     static void book(Context c,BookSource b){
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
@@ -187,6 +187,7 @@ public final class DownloadWork extends Worker {
                 int id=input.getInt("voice",-1);
                 if(id<0)return Result.failure();
                 VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
+                progress(title,99);Neural.prepareFiles(c,id);
                 result="voice";
             }else if("visual".equals(kind)){
                 VisualAssets.Item item=VisualAssets.get(input.getString("id"));if(item==null)return Result.failure();VisualAssets.download(c,item,this::isStopped);result="visual";

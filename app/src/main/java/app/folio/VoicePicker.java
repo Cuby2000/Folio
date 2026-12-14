@@ -17,7 +17,7 @@ import static app.folio.Reader.*;
 final class VoicePicker extends FolioScreen {
     private final Reader r;
     private final Narrator n;
-    private final boolean resume;
+    private final boolean resume,defaultMode;
     private boolean phone;
     private boolean installedOnly, favoritesOnly;
     private String languageFilter="";
@@ -39,11 +39,12 @@ final class VoicePicker extends FolioScreen {
     private String selection;
     private final Map<View,String> options=new LinkedHashMap<>();
 
-    VoicePicker(Reader r,Narrator n){
-        super(r);
+    VoicePicker(Reader r,Narrator n){this(r,n,false);}
+    VoicePicker(Reader r,Narrator n,boolean defaultMode){
+        super(r);this.defaultMode=defaultMode;
         this.r=r;this.n=n;
         resume=n.playing;
-        selected=n.speaker;device=n.voice;
+        selected=defaultMode?n.defaultSpeaker():n.speaker;device=n.voice;
         installedOnly=selected>=0 && local(selected);
         favorites.addAll(n.prefs.getStringSet("favoriteVoices",Collections.emptySet()));
         selection=selected<0?Ui.s(R.string.ui_phone_voice):Neural.name(selected);
@@ -64,7 +65,7 @@ final class VoicePicker extends FolioScreen {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView title=r.label(tr("Voices","Voces","Voci","Voix"),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
+        TextView title=r.label(defaultMode?"Default natural voice":tr("Voices","Voces","Voci","Voix"),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
         TextView cancel=r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::cancelSelection,false);top.addView(cancel);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
         natural=r.chip(tr("Find voices","Buscar voces","Caută voci","Chercher des voix"),()->{installedOnly=false;tab(false);});
@@ -73,6 +74,7 @@ final class VoicePicker extends FolioScreen {
         for(TextView t:new TextView[]{installed,natural,system}){
             r.pad(t,4,10);t.setSingleLine(false);t.setTextSize(15);t.setMinHeight(r.dp(54));r.flex(tabs,t);
         }
+        if(defaultMode)system.setVisibility(View.GONE);
         description=r.label("",15,MUTED,false);r.pad(description,4,8);root.addView(description,-1,-2);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         languageButton=r.chip("",this::chooseLanguage);languageButton.setSingleLine(false);languageButton.setTextSize(15);r.flex(filters,languageButton);
@@ -108,7 +110,7 @@ final class VoicePicker extends FolioScreen {
             boolean on=t==(phone?system:installedOnly?installed:natural);
             t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
         }
-        description.setText(phone?tr("Voices already on your phone.","Voces del teléfono.","Voci de pe telefon.","Voix du téléphone."):installedOnly?tr("Preview a voice, then choose Use.","Escucha una voz y pulsa Usar.","Ascultă o voce și alege Folosește.","Écoutez une voix puis choisissez Utiliser."):tr("Choose a language to find a narrator.","Elige un idioma para buscar una voz.","Alege o limbă pentru a căuta o voce.","Choisissez une langue pour trouver une voix."));
+        description.setText(defaultMode?"Choose a natural narrator for new books. Matching-language character narration also uses this voice.":phone?tr("Voices already on your phone.","Voces del teléfono.","Voci de pe telefon.","Voix du téléphone."):installedOnly?tr("Preview a voice, then choose Use.","Escucha una voz y pulsa Usar.","Ascultă o voce și alege Folosește.","Écoutez une voix puis choisissez Utiliser."):tr("Choose a language to find a narrator.","Elige un idioma para buscar una voz.","Alege o limbă pentru a căuta o voce.","Choisissez une langue pour trouver une voix."));
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
         list();
     }
@@ -321,7 +323,7 @@ final class VoicePicker extends FolioScreen {
         use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
         boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
-            !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:tr("Download ","Descargar ","Descarcă ","Télécharger ")+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
+            !enabled?Ui.s(R.string.ui_select_a_voice):local?(defaultMode?"Set default · ":Ui.s(R.string.ui_use))+selection:tr("Download ","Descargar ","Descarcă ","Télécharger ")+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
     private String sampleText(Locale locale){
         switch(locale.getLanguage()){
@@ -411,6 +413,14 @@ final class VoicePicker extends FolioScreen {
     }
     private void apply(){
         stop();
+        if(defaultMode){
+            if(selected<0)return;
+            n.setDefaultSpeaker(selected);
+            boolean downloaded=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
+            if(!downloaded)DownloadWork.voice(r,selected);
+            dismiss();n.message(downloaded?"Default narrator saved: "+Neural.name(selected):"Default narrator saved. Downloading "+Neural.name(selected));
+            if(!downloaded)r.downloads();else if(resume)n.play();return;
+        }
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             DownloadWork.voice(r,selected);
             n.message(tr("Voice queued. Select it in My voices when ready.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
@@ -421,7 +431,7 @@ final class VoicePicker extends FolioScreen {
             n.voice=device;n.ready=true;n.prefs.edit().putString("voice",device.getName()).apply();
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
-        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).apply();n.saveSettings();
+        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("manualSpeaker."+n.id,true).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();
     }

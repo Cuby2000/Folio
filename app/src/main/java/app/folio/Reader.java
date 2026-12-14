@@ -345,6 +345,7 @@ public class Reader extends Activity {
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
+        else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(voiceLabel);
         if(bookPages()){
@@ -729,9 +730,30 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance","App language","Downloads","Offline languages","Backup and restore"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::languageResources,this::backup};
+        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void defaultVoiceMenu(){
+        if(n==null||n.loading||n.making||n.choosing)return;
+        String current=n.defaultSpeaker()<0?"Automatic · phone language":Neural.name(n.defaultSpeaker());
+        new FolioSheet.Builder(this).setTitle("Default voice · "+current)
+            .setItems(new String[]{"Choose natural voice","Automatic · match phone / book language"},(d,i)->{
+                if(i==0){picker=new VoicePicker(this,n,true);picker.show();}
+                else{n.setDefaultSpeaker(-1);Ui.notifyUser("Automatic narrator restored");}
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void voiceTestMenu(){
+        if(n==null||n.loading||n.making)return;
+        int id=n.castEnabled()?n.castNarrator():n.speaker;
+        if(id<0){Ui.notifyUser("Choose a natural voice to test it.");defaultVoiceMenu();return;}
+        if(!VoicePacks.installed(getNoBackupFilesDir(),id)){DownloadWork.voice(this,id);downloads();return;}
+        String language=Narrator.voiceLanguage(id);
+        String sample=language.equals("es")?"Hola, esta es una prueba de voz.":language.equals("ro")?"Bună, aceasta este o probă de voce.":language.equals("fr")?"Bonjour, ceci est un test de voix.":language.equals("ar")?"مرحباً، هذا اختبار للصوت.":language.equals("en")?"This is a voice test.":n.lines.isEmpty()?"Folio":n.lines.get(Math.min(n.pos,n.lines.size()-1));
+        n.pause();
+        TextView status=label("Preparing "+Neural.name(id)+" and testing speech synthesis…",16,INK,false);pad(status,12,12);
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Voice engine test").setView(status).setNegativeButton(Ui.s(R.string.ui_close),null).create();
+        dialog.show();n.neural.check(id,sample,message->{if(dialog.isShowing())status.setText(message);});
     }
     OnlineLibrary onlineLibrary;
     void catalog(){if(n==null||busy||n.loading||n.making)return;if(onlineLibrary!=null&&onlineLibrary.isShowing())return;onlineLibrary=new OnlineLibrary(this);onlineLibrary.show();}
