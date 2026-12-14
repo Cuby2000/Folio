@@ -57,7 +57,7 @@ final class HomeScreen extends LinearLayout {
         space(content,16);
         footer();refresh();
     }
-    void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText(r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued");}
+    void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText((r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued")+"\n"+DownloadWork.startupVoiceStatus(r));}
     void footer(){
         LinearLayout footer=r.box(true);addView(footer,-1,-2);
         mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);footer.addView(mini,-1,-2);

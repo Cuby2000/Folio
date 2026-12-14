@@ -19,22 +19,66 @@ public final class DownloadWork extends Worker {
     static String bookKey(BookSource b){return "book:"+b.id;}
     static void voice(Context c,int id){
         if(id<0||VoicePacks.installed(c.getNoBackupFilesDir(),id))return;
-        enqueue(c,voiceKey(id),Neural.name(id),new Data.Builder().putString("kind","voice").putInt("voice",id));
+        Ui.prefs().edit().remove("autoVoiceSkip."+voiceKey(id)).apply();
+        enqueue(c,voiceKey(id),voiceTitle(id),new Data.Builder().putString("kind","voice").putInt("voice",id));
     }
-    // Automatic setup uses the phone language, never the UI override. Download each model once.
-    static void firstLanguage(Context c){
-        String lang=Ui.phone().getLanguage();
-        if(Ui.prefs().getBoolean("initialVoicePacks.v1."+lang,false))return;
+    // Check actual files on every launch, not a flag set before the download finishes.
+    static List<Integer> phoneVoices(Locale locale){
+        String lang=locale.getLanguage();
         LinkedHashSet<Integer> ids=new LinkedHashSet<>();
-        if("en".equals(lang))ids.add(3);
-        if("es".equals(lang)){ids.add(100);ids.add(102);ids.add(52000);ids.add(53000);}
+        if("en".equals(lang)||"es".equals(lang))for(int v:Cast.packs(lang))ids.add(v);
         if("ro".equals(lang))ids.add(103);
-        int preferred=SetupRules.narrator(Ui.phone());if(preferred>=0)ids.add(preferred);
-        for(Catalog pack:Catalog.packs.values())if(pack.locale.getLanguage().equals(lang))ids.add(pack.base);
-        HashSet<Integer> queued=new HashSet<>();
-        for(int id:ids)if(queued.add(VoicePacks.pack(id))&&!VoicePacks.installed(c.getNoBackupFilesDir(),id))
-            enqueue(c,voiceKey(id),Neural.name(id),new Data.Builder().putString("kind","voice").putInt("voice",id).putBoolean("automatic",true));
-        Ui.prefs().edit().putBoolean("initialVoicePacks.v1."+lang,true).apply();
+        int preferred=SetupRules.narrator(locale);if(preferred>=0)ids.add(preferred);
+        for(Catalog p:Catalog.packs.values())if(p.locale.getLanguage().equals(lang))ids.add(p.base);
+        LinkedHashMap<Integer,Integer> unique=new LinkedHashMap<>();
+        for(int id:ids)unique.putIfAbsent(VoicePacks.pack(id),id);
+        return new ArrayList<>(unique.values());
+    }
+    static String voiceTitle(int id){
+        if(VoicePacks.pack(id)==0)return "English · Kokoro natural voices";
+        if(VoicePacks.pack(id)==100)return "Spanish · Luna and Sol";
+        return Neural.name(id);
+    }
+    static boolean autoVoices(){return Ui.prefs().getBoolean("autoPhoneVoices",true);}
+    static boolean autoWifi(){return Ui.prefs().getBoolean("autoVoiceWifiOnly",true);}
+    static void firstLanguage(Context context){
+        if(!autoVoices())return;
+        Context c=context.getApplicationContext();Locale locale=Ui.phone();
+        List<Integer> ids=phoneVoices(locale);if(ids.isEmpty())return;
+        WorkManager manager=WorkManager.getInstance(c);
+        com.google.common.util.concurrent.ListenableFuture<List<WorkInfo>> future=manager.getWorkInfosByTag(TAG);
+        future.addListener(()->{
+            if(!autoVoices())return;
+            try{
+                Map<String,WorkInfo> latest=new HashMap<>();
+                for(WorkInfo w:future.get()){
+                    String key=label(w,ITEM);WorkInfo old=latest.get(key);
+                    if(old==null||(!w.getState().isFinished()&&old.getState().isFinished())||
+                        (w.getState().isFinished()==old.getState().isFinished()&&submitted(w)>submitted(old)))latest.put(key,w);
+                }
+                for(int id:ids){
+                    String key=voiceKey(id);
+                    if(VoicePacks.installed(c.getNoBackupFilesDir(),id))continue;
+                    WorkInfo previous=latest.get(key);
+                    if(previous!=null&&previous.getState()==WorkInfo.State.CANCELLED){
+                        Ui.prefs().edit().putBoolean("autoVoiceSkip."+key,true).apply();continue;
+                    }
+                    if(Ui.prefs().getBoolean("autoVoiceSkip."+key,false)||previous!=null&&!previous.getState().isFinished())continue;
+                    enqueue(c,key,voiceTitle(id),new Data.Builder().putString("kind","voice").putInt("voice",id).putBoolean("automatic",true));
+                }
+            }catch(Exception e){android.util.Log.w("Folio","Could not schedule startup voices",e);}
+        },command->new android.os.Handler(android.os.Looper.getMainLooper()).post(command));
+    }
+    static void cancel(Context c,WorkInfo w){
+        String key=label(w,ITEM);
+        if(key.startsWith("voice:"))Ui.prefs().edit().putBoolean("autoVoiceSkip."+key,true).apply();
+        WorkManager.getInstance(c).cancelWorkById(w.getId());
+    }
+    static String startupVoiceStatus(Context c){
+        List<Integer> voices=phoneVoices(Ui.phone());
+        if(voices.isEmpty())return "No natural voice pack available for the phone language";
+        int ready=0;for(int id:voices)if(VoicePacks.installed(c.getNoBackupFilesDir(),id))ready++;
+        return ready==voices.size()?"Phone language voices ready":("Phone language voices: "+ready+"/"+voices.size()+" packs ready"+(autoWifi()?" · Wi-Fi by default":""));
     }
     static void book(Context c,BookSource b){
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
@@ -63,7 +107,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("automatic",false)||Ui.prefs().getBoolean("wifiDownloads",false))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS).build();
         WorkManager.getInstance(c).enqueueUniqueWork(key,ExistingWorkPolicy.KEEP,work);

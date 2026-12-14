@@ -32,6 +32,7 @@ final class DownloadsScreen extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
+        root.addView(r.actionButton("Automatic voice downloads",this::voiceSettings,false),-1,-2);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
         activeTab=r.actionButton("Active",()->{filter=0;render(latest);},false);r.flex(filters,activeTab);
@@ -41,6 +42,18 @@ final class DownloadsScreen extends FolioScreen {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         data=manager.getWorkInfosByTagLiveData(DownloadWork.TAG);
         observer=this::render;data.observeForever(observer);
+    }
+    void voiceSettings(){
+        LinearLayout panel=r.box(true);
+        panel.addView(r.label(DownloadWork.startupVoiceStatus(r),15,MUTED,false),-1,-2);
+        CheckBox automatic=new CheckBox(r);automatic.setText("Automatically download phone language voices");automatic.setChecked(DownloadWork.autoVoices());panel.addView(automatic,-1,-2);
+        CheckBox wifi=new CheckBox(r);wifi.setText("Wi-Fi only for automatic voice downloads");wifi.setChecked(DownloadWork.autoWifi());panel.addView(wifi,-1,-2);
+        panel.addView(r.label("Changes apply to new downloads. Cancel any unwanted current downloads separately.",13,MUTED,false),-1,-2);
+        new FolioSheet.Builder(r).setTitle("Voice download settings").setView(panel)
+            .setPositiveButton("Save",(d,i)->{
+                Ui.prefs().edit().putBoolean("autoPhoneVoices",automatic.isChecked()).putBoolean("autoVoiceWifiOnly",wifi.isChecked()).apply();
+                if(automatic.isChecked())DownloadWork.firstLanguage(r);
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void render(List<WorkInfo> jobs){
         if(closed||rows==null)return;
@@ -76,7 +89,7 @@ final class DownloadsScreen extends FolioScreen {
             if(!w.getState().isFinished()){
                 ProgressBar progress=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
                 progress.setMax(100);progress.setIndeterminate(p<0);if(p>=0)progress.setProgress(p);card.addView(progress,-1,r.dp(12));
-                card.addView(r.actionButton(Ui.s(R.string.ui_cancel),()->manager.cancelWorkById(w.getId()),false),-1,-2);
+                card.addView(r.actionButton(Ui.s(R.string.ui_cancel),()->DownloadWork.cancel(r,w),false),-1,-2);
             }else if(w.getState()==WorkInfo.State.SUCCEEDED){
                 String key=w.getOutputData().getString("saved");
                 if(key!=null&&!"voice".equals(key)&&r.n!=null&&r.n.books.contains(key)){

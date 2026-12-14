@@ -184,7 +184,7 @@ public class Reader extends Activity {
         playLabel=actionButton(tr("Play","Reproducir","Redă","Lire"),()->{
             if(n==null)return;
             if(n.playing)n.pause();
-            else if(n.castEnabled()&&!n.castReady())confirmCastDownload(n.castLang());
+            else if(n.castEnabled()&&!n.castReady())prepareCastForReading();
             else if(!n.castEnabled()&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
             else{saveVisibleReading();track();n.play();center();}
         },true);flex(controls,playLabel);
@@ -549,7 +549,7 @@ public class Reader extends Activity {
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
-    void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.castEnabled()&&!n.castReady())confirmCastDownload(n.castLang());else if(!n.castEnabled()&&n.speaker>=0&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();else n.play();}
+    void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.castEnabled()&&!n.castReady())prepareCastForReading();else if(!n.castEnabled()&&n.speaker>=0&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();else n.play();}
     VisualGallery visualGallery;
     void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
     ThemeStudio themeStudio;
@@ -913,6 +913,13 @@ public class Reader extends Activity {
                 else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
                 else{n.setCast(false,n.castLang());voices();}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void prepareCastForReading(){
+        if(n==null)return;
+        String lang=n.castLang();
+        if(DownloadWork.autoVoices()&&lang.equals(Ui.phone().getLanguage())){
+            n.downloadCast(lang);downloads();
+        }else confirmCastDownload(lang);
     }
     void confirmCastDownload(String lang){
         long bytes=0;

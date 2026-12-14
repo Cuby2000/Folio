@@ -42,7 +42,12 @@ public class Narrator extends Service {
     String family(String book){return prefs.getString("family."+book,book);}
     String language(String book){return SAMPLE.equals(book)||Cast.EN.equals(book)?"en":Cast.ES.equals(book)?"es":prefs.getString("lang."+book,"");}
     String castLang(){String known=language(id);return prefs.getString("cast.lang."+id,known.startsWith("es")?"es":known.startsWith("en")?"en":Ui.preferred().getLanguage().equals("es")?"es":"en");}
-    boolean castEnabled(){return id!=null&&archive==null&&prefs.getBoolean("cast.on."+id,Cast.demo(id));}
+    boolean castEnabled(){
+        if(id==null||archive!=null)return false;
+        String lang=language(id);
+        boolean supported=Cast.demo(id)||lang.equals("en")||lang.startsWith("en-")||lang.equals("es")||lang.startsWith("es-");
+        return prefs.getBoolean("cast.on."+id,supported);
+    }
     String castStatus="";
     boolean castDownloading;
     private String plannedLang="";
