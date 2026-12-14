@@ -96,7 +96,7 @@ final class FolioSheet extends Dialog {
         b.setSingleLine(false);b.setTextSize(17);b.setMinHeight(r.dp(54));r.pad(b,8,12);
         if(index==0){
             boolean delete=label.equals(Ui.s(R.string.ui_delete_137))||label.equals(Ui.s(R.string.ui_remove_81));
-            b.setBackground(r.round(delete?ORANGE:INK,14));b.setTextColor(Color.WHITE);
+            b.setBackground(r.round(delete?ORANGE:INK,22));b.setTextColor(Color.WHITE);
         }
         if(index==2)parent.addView(b,-1,-2);else r.flex(parent,b);
     }
