@@ -33,14 +33,12 @@ final class TranslateBook extends FolioScreen {
         r=reader;n=r.n;sourceId=n.id;root=n.family(sourceId);
         base=n.books.getString(root,n.prefs.getString("base."+sourceId,n.title));
         known=n.language(sourceId);
-        sources.addAll(TranslateLanguage.getAllLanguages());
-        sources.sort(Comparator.comparing(Ui::language));
+        sources.addAll(Languages.translations());
         for(Voice v:n.voices){
             String code=v.getLocale().getLanguage();
             if(sources.contains(code))localVoices.putIfAbsent(code,v.getName());
         }
-        targets.addAll(Arrays.asList("en","es","ro"));
-        for(String code:sources)if((localVoices.containsKey(code) || Catalog.recommended(code)>=0) && !targets.contains(code))targets.add(code);
+        targets.addAll(sources);
         for(String key:n.books.getAll().keySet()){
             if(!key.equals(sourceId) && n.family(key).equals(root) && !n.language(key).isEmpty())versions.put(n.language(key),key);
         }
@@ -79,8 +77,8 @@ final class TranslateBook extends FolioScreen {
         close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
-        String target=n.prefs.getString("to","es");
-        if(target.equals(start)||!targets.contains(target))target=start.equals("en")?"es":"en";
+        String target=n.prefs.getString("to",Ui.phone().getLanguage());
+        if(target.equals(start)||!targets.contains(target))target=targets.stream().filter(code->!code.equals(start)).findFirst().orElse("en");
         heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
         heading(body,Ui.s(R.string.ui_listen_in));to=field(body,targets,target);
@@ -94,7 +92,7 @@ final class TranslateBook extends FolioScreen {
         save=r.chip(Ui.s(R.string.ui_save_translated_text),()->start(false));r.pad(save,4,14);body.addView(save,-1,-2);
         downloadLanguages=r.actionButton(Reader.tr("Download languages for offline use","Descargar idiomas sin conexión","Descarcă limbile pentru utilizare offline","Télécharger les langues hors ligne"),()->{
             if(source().equals(target()))return;
-            DownloadWork.language(r,source(),target());int id=speaker(target());if(id>=0)DownloadWork.voice(r,id);
+            DownloadWork.language(r,source(),target());
             r.downloads();
         },false);body.addView(downloadLanguages,-1,-2);
         TextView help=r.label(Ui.s(R.string.ui_translated_by_google_on_this_phone_t),14,MUTED,false);
@@ -125,7 +123,7 @@ final class TranslateBook extends FolioScreen {
         listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
         save.setText(exists?Ui.s(R.string.ui_open_book):Reader.tr("Translate & read","Traducir y leer","Tradu și citește","Traduire et lire"));
         save.setSingleLine(false);save.setTextSize(17);
-        save.setEnabled(!same);listen.setEnabled(!same);downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
+        save.setEnabled(!same);listen.setEnabled(!same&&(voice>=0||localVoices.containsKey(code)));downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
         r.runOnUiThread(()->{
