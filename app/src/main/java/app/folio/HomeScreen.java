@@ -48,8 +48,8 @@ final class HomeScreen extends LinearLayout {
         position=r.label("",15,0xffe1e7f0,false);resume.addView(position,-1,-2);
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
-        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.themed(r,Themes.current(),false,22)));resume.addView(continueButton,-1,-2);
-        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);resume.addView(listenButton,-1,-2);
+        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,Themes.current().surface,GlassUI.radius(Themes.current(),22))));resume.addView(continueButton,-1,-2);
+        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));resume.addView(listenButton,-1,-2);
         if(Ui.prefs().getBoolean("simpleHome",false)){
             for(String title:new String[]{"My library","Find books","Explore all features","Settings","Switch to full mode"}){
                 Runnable action=title.equals("My library")?r::library:title.equals("Find books")?()->r.discover(""):title.equals("Explore all features")?r::help:title.equals("Settings")?r::tools:r::interfaceMode;
