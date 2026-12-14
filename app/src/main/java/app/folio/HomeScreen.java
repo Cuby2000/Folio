@@ -19,22 +19,22 @@ final class HomeScreen extends LinearLayout {
     TextView miniTitle,miniPlay;
     private String previousTitle="",previousProgress="";
     HomeScreen(Reader r){
-        super(r);this.r=r;setOrientation(VERTICAL);setBackgroundColor(PAPER);
+        super(r);this.r=r;setOrientation(VERTICAL);setBackground(GlassUI.backdrop(r));
         LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
-        TextView brand=r.label("Folio",32,INK,true);brand.setTypeface(r.display);r.flex(header,brand);
+        TextView brand=r.label("Folio",38,GlassUI.enabled()?GlassUI.DEEP:INK,true);brand.setTypeface(r.display);r.flex(header,brand);
         TextView back=r.actionButton(tr("Reader","Lector","Cititor","Lecture"),r::openReader,false);header.addView(back);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
         TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
         welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
         space(content,14);
-        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,20));r.pad(resume,18,16);content.addView(resume,-1,-2);
+        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,28));resume.setElevation(GlassUI.enabled()?r.dp(4):0);r.pad(resume,18,16);content.addView(resume,-1,-2);
         TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
         book=r.label("",23,Color.WHITE,true);book.setTypeface(r.display);r.pad(book,0,6);resume.addView(book,-1,-2);
         position=r.label("",15,0xffe1e7f0,false);resume.addView(position,-1,-2);
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
-        continueButton.setTextColor(INK);continueButton.setBackground(r.round(0xffffd1ad,14));resume.addView(continueButton,-1,-2);
+        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.enabled()?GlassUI.gradient(r,22,0xfffffaf0,0xffe3eddc):r.round(0xffffd1ad,14)));resume.addView(continueButton,-1,-2);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);resume.addView(listenButton,-1,-2);
         if(Ui.prefs().getBoolean("simpleHome",false)){
             for(String title:new String[]{"My library","Find books","Explore all features","Settings","Switch to full mode"}){
@@ -73,7 +73,7 @@ final class HomeScreen extends LinearLayout {
         footer();refresh();
     }
     void footer(){
-        mini=r.box(false);r.pad(mini,8,4);mini.setBackgroundColor(0xffe7ebef);addView(mini,-1,-2);
+        mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);addView(mini,-1,-2);
         miniTitle=r.label("",15,INK,true);miniTitle.setMaxLines(2);r.flex(mini,miniTitle);miniTitle.setOnClickListener(v->r.openReader());
         miniPlay=r.actionButton("Pause",()->{if(r.n!=null){if(r.n.playing)r.n.pause();else r.listenNow();}},false);mini.addView(miniPlay);mini.setVisibility(View.GONE);
         addView(r.mainNavigation(0,()->{}),-1,-2);
@@ -106,9 +106,9 @@ final class HomeScreen extends LinearLayout {
     }
     private View tile(String icon,String title,String detail,Runnable action){
         LinearLayout card=r.box(true);card.setGravity(Gravity.TOP);r.pad(card,14,14);card.setMinimumHeight(r.dp(116));
-        GradientDrawable bg=r.round(Color.WHITE,16);bg.setStroke(r.dp(1),0xffd5dce3);
+        GradientDrawable bg=GlassUI.tile(r,icon);if(GlassUI.enabled())card.setElevation(r.dp(2));
         card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20708098),bg,null));
-        Icons symbol=new Icons(r,icon,ORANGE);symbol.setFocusable(false);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Icons symbol=new Icons(r,icon,GlassUI.enabled()?GlassUI.GREEN:ORANGE);symbol.setFocusable(false);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         card.addView(symbol,r.dp(36),r.dp(36));
         TextView name=r.label(title,19,INK,true);r.pad(name,0,3);card.addView(name,-1,-2);
         TextView desc=r.label(detail,14,MUTED,false);card.addView(desc,-1,-2);
