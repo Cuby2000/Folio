@@ -214,13 +214,56 @@ final class VoicePicker extends FolioScreen {
         paint();
     }
     private void speakers(Catalog pack,int id){
-        String[] speakers=new String[pack.count];
-        for(int i=0;i<speakers.length;i++)speakers[i]=pack.title(pack.base+i);
-        new FolioSheet.Builder(r).setTitle(pack.name+Ui.s(R.string.ui_speakers))
-            .setSingleChoiceItems(speakers,id-pack.base,(dialog,index)->{
-                stop();selected=pack.base+index;selection=Neural.name(selected);
-                dialog.dismiss();int y=scroll.getScrollY();list();scroll.post(()->scroll.scrollTo(0,y));
-            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        FolioScreen chooser=new FolioScreen(r);
+        LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,12);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
+            Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+            v.setPadding(i.left+r.dp(18),i.top+r.dp(12),i.right+r.dp(18),i.bottom+r.dp(12));return in;
+        });
+        LinearLayout header=r.box(false);root.addView(header,-1,-2);
+        TextView heading=r.label(pack.name,24,INK,true);r.flex(header,heading);
+        header.addView(r.chip(Ui.s(R.string.ui_close),chooser::dismiss));
+        TextView help=r.label(tr("Choose a speaker or listen to a sample.","Elige una voz o escucha una muestra.","Alege o voce sau ascultă o mostră.","Choisir une voix ou écouter un extrait."),15,MUTED,false);
+        r.pad(help,2,10);root.addView(help,-1,-2);
+        EditText find=Controls.input(r);find.setSingleLine(true);find.setHint(tr("Search speaker name or number","Buscar voz por nombre o número","Caută numele sau numărul vocii","Chercher le nom ou le numéro"));root.addView(find,-1,-2);
+        ListView list=new ListView(r);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        List<Integer> results=new ArrayList<>();
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return results.size();}
+            public Object getItem(int i){return results.get(i);}
+            public long getItemId(int i){return results.get(i);}
+            public View getView(int i,View recycled,ViewGroup parent){
+                int speaker=results.get(i);
+                LinearLayout row=r.box(false);r.pad(row,6,8);row.setMinimumHeight(r.dp(68));
+                TextView name=r.label((speaker==selected?"✓  ":"")+pack.title(speaker),18,INK,true);r.flex(row,name);
+                name.setMinHeight(r.dp(48));name.setGravity(Gravity.CENTER_VERTICAL);
+                name.setOnClickListener(v->{
+                    stop();selected=speaker;selection=Neural.name(selected);device=null;
+                    chooser.dismiss();int y=scroll.getScrollY();VoicePicker.this.list();scroll.post(()->scroll.scrollTo(0,y));
+                });
+                Icons play=r.icon(row,"Play",48,MINT,INK,null);
+                play.setContentDescription(Ui.s(R.string.ui_preview)+pack.title(speaker));
+                play.setOnClickListener(v->{if(active==play){stop();return;}stop();activeName=pack.title(speaker);preview(play,speaker,null);});
+                return row;
+            }
+        };
+        Runnable refresh=()->{
+            stop();results.clear();
+            String q=normalized(find.getText().toString()).trim();
+            for(int i=0;i<pack.count;i++)if(normalized(pack.title(pack.base+i)).contains(q))results.add(pack.base+i);
+            adapter.notifyDataSetChanged();
+        };
+        list.setAdapter(adapter);refresh.run();
+        list.setSelection(Math.max(0,id-pack.base));
+        find.addTextChangedListener(new TextWatcher(){
+            public void afterTextChanged(Editable e){refresh.run();}
+            public void beforeTextChanged(CharSequence s,int a,int count,int after){}
+            public void onTextChanged(CharSequence s,int a,int before,int count){}
+        });
+        chooser.setOnDismissListener(d->stop());
+        chooser.setContentView(root);chooser.show();
+        chooser.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        root.setFocusableInTouchMode(true);root.requestFocus();
     }
     private void row(String name,String detail,int id,Voice v){
         boolean ready=local(id);
@@ -289,11 +332,55 @@ final class VoicePicker extends FolioScreen {
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
+    private String sampleText(Locale locale){
+        switch(locale.getLanguage()){
+            case "ar":return "مرحباً، أهلاً بك في فوليو. استمتع بقراءة كتابك المفضل اليوم.";
+            case "ca":return "Hola, et donem la benvinguda a Folio. Gaudeix del teu llibre preferit.";
+            case "cs":return "Vítejte ve Foliu. Užijte si svou oblíbenou knihu.";
+            case "cy":return "Croeso i Folio. Mwynhewch eich hoff lyfr.";
+            case "da":return "Velkommen til Folio. Nyd din yndlingsbog.";
+            case "de":return "Willkommen bei Folio. Viel Spaß mit Ihrem Lieblingsbuch.";
+            case "el":return "Καλώς ήρθατε στο Folio. Απολαύστε το αγαπημένο σας βιβλίο.";
+            case "es":return "Hola, bienvenido a Folio. Disfruta de tu libro favorito.";
+            case "fa":return "به فولیو خوش آمدید. از خواندن کتاب مورد علاقه خود لذت ببرید.";
+            case "fi":return "Tervetuloa Folioon. Nauti suosikkikirjastasi.";
+            case "fr":return "Bonjour, bienvenue dans Folio. Profitez de votre livre préféré.";
+            case "hi":return "फोलियो में आपका स्वागत है। अपनी पसंदीदा किताब पढ़ने का आनंद लें।";
+            case "hu":return "Üdvözöljük a Folióban. Élvezze kedvenc könyvét.";
+            case "id":return "Selamat datang di Folio. Nikmati buku favorit Anda.";
+            case "is":return "Velkomin í Folio. Njóttu uppáhaldsbókarinnar.";
+            case "it":return "Benvenuti in Folio. Buona lettura del vostro libro preferito.";
+            case "ka":return "კეთილი იყოს თქვენი მობრძანება ფოლიოში.";
+            case "kk":return "Фолиоға қош келдіңіз. Сүйікті кітабыңызды оқыңыз.";
+            case "lb":return "Wëllkomm bei Folio. Genéisst Äert Liiblingsbuch.";
+            case "lv":return "Laipni lūdzam Folio. Izbaudiet savu mīļāko grāmatu.";
+            case "ne":return "फोलियोमा स्वागत छ। आफ्नो मनपर्ने पुस्तक पढ्नुहोस्।";
+            case "nl":return "Welkom bij Folio. Geniet van uw favoriete boek.";
+            case "no":case "nb":case "nn":return "Velkommen til Folio. Nyt favorittboken din.";
+            case "pl":return "Witamy w Folio. Miłego czytania ulubionej książki.";
+            case "pt":return "Bem-vindo ao Folio. Aproveite a leitura do seu livro favorito.";
+            case "ro":return "Bun venit la Folio. Bucură-te de cartea ta preferată.";
+            case "ru":return "Добро пожаловать в Фолио. Наслаждайтесь любимой книгой.";
+            case "sk":return "Vitajte vo Foliu. Užite si svoju obľúbenú knihu.";
+            case "sl":return "Dobrodošli v Foliu. Uživajte v svoji najljubši knjigi.";
+            case "sr":return "Добро дошли у Фолио. Уживајте у омиљеној књизи.";
+            case "sv":return "Välkommen till Folio. Njut av din favoritbok.";
+            case "sw":return "Karibu Folio. Furahia kusoma kitabu unachokipenda.";
+            case "tr":return "Folio'ya hoş geldiniz. En sevdiğiniz kitabın tadını çıkarın.";
+            case "uk":return "Ласкаво просимо до Фоліо. Насолоджуйтеся улюбленою книгою.";
+            case "vi":return "Chào mừng bạn đến với Folio. Hãy thưởng thức cuốn sách yêu thích của bạn.";
+            case "zh":return "欢迎使用福里奥。祝您阅读愉快。";
+            case "ja":return "フォリオへようこそ。お気に入りの本をお楽しみください。";
+            case "ko":return "폴리오에 오신 것을 환영합니다. 좋아하는 책을 즐겨 보세요.";
+            case "en":return "Hello, welcome to Folio. Enjoy reading your favorite book.";
+            default:return n.lines.isEmpty()?"Folio":n.lines.get(n.pos);
+        }
+    }
     private void preview(Icons icon,int id,Voice voice){
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
         if(id>=10000){
-            String passage=n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos);
+            String passage=sampleText(localeOf(id));
             if(passage.length()>200)passage=passage.substring(0,200);
             n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
                 ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
@@ -312,7 +399,7 @@ final class VoicePicker extends FolioScreen {
             }catch(Exception e){stop();n.message(Ui.s(R.string.ui_preview_unavailable));return;}
         }
         n.previewToken="preview"+System.nanoTime();
-        String passage=n.lines.isEmpty()?"Hello, welcome to Folio.":n.lines.get(n.pos);
+        String passage=sampleText(voice.getLocale());
         n.engine.setSpeechRate(n.speed);
         if(n.engine.setVoice(voice)!=0 || n.engine.speak(passage,TextToSpeech.QUEUE_FLUSH,null,n.previewToken)!=0){
             stop();n.message(Ui.s(R.string.ui_preview_unavailable));
