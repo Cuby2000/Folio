@@ -39,7 +39,7 @@ final class OnlineLibrary extends FolioScreen {
         String value=search.getText().toString().trim();if(value.length()>180){status.setText("Use a shorter search.");return;}
         if(task!=null)task.cancel(true);revision++;loading=false;query=value;cursor="";seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         search.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
-        if(source==3&&query.isEmpty()){status.setText("Enter a title or author. Open Library lists editions; availability depends on the provider.");more.setVisibility(View.GONE);return;}load(true);
+        if((source==3||source==5)&&query.isEmpty()){status.setText(source==5?"Enter a research topic or paper title.":"Enter a title or author. Open Library lists editions; availability depends on the provider.");more.setVisibility(View.GONE);return;}load(true);
     }
     void load(boolean initial){
         if(closed||loading)return;loading=true;int ticket=++revision,provider=source;String q=query,lang=language,start=cursor;
