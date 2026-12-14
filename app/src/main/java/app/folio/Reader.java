@@ -29,8 +29,10 @@ public class Reader extends Activity {
     Notebook notes;
     String exportDir;
     boolean night;
-    boolean startupMenu=true;
+    boolean startupMenu=false;
     HomeScreen home;
+    DownloadsScreen downloadScreen;
+    boolean openDownloadsOnConnect;
     FrameLayout navigationRoot;
     LinearLayout readerScreen;
     boolean showingHome;
@@ -95,7 +97,7 @@ public class Reader extends Activity {
         Ui.prepare();
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
-        if(b!=null){exportDir=b.getString("export");startupMenu=b.getBoolean("homeVisible",false);}
+        if(b!=null)exportDir=b.getString("export");
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         navigationRoot=new FrameLayout(this);navigationRoot.setBackgroundColor(PAPER);
@@ -155,16 +157,19 @@ public class Reader extends Activity {
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         notes=new Notebook(this,b);
+        openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
+        if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder link){
-            n=((Narrator.Link)link).get();n.update=Reader.this::show;show();
+            n=((Narrator.Link)link).get();n.update=Reader.this::show;show();if(openDownloadsOnConnect){openDownloadsOnConnect=false;downloads();}
         }
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
@@ -243,11 +248,15 @@ public class Reader extends Activity {
     }
     void homeMenu(){
         if(n==null||n.loading||busy||n.making||n.id==null)return;
+        showHomeNow();
+    }
+    private void showHomeNow(){
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
         showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     void openReader(){
+        if(n==null||n.loading)return;
         if(!showingHome)return;
         showingHome=false;if(home!=null)home.setVisibility(View.GONE);
         readerScreen.setVisibility(View.VISIBLE);if(n!=null&&!n.loading){show();center();}
@@ -257,6 +266,19 @@ public class Reader extends Activity {
         if(showingHome){super.onBackPressed();return;}
         if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
         super.onBackPressed();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
+        else if(Intent.ACTION_MAIN.equals(intent.getAction()))showHomeNow();
+    }
+    void downloads(){
+        if(downloadScreen!=null&&downloadScreen.isShowing())return;
+        downloadScreen=new DownloadsScreen(this);downloadScreen.show();
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("askedDownloadNotifications",false)){
+            getPreferences(0).edit().putBoolean("askedDownloadNotifications",true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},72);
+        }
     }
     void articles(){
         discover("");if(discover!=null&&discover.isShowing()){
