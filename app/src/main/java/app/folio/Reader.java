@@ -175,6 +175,7 @@ public class Reader extends Activity {
     FolioSheet importProgress;
     protected void onDestroy(){
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
+        if(visualGallery!=null&&visualGallery.isShowing())visualGallery.dismiss();
         if(themeStudio!=null&&themeStudio.isShowing())themeStudio.dismiss();
         if(guide!=null&&guide.isShowing())guide.dismiss();
         if(vocabularyScreen!=null&&vocabularyScreen.isShowing())vocabularyScreen.dismiss();
@@ -365,6 +366,8 @@ public class Reader extends Activity {
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
     void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.speaker>=0&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();else n.play();}
+    VisualGallery visualGallery;
+    void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
     ThemeStudio themeStudio;
     void interfaceStyle(){if(themeStudio!=null&&themeStudio.isShowing())return;themeStudio=new ThemeStudio(this);themeStudio.show();}
     void interfaceMode(){
@@ -466,8 +469,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Theme studio","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
-        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::interfaceStyle,this::customizeShortcuts,this::bookTrash,this::backup,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::tools,this::allTools};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Theme studio","Art & textures","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
+        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::interfaceStyle,this::visuals,this::customizeShortcuts,this::bookTrash,this::backup,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
@@ -498,6 +501,7 @@ public class Reader extends Activity {
         TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
         String[] alignments={"Left aligned","Justified"};
         panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
+        panel.addView(actionButton("Download paper textures",this::visuals,false),-1,-2);
         Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
         texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
         texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
@@ -514,6 +518,9 @@ public class Reader extends Activity {
     void turnSection(int index,int direction){jump(index);body.setTranslationX(direction*dp(18));body.setAlpha(.82f);body.animate().translationX(0).alpha(1).setDuration(170).start();}
     int pageTheme(){return Math.max(0,Math.min(3,n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0)));}
     Drawable paper(){
+        if(paperTile==null){
+            Drawable photo=VisualAssets.paper(this,pageTheme()==2);if(photo instanceof BitmapDrawable)paperTile=((BitmapDrawable)photo).getBitmap();
+        }
         if(paperTile==null){
             int w=256,h=256;paperTile=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
             Random random=new Random(134);int[] pixels=new int[w*h];
