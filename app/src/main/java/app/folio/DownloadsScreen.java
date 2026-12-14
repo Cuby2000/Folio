@@ -36,8 +36,11 @@ final class DownloadsScreen extends FolioScreen {
         rows.removeAllViews();
         if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
         ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
-        sorted.sort(Comparator.comparing(w->w.getState().isFinished()));
+        sorted.sort(Comparator.comparing((WorkInfo w)->w.getState().isFinished()).thenComparing(Comparator.comparingLong(DownloadWork::submitted).reversed()));
+        Set<String> seen=new HashSet<>();
         for(WorkInfo w:sorted){
+            String item=DownloadWork.label(w,DownloadWork.ITEM);
+            if(!item.isEmpty()&&!seen.add(item))continue;
             String title=DownloadWork.label(w,DownloadWork.TITLE);
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
@@ -47,7 +50,7 @@ final class DownloadsScreen extends FolioScreen {
             switch(w.getState()){
                 case RUNNING:state=p<0?tr("Downloading…","Descargando…","Se descarcă…","Téléchargement…"):p+"%";break;
                 case SUCCEEDED:state=tr("Ready","Listo","Gata","Prêt");break;
-                case FAILED:state=tr("Failed — search again to retry","Error — vuelve a buscar","Eșuat — caută din nou","Échec — recherchez à nouveau");break;
+                case FAILED:state=tr("Failed","Error","Eșuat","Échec");break;
                 case CANCELLED:state=tr("Cancelled","Cancelado","Anulat","Annulé");break;
                 default:state=tr("Queued / waiting for connection","En espera de conexión","În așteptarea conexiunii","En attente de connexion");
             }
@@ -63,10 +66,11 @@ final class DownloadsScreen extends FolioScreen {
                 }else if("voice".equals(key)){
                     card.addView(r.actionButton(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{dismiss();r.voices();},false),-1,-2);
                 }
-            }else if(w.getState()==WorkInfo.State.FAILED){
+            }else if(w.getState()==WorkInfo.State.FAILED||w.getState()==WorkInfo.State.CANCELLED){
                 String reason=w.getOutputData().getString("error");if(reason!=null)card.addView(r.label(reason,14,MUTED,false));
+                card.addView(r.actionButton(Ui.s(R.string.ui_retry),()->DownloadWork.retry(r,w),false),-1,-2);
             }
         }
     }
-    @Override public void dismiss(){if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();}
+    @Override public void dismiss(){if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();if(r.discover!=null&&r.discover.isShowing())for(Runnable repaint:r.discover.repaint.values())repaint.run();}
 }
