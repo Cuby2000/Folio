@@ -18,6 +18,10 @@ final class Neural {
         for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
         return id>=10000?Catalog.of(id).title(id):"Phone";
     }
+    // Folio 1.9 accidentally reversed the Sharvard display names. Keep the old
+    // storage keys so that cached audio remains bound to its original speaker.
+    static String storageName(int id){return id==100?"Luna":id==101?"Sol":name(id);}
+    static String displayRecordingName(String stored){return "Luna".equals(stored)?"Sol":"Sol".equals(stored)?"Luna":stored;}
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
     private final Handler main;
     private final Context context;
