@@ -1,6 +1,6 @@
 # Folio for Android
 
-[Download Folio.apk](https://github.com/Cuby2000/Folio/releases/download/v1.0/Folio.apk) · [ZIP with the installer](https://github.com/Cuby2000/Folio/releases/download/v1.0/Folio-Android-1.0.zip)
+[Download Folio.apk](https://raw.githubusercontent.com/Cuby2000/Folio/v1.0/downloads/Folio.apk) · [ZIP with the installer](https://raw.githubusercontent.com/Cuby2000/Folio/v1.0/downloads/Folio-Android-1.0.zip)
 
 Install Folio.apk on Android 8 or later. This is a self-signed test build. Open Folio and press Play for a short original story. Tap + to choose a file or paste text. The books icon opens the library. Tap a sentence to start there. The arrows move by sentence, the slider seeks through the document and the speed control ranges from 0.6× to 2×. Pause and resume restart the current sentence. Press the phone's power button to listen with the display off.
 
