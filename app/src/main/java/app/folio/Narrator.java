@@ -43,7 +43,7 @@ public class Narrator extends Service {
     String language(String book){return SAMPLE.equals(book)?"en":prefs.getString("lang."+book,"");}
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=speaker>=0?Neural.storageName(speaker):voice==null?"Phone":voice.getName();
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -176,7 +176,7 @@ public class Narrator extends Service {
                     loading=false;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
-                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
+                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+Neural.displayRecordingName(rec.voice);
                     lines=parts;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
