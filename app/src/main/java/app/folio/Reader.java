@@ -71,7 +71,10 @@ public class Reader extends Activity {
     LinearLayout body;
     ScrollView scroll;
     PageBook pageBook;
-    boolean bookPages(){return n!=null&&n.id!=null&&n.archive==null&&n.prefs.getBoolean("bookPages."+n.id,true);}
+    int readingMode(){return n==null||n.id==null||n.archive!=null?0:Math.max(0,Math.min(2,n.prefs.getInt("readingMode."+n.id,n.prefs.getBoolean("bookPages."+n.id,false)?1:0)));}
+    boolean bookPages(){return readingMode()!=0;}
+    boolean twoPages(){return readingMode()==2;}
+    String layoutName(){return new String[]{"Infinite scroll","Single page","Open book · two pages"}[readingMode()];}
     TextView counter,percent,voice,speed,current,follow;
     SeekBar bar;
     String shown;
@@ -144,7 +147,7 @@ public class Reader extends Activity {
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
-        ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
+        ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putInt("readingMode."+n.id,0).putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         pageBook=new PageBook(this);root.addView(pageBook,new LinearLayout.LayoutParams(-1,0,1));pageBook.setVisibility(View.GONE);
@@ -311,10 +314,11 @@ public class Reader extends Activity {
     }
     void readingLayout(){
         if(n==null||n.loading||n.archive!=null)return;
-        new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Book pages · default\nTurn pages by hand or follow narration","Infinite scroll\nRead continuously without section buttons"},bookPages()?0:1,(d,i)->{
+        new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Infinite scroll · default\nRead continuously","Single page\nTurn a page with a paper curl","Open book · two pages\nTurn a leaf across the center binding"},readingMode(),(d,i)->{
             saveVisibleReading();if(ink.drawing)ink.setDrawing(false);if(wordSelection!=null)wordSelection.finish();
-            n.prefs.edit().putBoolean("bookPages."+n.id,i==0).apply();shown=null;manualReadingScroll=false;show();
-            if(i==0)Ui.notifyUser("Drag to turn pages, or listen and Folio turns them automatically.");
+            pageBook.cancelTurn();pageBook.resetAnchor();
+            n.prefs.edit().putInt("readingMode."+n.id,i).putBoolean("bookPages."+n.id,i!=0).apply();shown=null;manualReadingScroll=false;show();
+            if(i!=0)Ui.notifyUser(i==2?"Drag a leaf across the binding. Rotate for larger pages.":"Drag to turn pages. Narration turns them automatically.");
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void progress(int i){
@@ -471,7 +475,7 @@ public class Reader extends Activity {
                 int action=item.getItemId();if(action<7001||action>7004)return false;
                 int a=t.getSelectionStart(),b=t.getSelectionEnd();if(a<0||b<0||a==b)return true;
                 String word=t.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString().trim();
-                int noteIndex=pageBook!=null&&t==pageBook.text?pageBook.sentenceAt(Math.min(a,b)):index;mode.finish();
+                int noteIndex=pageBook!=null&&pageBook.owns(t)?pageBook.sentenceAt(t,Math.min(a,b)):index;mode.finish();
                 t.post(()->{if(isDestroyed()||n==null)return;switch(action){case 7001:defineSelection(word);break;case 7002:if(!word.isEmpty())wordTranslation(word);break;case 7003:pronounce(word);break;case 7004:notes.open(noteIndex);break;}});return true;
             }
             public void onDestroyActionMode(ActionMode mode){if(wordSelection==mode){wordSelection=null;selectedWordView=null;}}
@@ -750,7 +754,7 @@ public class Reader extends Activity {
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
         TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
         font.setTypeface(readingFace(readerFont()));
-        if(n.archive==null)panel.addView(actionButton("Reading layout · "+(bookPages()?"Book pages":"Infinite scroll"),()->{dialog.dismiss();readingLayout();},false),-1,-2);
+        if(n.archive==null)panel.addView(actionButton("Reading layout · "+layoutName(),()->{dialog.dismiss();readingLayout();},false),-1,-2);
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
