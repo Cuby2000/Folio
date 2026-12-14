@@ -110,24 +110,38 @@ final class ReadingTools {
     }
     void find(){
         EditText input=Controls.input(r);input.setSingleLine();input.setHint(Ui.s(R.string.ui_word_or_phrase));
-        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_find_in_this_book)).setView(input).setNegativeButton(Ui.s(R.string.ui_cancel),null)
+        LinearLayout form=r.box(true);form.addView(input,-1,-2);
+        CheckBox all=new CheckBox(r);all.setText(Reader.tr("Include notes from all books","Incluir notas de todos los libros","Include notițele tuturor cărților","Inclure les notes de tous les livres"));all.setTextSize(16);all.setChecked(true);form.addView(all,-1,-2);
+        new FolioSheet.Builder(r).setTitle(Reader.tr("Search book and notes","Buscar libro y notas","Caută în carte și notițe","Chercher dans le livre et les notes")).setView(form).setNegativeButton(Ui.s(R.string.ui_cancel),null)
             .setPositiveButton(Ui.s(R.string.ui_find),(d,i)->{
-                String q=input.getText().toString().trim().toLowerCase(Locale.ROOT);
+                String raw=input.getText().toString().trim(),q=NoteStore.normalize(raw);
                 if(q.isEmpty())return;
-                List<String> lines=n.lines;
-                n.worker.execute(()->{
-                    List<Integer> results=new ArrayList<>();
-                    for(int j=0;j<lines.size() && results.size()<100;j++)
-                        if(lines.get(j).toLowerCase(Locale.ROOT).contains(q))results.add(j);
+                List<String> lines=n.lines;String book=n.archive==null?n.id:n.archive.book;boolean every=all.isChecked();
+                r.notes.flush();
+                NoteStore.IO.execute(()->{
+                    NoteStore.Result stored=r.notes.store.load();
+                    ArrayList<NoteStore.Entry> matches=new ArrayList<>();
+                    for(NoteStore.Entry e:stored.entries)if((every||e.book.equals(book))&&e.matches(raw)&&matches.size()<100)matches.add(e);
+                    ArrayList<Integer> results=new ArrayList<>();
+                    for(int j=0;j<lines.size()&&results.size()<100;j++)if(NoteStore.normalize(lines.get(j)).contains(q))results.add(j);
                     r.runOnUiThread(()->{
                         if(r.isFinishing()||r.isDestroyed()||lines!=n.lines)return;
-                        if(results.isEmpty()){n.message(Ui.s(R.string.ui_no_matches_found));return;}
-                        String[] names=new String[results.size()];
-                        for(int j=0;j<names.length;j++)names[j]=excerpt(results.get(j));
-                        new FolioSheet.Builder(r).setTitle(names.length==100?Ui.s(R.string.ui_first_100_matches):Ui.s(R.string.ui_matches)+names.length)
-                            .setItems(names,(a,k)->r.jump(results.get(k))).show();
+                        if(results.isEmpty()&&matches.isEmpty()){n.message(Ui.s(R.string.ui_no_matches_found));return;}
+                        ArrayList<String> names=new ArrayList<>();
+                        for(NoteStore.Entry e:matches){String body=e.text.isEmpty()?e.quote:e.text;names.add(Reader.tr("Note","Nota","Notiță","Note")+" · "+r.notes.title(e)+"\n"+snippet(body,q));}
+                        for(int j:results)names.add(Reader.tr("Book","Libro","Carte","Livre")+" · "+(j+1)+"\n"+snippet(lines.get(j),q));
+                        new FolioSheet.Builder(r).setTitle(Reader.tr("Notes: ","Notas: ","Notițe: ","Notes : ")+matches.size()+" · "+Reader.tr("Book: ","Libro: ","Carte: ","Livre : ")+results.size())
+                            .setItems(names.toArray(new String[0]),(dialog,k)->{
+                                if(k<matches.size()){r.notes.open(Notebook.LIST);if(r.notes.isShowing())r.notes.edit(matches.get(k),true);}
+                                else r.jump(results.get(k-matches.size()));
+                            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
                     });
                 });
             }).show();
+    }
+    static String snippet(String value,String q){
+        int pos=NoteStore.normalize(value).indexOf(q);
+        int from=Math.max(0,Math.min(value.length(),pos-35)),to=Math.min(value.length(),from+160);
+        return (from>0?"…":"")+value.substring(from,to)+(to<value.length()?"…":"");
     }
 }
