@@ -9,7 +9,7 @@ import com.k2fsa.sherpa.onnx.*;
 
 final class VoicePacks {
     static final int[] IDS={101,100,102,103};
-    static final String[] NAMES={"Sol","Luna","Dave","Mihai"};
+    static final String[] NAMES={"Luna","Sol","Dave","Mihai"};
     static int pack(int id){return id>=10000?Catalog.of(id).base: id<100?0:id==101?100:id;}
     static int speaker(int id){return id>=10000?id-pack(id): id<100?id:id==101?1:0;}
     static int size(int id){return id>=10000?Catalog.of(id).bytes: id<100?87122924:id==103?18579724:id==102?18579718:21992219;}
