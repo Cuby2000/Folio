@@ -214,26 +214,7 @@ final class Discover extends FolioScreen {
             });
         },"Open Library editions").start();
     }
-    void sources(){
-        if(fetching)return;
-        String q=field.getText().toString().trim(),encoded=android.net.Uri.encode(q);
-        String[] choices={"Open Library · "+Reader.tr("Other editions","Otras ediciones","Alte ediții","Autres éditions"),
-            "Standard Ebooks · EPUB","ManyBooks · EPUB","Europe PMC · "+Reader.tr("Open-access articles","Artículos de acceso abierto","Articole cu acces deschis","Articles en libre accès"),
-            "arXiv · "+Reader.tr("Research preprints","Prepublicaciones","Prepublicări","Prépublications"),"WeLib · "+Reader.tr("Browser only","Solo navegador","Doar browser","Navigateur uniquement"),Ui.s(R.string.ui_open_file_239)};
-        problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_book_sources))
-            .setMessage(Reader.tr("Open a catalog in your browser. Download available, authorized files, then import them into Folio.","Abre un catálogo en el navegador. Descarga los archivos autorizados e impórtalos en Folio.","Deschide un catalog în browser. Descarcă fișierele autorizate și importă-le în Folio.","Ouvre un catalogue dans le navigateur. Télécharge les fichiers autorisés et importe-les dans Folio."))
-            .setItems(choices,(d,i)->{
-                switch(i){
-                    case 0:editions(r,q);break;
-                    case 1:openExternal(r,"https://standardebooks.org/ebooks"+(q.isEmpty()?"":"?query="+encoded));break;
-                    case 2:openExternal(r,"https://manybooks.net/");break;
-                    case 3:articles=true;shelf=0;languageFilter="";updateFilters();submit();break;
-                    case 4:openExternal(r,q.isEmpty()?"https://arxiv.org/":"https://arxiv.org/search/?query="+encoded+"&searchtype=all");break;
-                    case 5:openExternal(r,"https://welib.org/");break;
-                    case 6:dismiss();r.pickFile();break;
-                }
-            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
-    }
+    void sources(){dismiss();r.catalog();}
     void submit(){
         if(fetching)return;
         String q=field.getText().toString().trim();
