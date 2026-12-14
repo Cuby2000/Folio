@@ -44,6 +44,7 @@ public class Reader extends Activity {
     VocabularyScreen vocabularyScreen;
     TextView translateAction;
     Bitmap paperTile;
+    int paperKey=-1;
     void audioLibrary(){
         if(n==null || busy || n.loading || n.id==null || n.making)return;
         recordings=new AudioLibrary(this);
@@ -215,7 +216,7 @@ public class Reader extends Activity {
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
-        night=n.prefs.getBoolean("night",false);
+        night=PaperPatterns.dark(pageTheme());
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
@@ -521,19 +522,11 @@ public class Reader extends Activity {
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
-        String[] themes={"White","Book paper","Sepia","Dark"};
-        TextView theme=actionButton("Page style · "+themes[pageTheme()],()->new FolioSheet.Builder(this).setTitle("Page style").setSingleChoiceItems(themes,pageTheme(),(d,i)->{n.prefs.edit().putInt("pageTheme",i).putBoolean("night",i==3).putBoolean("paperTexture",i==1||i==2).apply();paperTile=null;shown=null;show();dialog.dismiss();appearance();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false);panel.addView(theme,-1,-2);
+        TextView theme=actionButton("Paper · "+PaperPatterns.NAMES[pageTheme()],()->{dialog.dismiss();paperMenu();},false);panel.addView(theme,-1,-2);
         LinearLayout margins=box(false);panel.addView(margins,-1,-2);
         TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
         String[] alignments={"Left aligned","Justified"};
         panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
-        panel.addView(actionButton("Optional artwork & textures",()->{dialog.dismiss();visuals();},false),-1,-2);
-        Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
-        texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
-        texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
-        Switch dark=Controls.toggle(this);dark.setText(Ui.s(R.string.ui_dark_reading_page));dark.setTextSize(17);dark.setMinHeight(dp(56));
-        dark.setChecked(n.prefs.getBoolean("night",false));panel.addView(dark,-1,-2);
-        dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("night",b).apply();paperTile=null;shown=null;show();});
         dialog.show();
     }
     void fontMenu(){
@@ -555,25 +548,43 @@ public class Reader extends Activity {
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
     }
     void turnSection(int index,int direction){jump(index);body.setTranslationX(direction*dp(18));body.setAlpha(.82f);body.animate().translationX(0).alpha(1).setDuration(170).start();}
-    int pageTheme(){return Math.max(0,Math.min(3,n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0)));}
+    int pageTheme(){return PaperPatterns.clamp(n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0));}
+    int paperIntensity(){return Math.max(0,Math.min(2,n.prefs.getInt("paperIntensity",1)));}
+    Drawable paperDrawable(int style,int intensity){
+        Bitmap bitmap=Bitmap.createBitmap(PaperPatterns.pixels(style,intensity),PaperPatterns.SIZE,PaperPatterns.SIZE,Bitmap.Config.ARGB_8888);
+        BitmapDrawable tile=new BitmapDrawable(getResources(),bitmap);tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
+    }
+    void paperMenu(){
+        LinearLayout panel=box(true);
+        TextView preview=label("A good book is a quiet place.\nEvery page brings a new story.",21,PaperPatterns.dark(pageTheme())?0xffe6eee9:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
+        TextView heading=label("Paper texture strength",16,INK,true);pad(heading,0,8);panel.addView(heading);
+        LinearLayout strength=box(false);panel.addView(strength,-1,-2);
+        String[] names={"Off","Low","Medium"};TextView[] choices=new TextView[3];ArrayList<TextView> swatches=new ArrayList<>();
+        Runnable refresh=()->{
+            preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));preview.setTextColor(PaperPatterns.dark(pageTheme())?0xffe6eee9:INK);
+            for(int k=0;k<3;k++){if(choices[k]!=null){choices[k].setText((k==paperIntensity()?"✓ ":"")+names[k]);choices[k].setSelected(k==paperIntensity());}}
+            for(int k=0;k<swatches.size();k++){TextView v=swatches.get(k);v.setText((k==pageTheme()?"✓  ":"")+PaperPatterns.NAMES[k]);v.setBackground(paperDrawable(k,paperIntensity()));}
+            paperTile=null;paperKey=-1;redrawReading();
+        };
+        for(int i=0;i<3;i++){final int j=i;choices[i]=actionButton(names[i],()->{n.prefs.edit().putInt("paperIntensity",j).apply();refresh.run();},false);flex(strength,choices[i]);}
+        for(int i=0;i<PaperPatterns.NAMES.length;i++){
+            final int j=i;TextView v=label(PaperPatterns.NAMES[i],19,PaperPatterns.dark(i)?0xffe6eee9:INK,true);v.setMinHeight(dp(54));v.setGravity(Gravity.CENTER_VERTICAL);pad(v,14,12);v.setFocusable(true);
+            v.setOnClickListener(view->{n.prefs.edit().putInt("pageTheme",j).putBoolean("night",PaperPatterns.dark(j)).putBoolean("paperTexture",j!=0).apply();Ui.prefs().edit().remove("visualPaper").apply();refresh.run();});
+            swatches.add(v);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);panel.addView(v,lp);
+        }
+        refresh.run();new FolioSheet.Builder(this).setTitle("Paper · included offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
     Drawable paper(){
-        if(paperTile==null){
-            Drawable photo=VisualAssets.paper(this,pageTheme()==2);if(photo instanceof BitmapDrawable)paperTile=((BitmapDrawable)photo).getBitmap();
+        int style=pageTheme(),intensity=paperIntensity(),key=style*3+intensity;
+        if(paperTile==null||paperKey!=key){
+            Drawable photo=style==1&&intensity>0?VisualAssets.paper(this,false):null;
+            paperTile=photo instanceof BitmapDrawable?((BitmapDrawable)photo).getBitmap():Bitmap.createBitmap(PaperPatterns.pixels(style,intensity),PaperPatterns.SIZE,PaperPatterns.SIZE,Bitmap.Config.ARGB_8888);
+            paperKey=key;
         }
-        if(paperTile==null){
-            int w=256,h=256;paperTile=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-            Random random=new Random(134);int[] pixels=new int[w*h];
-            for(int i=0;i<pixels.length;i++){
-                int grain=random.nextInt(9)-4;int fiber=(i%w+3*(i/w))%41==0?-3:0;boolean sepia=pageTheme()==2;pixels[i]=Color.rgb((sepia?239:249)+grain+fiber,(sepia?224:244)+grain+fiber,(sepia?195:231)+grain+fiber);
-            }
-            paperTile.setPixels(pixels,0,w,0,0,w,h);
-        }
-        BitmapDrawable tile=new BitmapDrawable(getResources(),paperTile);
-        tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
+        BitmapDrawable tile=new BitmapDrawable(getResources(),paperTile);tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
     }
     void render(){
-        if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
-        else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
+        scroll.setBackground(paper());
         if(wordSelection!=null)wordSelection.finish();
         body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null&&ink.drawing?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
