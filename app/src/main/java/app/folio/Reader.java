@@ -19,6 +19,20 @@ public class Reader extends Activity {
     static final int PAPER=0xfffffcf6,INK=0xff153f39,MUTED=0xff61736b,MINT=0xffe6efe8,ORANGE=0xfffe9358;
     static final int PAGE=30;
     Narrator n;
+    AudioLibrary recordings;
+    String exportDir;
+    boolean night;
+    void audioLibrary(){
+        if(n==null || busy || n.loading || n.id==null || n.making)return;
+        recordings=new AudioLibrary(this);
+        recordings.show();
+    }
+    void tools(){
+        if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
+    }
+    protected void onSaveInstanceState(Bundle out){
+        out.putString("export",exportDir);super.onSaveInstanceState(out);
+    }
     LinearLayout body;
     ScrollView scroll;
     TextView counter,percent,voice,speed,current,follow;
@@ -26,7 +40,7 @@ public class Reader extends Activity {
     Icons play;
     String shown;
     int page=-1,selected=-1;
-    boolean dragging,busy,tracking=true,checkingVoices;
+    boolean dragging,busy,tracking=true,checkingVoices,exporting;
     final ArrayList<TextView> rows=new ArrayList<>();
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable round(int color,int radius){
@@ -55,6 +69,7 @@ public class Reader extends Activity {
     }
     protected void onCreate(Bundle b){
         super.onCreate(b);
+        if(b!=null)exportDir=b.getString("export");
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout root=box(true);root.setBackgroundColor(PAPER);
@@ -64,9 +79,13 @@ public class Reader extends Activity {
         });
         setContentView(root);
         LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
-        icon(top,"Brand",36,0,INK,null);
+        if(getResources().getConfiguration().screenWidthDp>=380)icon(top,"Brand",36,0,INK,null);
         TextView name=label("Folio",26,INK,true);name.setTypeface(Typeface.SERIF,1);flex(top,name);
-        top.addView(chip("Library",this::library));top.addView(new Space(this),dp(8),1);
+        for(TextView action:new TextView[]{chip("Audio",this::audioLibrary),chip("Tools",this::tools),chip("Library",this::library)}){
+            pad(action,8,12);top.addView(action);top.addView(new Space(this),dp(4),1);
+        }
+        name.setSingleLine();name.setAutoSizeTextTypeUniformWithConfiguration(12,26,1,2);
+
         icon(top,"Add document",44,INK,Color.WHITE,this::add);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -114,6 +133,7 @@ public class Reader extends Activity {
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     protected void onDestroy(){
+        if(recordings!=null && recordings.isShowing())recordings.dismiss();
         if(shelf!=null && shelf.isShowing())shelf.dismiss();
         if(n!=null)n.update=null;
         unbindService(connection);super.onDestroy();
@@ -129,22 +149,26 @@ public class Reader extends Activity {
         if(n==null)return;
         if(shelf!=null && shelf.isShowing())shelf.update();
         play.type=n.playing?"Pause":"Play";play.setContentDescription(play.type);play.invalidate();
-        if(n.playing)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        speed.setText(rate(n.speed));
-        if(busy||n.loading||n.lines.isEmpty()){counter.setText(busy?"Importing…":"Opening…");return;}
-        if(!dragging){bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);}
-        if(n.neural.waiting)counter.setText("Preparing "+Neural.name(n.speaker)+"…");
-        String voiceLabel="Voice\n"+Neural.name(n.speaker);
+        speed.setText(n.archive==null?rate(n.speed):"Audio");
+        night=n.prefs.getBoolean("night",false);
+        if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?"Exporting WAV…":busy?"Importing…":"Opening…");return;}
+        if(dragging)return;
+        bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
+        if(n.neural.waiting && n.archive==null)counter.setText("Preparing "+Neural.name(n.speaker)+"…");
+        if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
+        if(n.sleepAt>0 || n.afterSentence)percent.setText("Timer · "+percent.getText());
+        String voiceLabel=n.archive!=null?"Source":"Voice\n"+Neural.name(n.speaker);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
-        voice.setContentDescription("Choose voice · "+Neural.name(n.speaker));
+        voice.setContentDescription(n.archive==null?"Choose voice · "+Neural.name(n.speaker):"Open source book");
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();
         }
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0){
-                current.setBackground(null);current.setTextColor(0xff414941);current.setText(n.lines.get(selected));
+                current.setBackground(null);current.setTextColor(night?0xffe6eee9:0xff414941);current.setText(n.lines.get(selected));
             }
             selected=n.pos;current=rows.get(selected%PAGE);
             current.setBackground(round(0xffffebcd,13));current.setTextColor(INK);
@@ -166,6 +190,7 @@ public class Reader extends Activity {
         });
     }
     void render(){
+        scroll.setBackgroundColor(night?0xff152522:PAPER);
         body.removeAllViews();rows.clear();
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         Artwork art=new Artwork(this);body.addView(art,-1,dp(137));
@@ -177,12 +202,14 @@ public class Reader extends Activity {
         captions.addView(title);
         art.addView(captions,Math.min(dp(210),(int)(getResources().getDisplayMetrics().widthPixels*.54)),dp(104));
         art.setOnClickListener(v->library());
-        TextView hint=label("Tap a sentence to listen from there",13,MUTED,false);pad(hint,12,14);body.addView(hint);
+        TextView hint=label(n.archive==null?"Tap to listen · Hold to bookmark":"Saved audio · "+n.archive.voice+" · "+rate(n.speed),13,night?0xffc0d6cf:MUTED,false);pad(hint,12,14);body.addView(hint);
         if(first>0)body.addView(chip("Previous section",()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
-            TextView t=label(n.lines.get(i),20,0xff414941,false);t.setTypeface(Typeface.SERIF);
-            t.setLineSpacing(dp(4),1.05f);pad(t,13,9);
+            TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff414941,false);
+            t.setTypeface(n.prefs.getBoolean("serif",true)?Typeface.SERIF:Typeface.SANS_SERIF);
+            t.setOnLongClickListener(v->{jump(index);new ReadingTools(this).bookmarks();return true;});
+            t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
             body.addView(t,-1,-2);rows.add(t);
         }
@@ -192,6 +219,7 @@ public class Reader extends Activity {
     String rate(float f){return (f==1?"1":Float.toString(f))+"×";}
     void speedMenu(){
         if(n==null)return;
+        if(n.archive!=null){audioLibrary();return;}
         float[] rates={.6f,.75f,.9f,1,1.1f,1.25f,1.5f,1.75f,2};
         String[] names=new String[rates.length];int sel=0;
         for(int i=0;i<rates.length;i++){names[i]=rate(rates[i]);if(rates[i]==n.speed)sel=i;}
@@ -209,22 +237,28 @@ public class Reader extends Activity {
     }
     VoicePicker picker;
     void voices(){
-        if(n==null || busy || n.choosing)return;
+        if(n==null || busy || n.choosing || n.making)return;
+        if(n.archive!=null){
+            if(n.books.contains(n.archive.book) || Narrator.SAMPLE.equals(n.archive.book))n.open(n.archive.book);
+            else n.message("The source book was removed. Your saved audio is still available.");
+            return;
+        }
         picker=new VoicePicker(this,n);
         picker.show();
     }
     protected void onStop(){
         if(picker!=null && picker.isShowing())picker.dismiss();
+        if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
         super.onStop();
     }
     Bookshelf shelf;
     void library(){
-        if(n==null || busy || n.id==null || n.loading)return;
+        if(n==null || busy || n.id==null || n.loading || n.making)return;
         shelf=new Bookshelf(this,n);
         shelf.show();
     }
     void add(){
-        if(n==null || busy)return;
+        if(n==null || busy || n.making)return;
         new AlertDialog.Builder(this).setTitle("Add to library")
             .setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text"},(d,i)->{
                 if(i==0)pickFile();else pasteText();
@@ -246,6 +280,9 @@ public class Reader extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
+            AudioLibrary.write(this,exportDir,data.getData());exportDir=null;
+        }
         if(request==7 && result==RESULT_OK && data!=null && data.getData()!=null){
             Uri uri=data.getData();
             importBook(()->Documents.load(getApplicationContext(),uri));

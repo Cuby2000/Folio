@@ -33,7 +33,38 @@ public class Narrator extends Service {
     int speaker;
     Runnable previewFinished,voicesUpdated;
     String previewToken;
-    boolean choosing;
+    boolean choosing,making,warned;
+    volatile PhoneAudio capture;
+    Recording archive;
+    int[] order;
+    String layout;
+    File recordings(){return new File(getFilesDir(),"recordings");}
+    Recording edition(){
+        String name=speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
+    }
+    void saveWarning(){
+        if(!warned){
+            warned=true;
+            message("Audio could not be saved. Check storage or try a Natural voice.");
+        }
+    }
+    long sleepAt;
+    final Runnable sleep=()->{sleepAt=0;pause();refresh();};
+    void timer(int minutes){
+        main.removeCallbacks(sleep);
+        sleepAt=minutes==0?0:SystemClock.elapsedRealtime()+minutes*60000L;
+        if(minutes>0)main.postDelayed(sleep,minutes*60000L);
+        refresh();
+    }
+    boolean afterSentence;
+    void savePhone(PhoneAudio data){
+        if(worker.isShutdown())return;
+        worker.execute(()->{
+            try{data.recording.save(data.index,data.clip(),data.ticket);}
+            catch(IOException e){main.post(this::saveWarning);}
+        });
+    }
     float speed;
     MediaSession session;
     AudioManager audio;
@@ -101,7 +132,7 @@ public class Narrator extends Service {
             +(l.getCountry().equals(here.getCountry())?1000:0)+v.getQuality();
     }
     void saveSettings(){
-        if(id==null)return;
+        if(id==null || archive!=null)return;
         SharedPreferences.Editor edit=prefs.edit().putInt("neuralVoice",speaker).putFloat("speed",speed)
             .putFloat("rate."+id,speed).putInt("speaker."+id,speaker);
         if(voice!=null && speaker<0)edit.putString("phone."+id,voice.getName()).putString("voice",voice.getName());
@@ -114,6 +145,7 @@ public class Narrator extends Service {
     }
     void open(String key){open(key,false);}
     void open(String key,boolean startPlaying){
+        if(making)return;
         pause();
         finishSession();
         autoPlay=startPlaying;
@@ -122,20 +154,33 @@ public class Narrator extends Service {
         refresh();
         worker.execute(()->{
             try{
-                String text=SAMPLE.equals(key)?STORY:Documents.read(openFileInput(key),Documents.MAX*4);
-                List<String> parts=Passages.split(text);
+                Recording rec=key.startsWith(Recording.PREFIX)?new Recording(new File(recordings(),key)):null;
+                int[] saved=rec==null?null:rec.indices();
+                String source=rec==null?key:rec.book;
+                String text=SAMPLE.equals(source)?STORY:new File(getFilesDir(),source).isFile()?
+                    Documents.read(openFileInput(source),Documents.MAX*4):"";
+                List<String> all=Passages.split(text);
+                String signature=Recording.key(source,"",1,all);
+                List<String> parts=new ArrayList<>();
+                if(rec==null)parts.addAll(all);
+                else{
+                    boolean match=new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
+                    for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):"Saved sentence "+(idx+1));
+                }
                 if(parts.isEmpty()) throw new IOException();
                 main.post(()->{
                     if(token!=loadCount)return;
                     loading=false;
                     id=key;
-                    title=books.getString(key,"The Lighthouse Keeper");
+                    archive=rec;order=saved;layout=signature;warned=false;
+                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
                     lines=parts;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
                     speaker=prefs.getInt("speaker."+key,prefs.getInt("neuralVoice",speaker));
-                    if(speaker<0 && ready)scanVoices();
+                    if(rec!=null){speaker=-2;speed=rec.speed;}
+                    if(speaker==-1 && ready)scanVoices();
                     if(speaker>=0 && previous!=speaker)neural.warm(speaker);
                     if(speaker<0 && previous>=0)neural.close();
                     saveSettings();
@@ -165,7 +210,7 @@ public class Narrator extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
         return new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title).setContentText((playing?"Reading":"Paused")+" · "+Neural.name(speaker))
+            .setContentTitle(title).setContentText((playing?"Reading":"Paused")+" · "+(archive==null?Neural.name(speaker):"Saved audio"))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_media_previous,"Previous",command("previous"))
             .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
@@ -176,8 +221,8 @@ public class Narrator extends Service {
             .setOngoing(playing).build();
     }
     void play(){
-        if(choosing||playing||loading||lines.isEmpty())return;
-        if(speaker<0 && !ready){
+        if(choosing||making||playing||loading||lines.isEmpty())return;
+        if(speaker==-1 && !ready){
             phonePending=error==null;message(phonePending?"Preparing offline voices…":error);return;
         }
         if(!VoicePacks.installed(getNoBackupFilesDir(),speaker)){message("Open Voice to download this voice again.");return;}
@@ -231,6 +276,7 @@ public class Narrator extends Service {
     }
     void pause(){
         phonePending=autoPlay=false;
+        if(!making)capture=null;
         revision++;
         start=end=0;
         if(playing){
@@ -249,7 +295,7 @@ public class Narrator extends Service {
         refresh();
     }
     void seek(int index){
-        if(lines.isEmpty()||loading)return;
+        if(lines.isEmpty()||loading||making)return;
         pos=Math.max(0,Math.min(index,lines.size()-1));
         start=end=0;
         checkpoint(false);
@@ -259,15 +305,36 @@ public class Narrator extends Service {
         lock.acquire(300000L);
         engine.setSpeechRate(speed);
         String token="read"+(++revision);
-        if(speaker>=0){
-            neural.speak(lines.get(pos),pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
-                this::refresh,()->listener.onDone(token),()->listener.onError(token));
-        }else if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+        Recording rec=archive==null?edition():archive;
+        if(archive!=null || speaker>=0){
+            neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
+                archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
+                this::refresh,()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+        }else{
+            capture=new PhoneAudio(token,rec,pos);
+            if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+        }
         refresh();
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
         public void onStart(String token){}
+        public void onBeginSynthesis(String token,int hz,int format,int channels){
+            PhoneAudio data=capture;
+            if(data!=null && data.token.equals(token))data.begin(hz,format,channels);
+        }
+        public void onAudioAvailable(String token,byte[] bytes){
+            PhoneAudio data=capture;
+            if(data!=null && data.token.equals(token))data.chunk(bytes);
+        }
+        void complete(String token,boolean ok){
+            PhoneAudio data=capture;
+            if(data!=null && data.token.equals(token)){
+                data.success=ok;
+                data.done.countDown();
+                if(ok && token.startsWith("read"))savePhone(data);
+            }
+        }
         public void onRangeStart(String token,int a,int b,int frame){
             main.post(()->{if(current(token)){start=a;end=b;refresh();}});
         }
@@ -275,14 +342,21 @@ public class Narrator extends Service {
             if(token!=null && token.equals(previewToken) && previewFinished!=null)previewFinished.run();
         }
         public void onDone(String token){
+            complete(token,true);
             main.post(()->{
                 finishPreview(token);
                 if(!current(token))return;
+                if(afterSentence || (sleepAt>0 && SystemClock.elapsedRealtime()>=sleepAt)){
+                    afterSentence=false;timer(0);pause();if(pos+1<lines.size())seek(pos+1);
+                    return;
+                }
                 if(pos+1<lines.size())seek(pos+1);
-                else {pause();finishSession();pos=0;checkpoint(true);refresh();message("Finished reading");}
+                else if(prefs.getBoolean("repeat",false))seek(0);
+                else {timer(0);pause();finishSession();pos=0;checkpoint(true);refresh();message("Finished reading");}
             });
         }
         public void onError(String token){
+            complete(token,false);
             main.post(()->{
                 finishPreview(token);
                 if(current(token)){pause();message("Playback failed. Try a phone voice or check free storage.");}
@@ -290,6 +364,7 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
+        main.removeCallbacks(sleep);
         loadCount++;
         update=null;
         pause();
@@ -299,7 +374,7 @@ public class Narrator extends Service {
         session.release();
         engine.shutdown();
         engine=null;
-        worker.shutdownNow();
+        worker.shutdown();
         super.onDestroy();
     }
 }

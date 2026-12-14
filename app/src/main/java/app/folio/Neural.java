@@ -25,7 +25,7 @@ final class Neural {
     private OfflineTts model;
     private String accent;
     private String cacheKey;
-    private short[] cache;
+    private Recording.Clip cache;
     private AudioTrack track;
     boolean waiting;
 
@@ -100,31 +100,50 @@ final class Neural {
             try{load(id);}catch(Exception|LinkageError ignored){/* Retry on play. */}
         });
     }
-    private short[] render(String text,int id,float speed)throws IOException{
+    private Recording.Clip render(String text,int id,float speed)throws IOException{
         String key=id+"/"+speed+"/"+text;
         if(key.equals(cacheKey))return cache;
         load(id);
-        float[] raw=model.generate(text,VoicePacks.speaker(id),speed).getSamples();
-        // A punctuation-only section may have no audio.
+        GeneratedAudio audio=model.generate(text,VoicePacks.speaker(id),speed);
+        float[] raw=audio.getSamples();
         short[] pcm=new short[Math.max(4800,raw.length)];
         for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
-        cacheKey=key;cache=pcm;
-        return pcm;
+        cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
+        return cache;
+    }
+    Future<?> generate(Recording recording,int index,String text,int id,float speed){
+        long ticket=Recording.epoch;
+        return queue.submit(()->{
+            if(!recording.part(index).exists())recording.save(index,render(text,id,speed),ticket);
+            return null;
+        });
+    }
+    private Recording.Clip obtain(Recording recording,int index,String text,int id,float speed,
+                                  boolean archived,long ticket,Runnable warning)throws IOException{
+        Recording.Clip clip=recording.read(index);
+        if(clip!=null)return clip;
+        if(archived)throw new IOException("Recording unavailable");
+        clip=render(text,id,speed);
+        try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
+        return clip;
     }
     void stop(){
         generation++;waiting=false;
         if(track!=null){track.release();track=null;}
     }
     void close(){stop();queue.execute(this::unload);}
-    void speak(String text,String next,int id,float speed,Runnable started,Runnable done,Runnable failed){
+    void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
+               Runnable started,Runnable done,Runnable failed,Runnable warning){
+        long ticket=Recording.epoch;
         stop();
         waiting=true;
         int request=generation;
         queue.execute(()->{
             if(request!=generation)return;
             try{
-                short[] pcm=render(text,id,speed);
-                int hz=model.sampleRate();
+                Recording.Clip audio=obtain(recording,index,text,id,speed,archived,ticket,warning);
+                short[] pcm=audio.pcm;
+                int hz=audio.rate;
                 if(request!=generation)return;
                 main.post(()->{
                     if(request!=generation)return;
@@ -149,7 +168,7 @@ final class Neural {
                 });
                 // Generate one sentence ahead while the current audio is playing.
                 if(next!=null && request==generation){
-                    try{render(next,id,speed);}catch(Exception ignored){}
+                    try{obtain(recording,index+1,next,id,speed,false,ticket,warning);}catch(Exception ignored){}
                 }
             }catch(Exception|LinkageError e){main.post(()->{if(request==generation)failed.run();});}
         });

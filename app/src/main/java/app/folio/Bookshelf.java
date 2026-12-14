@@ -175,12 +175,12 @@ final class Bookshelf extends Dialog {
     }
     private void remove(String key){
         new AlertDialog.Builder(r).setTitle("Remove “"+title(key)+"”?")
-            .setMessage("This deletes the local text and listening history. The original file stays on your phone.")
+            .setMessage("This deletes the local text and listening history. Saved audio and the original file stay on your phone.")
             .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{
                 if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}
                 n.books.edit().remove(key).apply();
                 android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);
-                for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done."})e.remove(prefix+key);
+                for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done.","marks."})e.remove(prefix+key);
                 if(key.equals(n.id))e.putString("last",Narrator.SAMPLE);
                 e.apply();r.deleteFile(key);if(isShowing())render();
             }).show();
