@@ -23,7 +23,7 @@ final class HomeScreen extends LinearLayout {
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
         TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
-        welcome.setTypeface(r.display);welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
+        welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
         space(content,14);
         LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,20));r.pad(resume,18,16);content.addView(resume,-1,-2);
         TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
@@ -45,6 +45,8 @@ final class HomeScreen extends LinearLayout {
         heading(tr("More","Más","Mai multe","Plus"));
         pair(tile("Note",Ui.s(R.string.notes),tr("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),()->r.notes.open(Notebook.LIST)),
             tile("Reading tools",tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"),tr("More features and settings","Más funciones y ajustes","Alte funcții și setări","Autres fonctions et réglages"),r::allTools));
+        space(content,10);
+        content.addView(r.actionButton(tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio"),r::help,false),-1,-2);
         space(content,22);
         refresh();
     }
@@ -59,7 +61,7 @@ final class HomeScreen extends LinearLayout {
     }
     private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
     private void heading(String title){
-        space(content,22);TextView h=r.label(title,20,INK,true);h.setAccessibilityHeading(true);content.addView(h,-1,-2);space(content,10);
+        space(content,22);TextView h=r.label(title,20,INK,true);if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h,-1,-2);space(content,10);
     }
     private void pair(View first,View second){
         boolean single=r.getResources().getConfiguration().screenWidthDp<360||r.getResources().getConfiguration().fontScale>1.25f;
