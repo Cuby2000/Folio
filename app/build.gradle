@@ -28,9 +28,9 @@ android {
     buildTypes {
         debug {
             // A one-time new ID avoids overwriting old, randomly signed preview installations.
-            applicationIdSuffix persistentPreview ? '.preview2' : '.preview'
+            applicationIdSuffix persistentPreview ? '.preview2' : '.glass' + (System.getenv('GITHUB_RUN_ID') ?: 'local')
             versionNameSuffix persistentPreview ? '-preview' : '-temporary'
-            manifestPlaceholders = [folioLabel: persistentPreview ? 'Folio Preview' : 'Folio Temporary Preview']
+            manifestPlaceholders = [folioLabel: persistentPreview ? 'Folio Preview' : 'Folio Glass Preview']
             if (persistentPreview) signingConfig signingConfigs.persistent
         }
     }
