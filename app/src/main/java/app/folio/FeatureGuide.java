@@ -42,7 +42,7 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("focus","Reading","Distraction-free reading","Hide the toolbar and playback panel. Tap the page or use Show controls to restore them.","focus full screen",r::focusReading));
         a.add(new Feature("downloads","Offline","Downloads","Check progress, cancel or retry downloads. Completed books appear in your library.","background download failed retry",r::downloads));
         a.add(new Feature("settings","Settings","Settings","Change app language, reading options and playback preferences.","settings interface language",r::tools));
-        a.add(new Feature("glass","Settings","Interface appearance","Choose translucent glass-inspired controls or the solid Classic appearance. Reading paper styles are independent.","glass theme appearance contrast reduce transparency",r::interfaceStyle));
+        a.add(new Feature("glass","Settings","Theme studio","Choose from ready-made interface designs or create, preview and save your own colors, shapes and glass effects. Reading paper styles are independent.","glass theme appearance contrast reduce transparency",r::interfaceStyle));
         a.add(new Feature("simple","Settings","Simple mode","Use a shorter home screen with large buttons. Switch back any time.","older accessible easy advanced",r::interfaceMode));
         a.add(new Feature("storage","Offline","Storage","Review local storage used by Folio resources.","space memory storage",r::storageSummary));
         a.add(new Feature("vocabulary","Languages","Vocabulary notebook","Review words saved from the dictionary.","saved vocabulary definitions",r::vocabulary));
