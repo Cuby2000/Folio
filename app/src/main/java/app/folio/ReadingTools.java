@@ -33,12 +33,8 @@ final class ReadingTools {
         button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
         button(panel,Ui.s(R.string.ui_go_to_sentence)+(n.pos+1)+" / "+n.lines.size(),()->{dialog.dismiss();go();});
         heading(panel,Ui.s(R.string.ui_voice));
-        toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);
-        button(panel,Ui.voiceStatus(),()->{
-            dialog.dismiss();
-            if(Ui.preferredVoice()<0 || VoicePacks.installed(r.getNoBackupFilesDir(),Ui.preferredVoice()))r.voices();
-            else if(p.getBoolean("autoVoice",true))Ui.prepare();else r.voices();
-        });
+        button(panel,Reader.tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques"),()->{dialog.dismiss();r.languageResources();});
+        button(panel,Ui.voiceStatus(),()->{dialog.dismiss();r.voices();});
         TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
         heading(panel,Ui.s(R.string.ui_playback));
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
@@ -67,7 +63,7 @@ final class ReadingTools {
     void toggle(LinearLayout box,String title,String key,boolean initial){
         Switch sw=Controls.toggle(r);sw.setTypeface(r.regular);sw.setText(title);sw.setTextColor(INK);sw.setTextSize(15);sw.setChecked(p.getBoolean(key,initial));
         sw.setMinHeight(r.dp(48));box.addView(sw,-1,-2);
-        sw.setOnCheckedChangeListener((v,b)->{p.edit().putBoolean(key,b).apply();if(b && key.equals("autoVoice"))Ui.prepare();redraw();});
+        sw.setOnCheckedChangeListener((v,b)->{p.edit().putBoolean(key,b).apply();redraw();});
     }
     void redraw(){r.shown=null;r.show();r.center();}
     void timer(){
