@@ -107,7 +107,7 @@ final class Discover extends FolioScreen {
         open=r.chip(s(R.string.ui_open),()->{if(lastSaved!=null){dismiss();r.openReader();n.open(lastSaved);}});
         status.addView(open);
         meter=new Controls.Meter(r,true);transfer.addView(meter,-1,r.dp(12));meter.setIndeterminate(true);
-        root.addView(r.mainNavigation(2,this::dismiss),-1,-2);
+        LinearLayout nav=r.mainNavigation(2,this::dismiss);root.addView(nav,-1,-2);LiquidSurface.mount(r,root,scroll,nav);
         submit();
     }
     void tab(int id,int label){
