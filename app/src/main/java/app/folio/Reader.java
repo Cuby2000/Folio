@@ -561,6 +561,7 @@ public class Reader extends Activity {
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
         if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
+        if(notes!=null)BackupTools.automatic(this);
         super.onStop();
     }
     Discover discover;
@@ -599,6 +600,7 @@ public class Reader extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==BackupTools.EXPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.write(this,data.getData());
         if(request==Notebook.EXPORT && result==RESULT_OK && data!=null && data.getData()!=null)notes.write(data.getData());
         if((request==41 || request==42) && result==RESULT_OK && data!=null)Imports.start(this,request,data);
         if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
