@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 /** Persistent, deduplicated downloads owned by WorkManager, not a screen. */
 public final class DownloadWork extends Worker {
     static final String TAG="folio.download", CHANNEL="folio_downloads", OPEN="app.folio.DOWNLOADS";
-    static final String TITLE="title:", ITEM="item:";
+    static final String TITLE="title:", ITEM="item:", TIME="time:";
     public DownloadWork(Context c,WorkerParameters p){super(c,p);}
     static String voiceKey(int id){return "voice:"+VoicePacks.pack(id);}
     static String bookKey(BookSource b){return "book:"+b.id;}
@@ -28,12 +28,28 @@ public final class DownloadWork extends Worker {
     static String limit(String s,int max){return s==null?"":s.substring(0,Math.min(s.length(),max));}
     private static void enqueue(Context c,String key,String title,Data.Builder data){
         title=limit(title,300);
+        Data input=data.putString("title",title).build();
+        android.content.SharedPreferences spec=c.getSharedPreferences("download_specs",0);
+        spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(DownloadWork.class)
-            .setInputData(data.putString("title",title).build()).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title)
+            .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS).build();
         WorkManager.getInstance(c).enqueueUniqueWork(key,ExistingWorkPolicy.KEEP,work);
+    }
+    static void retry(Context c,WorkInfo info){
+        String key=label(info,ITEM);
+        String raw=c.getSharedPreferences("download_specs",0).getString(key,null);
+        if(raw==null)return;
+        try{
+            org.json.JSONObject spec=new org.json.JSONObject(raw);
+            if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang")));
+        }catch(org.json.JSONException e){Ui.notifyUser("Could not restore download. Search for it again.");}
+    }
+    static long submitted(WorkInfo info){
+        try{return Long.parseLong(label(info,TIME));}catch(NumberFormatException e){return 0;}
     }
     static String label(WorkInfo info,String prefix){
         for(String tag:info.getTags())if(tag.startsWith(prefix))return tag.substring(prefix.length());
@@ -57,8 +73,12 @@ public final class DownloadWork extends Worker {
     }
     private void progress(String title,int p){
         if(isStopped()||Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-        setProgressAsync(new Data.Builder().putInt("percent",p).build());
-        setForegroundAsync(foreground(title,p));
+        if(p%5!=0&&p!=99)return;
+        try{
+            setProgressAsync(new Data.Builder().putInt("percent",p).build()).get(10,TimeUnit.SECONDS);
+            setForegroundAsync(foreground(title,p)).get(10,TimeUnit.SECONDS);
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new java.util.concurrent.CancellationException();}
+        catch(Exception e){if(isStopped())throw new java.util.concurrent.CancellationException();}
     }
     @Override public Result doWork(){
         Context c=getApplicationContext();Data input=getInputData();String title=input.getString("title"),kind=input.getString("kind");
