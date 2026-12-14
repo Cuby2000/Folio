@@ -358,7 +358,7 @@ final class Discover extends FolioScreen {
         new FolioSheet.Builder(r).setTitle("Available editions").setItems(names,(d,i)->get(group.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
     void row(BookSource b){
         LinearLayout line=r.box(false);r.pad(line,GlassUI.enabled()?10:1,14);
-        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);if(GlassUI.enabled()){GlassUI.raised(r,line,24);cardParams.bottomMargin=r.dp(10);}rows.addView(line,cardParams);
+        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);{GlassUI.raised(r,line,24);cardParams.bottomMargin=r.dp(10);}rows.addView(line,cardParams);
         line.addView(new Artwork(r,"book"+b.id),r.dp(64),r.dp(89));
         LinearLayout text=r.box(true);r.pad(text,13,0);r.flex(line,text);
         String lang=Locale.forLanguageTag(b.lang.split(",")[0]).getDisplayLanguage(Ui.locale());
@@ -384,7 +384,7 @@ final class Discover extends FolioScreen {
         TextView other=r.chip(Reader.tr("Other languages","Otros idiomas","Alte limbi","Autres langues"),()->editions(r,b.title));other.setSingleLine(false);other.setTextSize(14);if(!b.id.startsWith("pmc:"))text.addView(other,-1,-2);
         if(!b.id.startsWith("pmc:")&&!b.author.trim().isEmpty()){String key=workKey(b);TextView alternate=r.actionButton("Available editions",()->chooseEdition(key),false);alternate.setVisibility(View.GONE);text.addView(alternate,-1,-2);alternateButtons.put(key,alternate);}
         line.setOnClickListener(v->get(b));
-        if(!GlassUI.enabled()){View rule=new View(r);rule.setBackgroundColor(0xffdcdedc);rows.addView(rule,-1,r.dp(1));}
+        
     }
     void get(BookSource b){
         String known=saved(b);
