@@ -103,6 +103,7 @@ final class VoicePicker extends FolioScreen {
         use.setBackground(r.round(INK,14));root.addView(use,-1,-2);
         tab(selected<0 && device!=null);
     }
+    void searchFor(String query){installedOnly=false;favoritesOnly=false;tab(false);search.setText(query);}
     private void tab(boolean phoneTab){
         stop();phone=phoneTab;languageFilter="";
         for(TextView t:new TextView[]{natural,installed,system}){
