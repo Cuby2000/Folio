@@ -9,9 +9,9 @@ import static app.folio.Reader.*;
 
 /** Browse presets and edit a draft without changing the current app until Apply. */
 final class ThemeStudio extends FolioScreen {
-    final Reader r;LinearLayout content;Themes.Theme selected;
-    ThemeStudio(Reader r){super(r);this.r=r;selected=Themes.current();}
-    @Override protected void onCreate(Bundle b){super.onCreate(b);gallery();}
+    final Reader r;LinearLayout content;boolean editing;
+    ThemeStudio(Reader r){super(r);this.r=r;}
+    @Override protected void onCreate(Bundle b){super.onCreate(b);setCanceledOnTouchOutside(false);gallery();}
     LinearLayout page(String title,Runnable back){
         LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(16),i.top+r.dp(12),i.right+r.dp(16),i.bottom+r.dp(12));return in;});
@@ -25,13 +25,14 @@ final class ThemeStudio extends FolioScreen {
         TextView subtitle=r.label("Read · Listen · Discover",13,INK,false);card.addView(subtitle);space(card,8);
         LinearLayout pair=r.box(false);card.addView(pair,-1,-2);
         for(String word:new String[]{"My library","Find books"}){
-            TextView tile=r.label(word,14,INK,true);tile.setGravity(Gravity.CENTER);tile.setBackground(GlassUI.themed(r,t,false,24));r.pad(tile,5,13);r.flex(pair,tile);if(word.equals("My library"))pair.addView(new Space(r),r.dp(7),1);
+            TextView tile=r.label(word,14,INK,true);tile.setGravity(Gravity.CENTER);tile.setBackground(GlassUI.themed(r,t,false,24));r.pad(tile,5,t.compact?7:13);tile.setElevation(t.shadows?r.dp(2):0);r.flex(pair,tile);if(word.equals("My library"))pair.addView(new Space(r),r.dp(7),1);
         }
-        space(card,7);TextView button=r.label("Continue reading",15,Color.WHITE,true);button.setGravity(Gravity.CENTER);button.setBackground(GlassUI.themed(r,t,true,22));r.pad(button,6,12);card.addView(button,-1,-2);
+        space(card,7);TextView button=r.label("Continue reading",15,Color.WHITE,true);button.setGravity(Gravity.CENTER);button.setBackground(GlassUI.themed(r,t,true,22));r.pad(button,6,12);button.setElevation(t.shadows?r.dp(2):0);card.addView(button,-1,-2);
         space(card,7);TextView nav=r.label("Home   Library   Discover   Notes",12,INK,true);nav.setGravity(Gravity.CENTER);nav.setBackground(GlassUI.themed(r,t,false,30));r.pad(nav,4,10);card.addView(nav,-1,-2);
         return card;
     }
     void gallery(){
+        editing=false;
         LinearLayout root=page("Theme studio",this::dismiss);
         content.addView(r.label("Make Folio your own. Preview a design, apply it, or create a new one.",16,MUTED,false));space(content,10);
         content.addView(r.actionButton("Create my own theme",()->editor(Themes.current(),false),true),-1,-2);
@@ -63,7 +64,8 @@ final class ThemeStudio extends FolioScreen {
         return new Themes.Theme(id,title,c[0],c[1],c[2],c[3],rounding.getProgress(),opacity.getProgress()+65,shadow.isChecked(),blur.isChecked(),glass.isChecked(),compact.isChecked());
     }
     void editor(Themes.Theme t,boolean custom){
-        LinearLayout root=page("Design your theme",()->new FolioSheet.Builder(r).setTitle("Discard unsaved changes?").setPositiveButton("Discard",(d,i)->gallery()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show());
+        editing=true;
+        LinearLayout root=page("Design your theme",this::discard);
         name=Controls.input(r);name.setSingleLine(true);name.setText(custom?t.name:t.name+" — my design");content.addView(r.label("Design name",16,INK,true));content.addView(name,-1,-2);
         space(content,10);content.addView(r.label("Live preview",20,INK,true));sample=r.box(true);content.addView(sample,-1,-2);
         status=r.label("Colors are adjusted when necessary to preserve readable contrast.",14,MUTED,false);content.addView(status,-1,-2);
@@ -94,6 +96,8 @@ final class ThemeStudio extends FolioScreen {
         if(custom)content.addView(r.actionButton("Update saved design and apply",()->save(t,true),false),-1,-2);
         space(content,12);
     }
+    void discard(){new FolioSheet.Builder(r).setTitle("Discard unsaved changes?").setPositiveButton("Discard",(d,i)->gallery()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
+    @Override public void onBackPressed(){if(editing)discard();else dismiss();}
     Switch toggle(String label,boolean value){Switch s=Controls.toggle(r);s.setText(label);s.setTextColor(INK);s.setTextSize(16);s.setChecked(value);s.setMinHeight(r.dp(56));content.addView(s,-1,-2);return s;}
     void save(Themes.Theme original,boolean replace){
         try{Themes.Theme t=draft(original,replace?original.id:UUID.randomUUID().toString());if(!Themes.save(t)){Ui.notifyUser("Could not save design. You can keep up to 40 custom themes.");return;}apply(t);}
