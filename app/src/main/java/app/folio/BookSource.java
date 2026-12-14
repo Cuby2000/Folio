@@ -71,9 +71,10 @@ final class BookSource {
         return out.subList(0,Math.min(out.size(),50));
     }
     static String encode(String s)throws IOException{return URLEncoder.encode(s,"UTF-8").replace("+","%20");}
-    static List<BookSource> online(String query,boolean wiki)throws Exception{
+    static List<BookSource> online(String query,boolean wiki)throws Exception{return online(query,wiki,"");}
+    static List<BookSource> online(String query,boolean wiki,String language)throws Exception{
         String url=wiki?"https://en.wikisource.org/w/rest.php/v1/search/title?q="+encode(query)+"&limit=20":
-            "https://gutendex.com/books/?search="+encode(query);
+            "https://gutendex.com/books/?search="+encode(query)+(language.isEmpty()?"":"&languages="+encode(language));
         return parse(get(url,1000000,12000),wiki);
     }
     static List<BookSource> parse(String json,boolean wiki)throws Exception{
