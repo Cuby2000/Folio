@@ -69,7 +69,7 @@ final class DictionaryScreen extends FolioScreen {
             try{
                 result=fetch(lang,word);
                 if(result==null&&!word.equals(word.toLowerCase(Locale.ROOT)))result=fetch(lang,word.toLowerCase(Locale.ROOT));
-                if(result!=null){dir.mkdirs();Files.write(file.toPath(),result.getBytes(StandardCharsets.UTF_8));}
+                if(result!=null){try{dir.mkdirs();Files.write(file.toPath(),result.getBytes(StandardCharsets.UTF_8));}catch(IOException ignored){}}
             }catch(Exception e){
                 try{if(file.isFile()){result=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);offline=true;}}catch(IOException ignored){}
                 if(result==null)error=tr("Could not connect. Check your internet.","No se pudo conectar. Comprueba internet.","Verifică internetul.","Vérifiez votre connexion.");
