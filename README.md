@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Theme Studio (unreleased)
+
+Open More → Theme studio, Settings → Theme studio, or the Home shortcut. Ten built-in designs are available: Liquid glass, Classic, Old library, Ocean glass, Rose quartz, Forest, Minimal, Lavender, Sunset and High contrast. Each has a preview. Start from a preset or current design, choose four colors using swatches or hexadecimal values, change corner roundness and glass opacity, toggle shadows, glass gradients, optional Android dialog blur, and compact home tiles. Save up to 40 named custom designs, edit or remove inactive designs, and reset to Liquid glass.
+
+Custom colors are constrained to light backgrounds/surfaces and readable dark accents. The editor previews changes without applying them until explicitly saved/applied. Theme selection persists locally; paper reading styles and user content are independent. Shared surfaces, home tiles, navigation, voice cards, inputs and controls follow the selected theme. This is not a full dark-interface theme system, nor does it replace every hard-coded content/semantic color. The preview approximates the main interface; actual blur depends on Android support. Android compilation and device verification are still pending.
+
 ## Glass interface (unreleased)
 
 Folio now defaults to a glass-inspired Android interface: softly tinted translucent surfaces, emerald primary controls, rounded search and book cards, icon-and-label bottom navigation, raised voice portraits and reading/playback controls. Shared dialog surfaces optionally use Android 12+ cross-window background blur where supported. This is an Android-native interpretation, not Apple's proprietary Liquid Glass renderer; gradients remain the fallback, and reading text retains its own paper/sepia/dark backgrounds. More → Interface appearance (also in Settings) switches to solid Classic colors and disables optional glass blur. The preference is saved locally. Existing books, voices and notes are not changed by the appearance switch.
