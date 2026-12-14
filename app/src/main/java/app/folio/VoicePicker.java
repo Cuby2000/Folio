@@ -158,8 +158,8 @@ final class VoicePicker extends FolioScreen {
     private String knownGender(int id){
         // Kokoro v1 speaker IDs are documented upstream; do not infer gender for other models.
         switch(id){
-            case 2:case 3:case 21:case 22:return tr("Female","Femenina","Feminină","Féminine");
-            case 14:case 16:case 24:case 26:return tr("Male","Masculina","Masculină","Masculine");
+            case 101:case 2:case 3:case 21:case 22:return tr("Female","Femenina","Feminină","Féminine");
+            case 100:case 14:case 16:case 24:case 26:return tr("Male","Masculina","Masculină","Masculine");
             default:return "";
         }
     }
