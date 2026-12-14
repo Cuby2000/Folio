@@ -42,7 +42,7 @@ final class GlassUI {
         if(primary){
             return t.glass?gradient(r,radius,Themes.darkEnough(Themes.mix(t.accent,Color.WHITE,.12f)),t.accent,Themes.mix(t.accent,Color.BLACK,.17f)):solid(r,t.accent,radius);
         }
-        GradientDrawable d=t.glass?gradient(r,radius,alpha(Themes.mix(t.surface,Color.WHITE,.6f),Math.min(100,t.opacity+10)),alpha(t.surface,t.opacity),alpha(Themes.mix(t.surface,t.end,.25f),t.opacity)):solid(r,t.surface,radius);
+        GradientDrawable d=t.glass?gradient(r,radius,alpha(Themes.mix(t.surface,Color.WHITE,.6f),Math.max(95,Math.min(100,t.opacity+10))),alpha(t.surface,Math.max(88,t.opacity)),alpha(Themes.mix(t.surface,t.end,.25f),Math.max(88,t.opacity))):solid(r,t.surface,radius);
         d.setStroke(r.dp(1),t.glass?0xfaffffff:Themes.mix(t.surface,Reader.INK,.15f));return d;
     }
     static GradientDrawable surface(Reader r,int color,int radius){
@@ -52,12 +52,19 @@ final class GlassUI {
         if(color==Reader.MINT||color==Reader.PAPER||color==Color.WHITE)return themed(r,t,false,radius);
         return solid(r,color,radius);
     }
+    /** Menus must never reveal readable text from the window below, even when blur is unavailable. */
+    static GradientDrawable menu(Reader r){
+        Themes.Theme t=Themes.current();
+        if(!t.glass)return solid(r,t.surface,24);
+        GradientDrawable d=gradient(r,28,0xffffffff,Themes.mix(t.surface,Color.WHITE,.58f),Themes.mix(t.end,Color.WHITE,.7f));
+        d.setStroke(r.dp(1),0xffffffff);return d;
+    }
     static GradientDrawable tile(Reader r,String icon){
         Themes.Theme t=Themes.current();
         if(!t.glass)return themed(r,t,false,24);
         int tint=Themes.mix(t.surface,t.accent,.035f);
         if(icon.equals("Search")||icon.equals("Translate"))tint=Themes.mix(tint,t.end,.45f);
-        GradientDrawable d=gradient(r,radius(t,24),alpha(Themes.mix(t.surface,Color.WHITE,.65f),Math.min(100,t.opacity+10)),alpha(tint,t.opacity),alpha(t.surface,t.opacity));
+        GradientDrawable d=gradient(r,radius(t,24),alpha(Themes.mix(t.surface,Color.WHITE,.65f),Math.max(95,Math.min(100,t.opacity+10))),alpha(tint,Math.max(88,t.opacity)),alpha(t.surface,Math.max(88,t.opacity)));
         d.setStroke(r.dp(1),0xfaffffff);return d;
     }
     static void raised(Reader r,View v,int radius){v.setBackground(surface(r,Color.WHITE,radius));v.setElevation(shadows()?r.dp(3):0);}
