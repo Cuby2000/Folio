@@ -472,7 +472,7 @@ public class Reader extends Activity {
             TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
@@ -514,7 +514,7 @@ public class Reader extends Activity {
         openReader();if(!InkStore.locations(getFilesDir(),n.id).isEmpty())Ui.notifyUser("Changing text layout may shift handwritten ink. Original PDF markings retain page coordinates.");LinearLayout panel=box(true);pad(panel,4,8);
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->fontMenu(),false);panel.addView(font,-1,-2);
+        TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
         font.setTypeface(readingFace(readerFont()));
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
@@ -525,7 +525,7 @@ public class Reader extends Activity {
         TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
         String[] alignments={"Left aligned","Justified"};
         panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
-        panel.addView(actionButton("Download paper textures",()->{dialog.dismiss();visuals();},false),-1,-2);
+        panel.addView(actionButton("Optional artwork & textures",()->{dialog.dismiss();visuals();},false),-1,-2);
         Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
         texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
         texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
