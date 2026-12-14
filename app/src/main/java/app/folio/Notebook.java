@@ -197,7 +197,7 @@ final class Notebook extends FolioScreen {
         fromList=backToList;editor=new Editor(e);
     }
     void jump(Entry e){
-        dismiss();
+        dismiss();r.openReader();
         if(!source.equals(e.book)){
             if(!r.n.books.contains(e.book)&&!Narrator.SAMPLE.equals(e.book)){
                 pending=null;Ui.notifyUser(s(R.string.note_lost));return;
