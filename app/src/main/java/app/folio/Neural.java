@@ -138,6 +138,45 @@ final class Neural {
         cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
         return cache;
     }
+    private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed)throws IOException{
+        final int rate=24000;
+        java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
+        int total=0;
+        for(Cast.Part part:parts){
+            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch);
+            double step=clip.rate*(double)part.pitch/rate;
+            int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
+            short[] resampled=new short[count];
+            for(int j=0;j<count;j++){
+                double x=Math.min(clip.pcm.length-1,j*step);
+                int a=(int)x,b=Math.min(clip.pcm.length-1,a+1);
+                resampled[j]=(short)(clip.pcm[a]+(clip.pcm[b]-clip.pcm[a])*(x-a));
+            }
+            chunks.add(resampled);total+=count;
+        }
+        short[] result=new short[Math.max(4800,total)];
+        int offset=0;
+        for(short[] chunk:chunks){System.arraycopy(chunk,0,result,offset,chunk.length);offset+=chunk.length;}
+        return new Recording.Clip(result,rate);
+    }
+    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){
+        long ticket=Recording.epoch;
+        return queue.submit(()->{
+            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed),ticket);
+            return null;
+        });
+    }
+    private Recording.Clip obtainCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,long ticket,Runnable warning)throws IOException{
+        Recording.Clip clip=recording.read(index);
+        if(clip!=null)return clip;
+        clip=renderCast(parts,speed);
+        try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
+        return clip;
+    }
+    void speakCast(Recording recording,int index,java.util.List<Cast.Part> parts,java.util.List<Cast.Part> next,float speed,
+                   Runnable started,Runnable done,Runnable failed,Runnable warning){
+        speakInternal(recording,index,false,null,null,0,speed,parts,next,started,done,failed,warning);
+    }
     Future<?> generate(Recording recording,int index,String text,int id,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
@@ -162,6 +201,11 @@ final class Neural {
     void close(){stop();queue.execute(this::unload);}
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                Runnable started,Runnable done,Runnable failed,Runnable warning){
+        speakInternal(recording,index,archived,text,next,id,speed,null,null,started,done,failed,warning);
+    }
+    private void speakInternal(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
+               java.util.List<Cast.Part> parts,java.util.List<Cast.Part> nextParts,
+               Runnable started,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         stop();
         waiting=true;
@@ -169,7 +213,7 @@ final class Neural {
         queue.execute(()->{
             if(request!=generation)return;
             try{
-                Recording.Clip audio=obtain(recording,index,text,id,speed,archived,ticket,warning);
+                Recording.Clip audio=parts==null?obtain(recording,index,text,id,speed,archived,ticket,warning):obtainCast(recording,index,parts,speed,ticket,warning);
                 short[] pcm=audio.pcm;
                 int hz=audio.rate;
                 if(request!=generation)return;
@@ -195,8 +239,8 @@ final class Neural {
                     }catch(RuntimeException e){failed.run();}
                 });
                 // Generate one sentence ahead while the current audio is playing.
-                if(next!=null && request==generation){
-                    try{obtain(recording,index+1,next,id,speed,false,ticket,warning);}catch(Exception ignored){}
+                if((next!=null||nextParts!=null) && request==generation){
+                    try{if(nextParts!=null)obtainCast(recording,index+1,nextParts,speed,ticket,warning);else obtain(recording,index+1,next,id,speed,false,ticket,warning);}catch(Exception ignored){}
                 }
             }catch(Exception|LinkageError e){main.post(()->{if(request==generation)failed.run();});}
         });

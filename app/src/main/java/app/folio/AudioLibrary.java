@@ -191,10 +191,11 @@ final class AudioLibrary extends FolioScreen {
             }).show();
     }
     void confirm(){
-        if(!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
+        if(n.castEnabled()&&!n.castReady()){dismiss();r.confirmCastDownload(n.castLang());return;}
+        if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
             dismiss();r.voices();return;
         }
-        if(n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
+        if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
         new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
             .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
@@ -203,6 +204,7 @@ final class AudioLibrary extends FolioScreen {
         n.pause();n.finishSession();n.making=true;running=true;canceled=false;
         int request=++revision;
         Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
+        List<List<Cast.Part>> cast=n.castEnabled()?n.castPlan():null;
         make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         n.worker.execute(()->{
@@ -210,7 +212,8 @@ final class AudioLibrary extends FolioScreen {
             try{
                 for(int i=0;i<text.size() && !canceled;i++){
                     if(!rec.part(i).isFile()){
-                        if(speaker>=0)n.neural.generate(rec,i,text.get(i),speaker,rec.speed).get();
+                        if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
+                        else if(speaker>=0)n.neural.generate(rec,i,text.get(i),speaker,rec.speed).get();
                         else phone(rec,i,text.get(i));
                     }
                     int done=i+1;
@@ -244,7 +247,7 @@ final class AudioLibrary extends FolioScreen {
     }
     void cancelJob(){
         canceled=true;
-        if(n.speaker<0){
+        if(!n.castEnabled()&&n.speaker<0){
             PhoneAudio pending=n.capture;
             n.engine.stop();
             if(pending!=null)pending.done.countDown();

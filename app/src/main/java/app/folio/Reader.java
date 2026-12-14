@@ -137,11 +137,12 @@ public class Reader extends Activity {
         play=icon(controls,"Play",68,ORANGE,Color.WHITE,()->{
             if(n==null)return;
             if(n.playing)n.pause();
-            else if(!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
+            else if(!n.castEnabled()&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
+            else if(n.castEnabled()&&!n.castReady())confirmCastDownload(n.castLang());
             else{track();n.play();center();}
         });
         icon(controls,"Next sentence",48,0,INK,()->{if(n!=null)jump(n.pos+1);});
-        voice=chip(Ui.s(R.string.ui_voice),this::voices);
+        voice=chip(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();});
         voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
         voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
         notes=new Notebook(this,b);
@@ -185,7 +186,8 @@ public class Reader extends Activity {
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?"Character cast":Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
+        if(n.castDownloading)counter.setText(n.castStatus);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
@@ -205,6 +207,7 @@ public class Reader extends Activity {
         current.setText(s);
         if(tracking && (changed || n.end>0))center();
         notes.follow();
+        offerCastDemo();
     }
     void center(){
         scroll.post(()->{
@@ -236,7 +239,9 @@ public class Reader extends Activity {
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
         TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
         pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
-        if(n.archive==null)options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
+        if(n.archive==null){options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
+            body.addView(chip(Ui.locale().getLanguage().equals("es")?"Voces de personajes · Demo":"Character voices · Demo",this::castMenu),-1,-2);
+        }
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
@@ -272,6 +277,39 @@ public class Reader extends Activity {
             show();
         }
         checkingVoices=false;
+    }
+    void castMenu(){
+        if(n==null||n.id==null||n.archive!=null||n.loading||n.making)return;
+        boolean es=Ui.locale().getLanguage().equals("es");
+        String[] items=es?new String[]{"Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Demo en inglés","Demo en español","Desactivar · una voz"}:
+            new String[]{"Enable English cast","Enable Spanish cast","Download both languages","English dialogue demo","Spanish dialogue demo","Turn off · one narrator"};
+        new FolioSheet.Builder(this).setTitle(es?"Voces de personajes":"Character voices")
+            .setItems(items,(d,i)->{
+                if(i==0||i==1){String lang=i==0?"en":"es";n.setCast(true,lang);if(!n.castReady())confirmCastDownload(lang);}
+                else if(i==2)confirmCastDownload("both");
+                else if(i==3||i==4){n.open(i==3?Cast.EN:Cast.ES);}
+                else{n.setCast(false,n.castLang());voices();}
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void confirmCastDownload(String lang){
+        long bytes=0;
+        if(!"es".equals(lang))for(int v:Cast.packs("en"))if(!VoicePacks.installed(getNoBackupFilesDir(),v))bytes+=VoicePacks.size(v);
+        if(!"en".equals(lang))for(int v:Cast.packs("es"))if(!VoicePacks.installed(getNoBackupFilesDir(),v))bytes+=VoicePacks.size(v);
+        if(bytes==0){n.message("Character voices ready");return;}
+        boolean es=Ui.locale().getLanguage().equals("es");
+        new FolioSheet.Builder(this).setTitle(es?"Descargar voces":"Download character voices")
+            .setMessage(((bytes+999999)/1000000)+" MB · "+(es?"Funcionan sin internet después de la descarga.":"Works offline after download."))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(d,i)->n.downloadCast(lang)).show();
+    }
+    boolean castWelcome;
+    void offerCastDemo(){
+        if(castWelcome||n==null||n.loading||n.id==null||n.playing||n.prefs.getBoolean("cast.intro.v1",false))return;
+        castWelcome=true;n.prefs.edit().putBoolean("cast.intro.v1",true).apply();
+        boolean es=Ui.locale().getLanguage().equals("es");
+        new FolioSheet.Builder(this).setTitle(es?"Descubre las voces de personajes":"Meet the character voices")
+            .setMessage(es?"Escucha un diálogo con distintas voces. Elige un idioma.":"Hear a story with different character voices. Choose a language.")
+            .setItems(new String[]{"English","Español"},(d,i)->n.open(i==0?Cast.EN:Cast.ES))
+            .setNegativeButton(es?"Ahora no":"Not now",null).show();
     }
     VoicePicker picker;
     void voices(){

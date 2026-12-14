@@ -4,6 +4,14 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Character voices (source update)
+
+Use **Character voices · Demo** in the reader to choose an English or Spanish cast, download both, or open either original dialogue demo. The first launch after the update offers the demos without replacing your library. Each book remembers whether cast mode is enabled and its language. Selecting a normal voice switches back to a single narrator.
+
+The English cast uses the eight existing Kokoro embeddings (87 MB compressed). The Spanish cast uses the shared Sharvard model (22 MB), Dave (19 MB), Daniela (114 MB) and Carlfm (28 MB). Downloads use the existing verified offline model downloader and can be retried. Age and speaking style are simulated through casting, pace and pitch, not verified speaker ages. The local rules recognize quotation marks, dialogue dashes and common English/Spanish speech tags; ambiguous or unusually formatted passages may be attributed incorrectly. Narration and dialogue segments are rendered separately; cast recordings are stored as a distinct edition. No book text is uploaded.
+
+Run the standalone checks with `javac -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java && java -cp /tmp/folio-cast app.folio.CastTest`. This source update does not publish a new signed APK.
+
 ## Discover and settings in Folio 1.9
 
 Folio opens directly in the reader. To import a folder or multiple documents, tap the **sliders → Import documents**. The **+** menu still lets you open a single file, paste text or discover books.
