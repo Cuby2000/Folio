@@ -20,6 +20,8 @@ final class Discover extends FolioScreen {
     final ExecutorService local=Executors.newSingleThreadExecutor(),network=Executors.newFixedThreadPool(4);
     final ArrayList<Future<?>> requests=new ArrayList<>();
     final Set<String> seen=new HashSet<>();
+    final Map<String,ArrayList<BookSource>> editionsByWork=new LinkedHashMap<>();
+    final Map<String,TextView> alternateButtons=new HashMap<>();
     final List<String> failed=new ArrayList<>();
     List<BookSource> index;
     EditText field;
@@ -241,7 +243,7 @@ final class Discover extends FolioScreen {
         query=q;
         int token=++revision,section=shelf;
         for(Future<?> f:requests)f.cancel(true);
-        requests.clear();repaint.clear();transfer.setVisibility(View.GONE);info.setVisibility(View.VISIBLE);failed.clear();seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
+        requests.clear();repaint.clear();transfer.setVisibility(View.GONE);info.setVisibility(View.VISIBLE);failed.clear();seen.clear();editionsByWork.clear();alternateButtons.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         for(int i=0;i<tabs.getChildCount();i++){
             TextView tab=(TextView)tabs.getChildAt(i);
             boolean selected=q.isEmpty()&&section==(Integer)tab.getTag();
@@ -285,6 +287,11 @@ final class Discover extends FolioScreen {
                         if(b.id.equals("2680")){feature(b);continue;}
                         if(b.id.equals("4507"))heading(s(R.string.offline_books));
                         if(b.id.equals("35"))heading(s(R.string.more_books));
+                    }
+                    if(!b.id.startsWith("pmc:")&&!b.author.trim().isEmpty()){
+                        String key=workKey(b);ArrayList<BookSource> group=editionsByWork.get(key);
+                        if(group!=null){group.add(b);TextView button=alternateButtons.get(key);if(button!=null){button.setText("Available editions · "+group.size());button.setVisibility(View.VISIBLE);}continue;}
+                        group=new ArrayList<>();group.add(b);editionsByWork.put(key,group);
                     }
                     row(b);
                 }
@@ -345,6 +352,10 @@ final class Discover extends FolioScreen {
         String key=n.prefs.getString("catalog."+b.id,null);
         return key!=null && n.books.contains(key) && new File(r.getFilesDir(),key).isFile()?key:null;
     }
+    static String workKey(BookSource b){return BookSource.norm(b.title).trim()+"\n"+BookSource.norm(b.author).trim()+"\n"+b.lang;}
+    void chooseEdition(String key){ArrayList<BookSource> group=editionsByWork.get(key);if(group==null)return;
+        String[] names=new String[group.size()];for(int i=0;i<names.length;i++){BookSource b=group.get(i);names[i]=(b.wiki()?"Wikisource":"Project Gutenberg #"+b.id)+(saved(b)!=null?" · In library":"");}
+        new FolioSheet.Builder(r).setTitle("Available editions").setItems(names,(d,i)->get(group.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
     void row(BookSource b){
         LinearLayout line=r.box(false);r.pad(line,1,14);rows.addView(line,-1,-2);
         line.addView(new Artwork(r,"book"+b.id),r.dp(64),r.dp(89));
@@ -370,6 +381,7 @@ final class Discover extends FolioScreen {
         });
         repaint.get(b.id).run();
         TextView other=r.chip(Reader.tr("Other languages","Otros idiomas","Alte limbi","Autres langues"),()->editions(r,b.title));other.setSingleLine(false);other.setTextSize(14);if(!b.id.startsWith("pmc:"))text.addView(other,-1,-2);
+        if(!b.id.startsWith("pmc:")&&!b.author.trim().isEmpty()){String key=workKey(b);TextView alternate=r.actionButton("Available editions",()->chooseEdition(key),false);alternate.setVisibility(View.GONE);text.addView(alternate,-1,-2);alternateButtons.put(key,alternate);}
         line.setOnClickListener(v->get(b));
         View rule=new View(r);rule.setBackgroundColor(0xffdcdedc);rows.addView(rule,-1,r.dp(1));
     }
