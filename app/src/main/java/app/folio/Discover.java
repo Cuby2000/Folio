@@ -36,7 +36,10 @@ final class Discover extends FolioScreen {
     String query="";
     boolean fetching,articles;
     String languageFilter="";
-    TextView mode,languageControl;
+    TextView mode,languageControl,categoryControl,sourceControl;
+    String category="",sourceFilter="all",sort="popular";
+    static final String[] genres={"All categories","Classics","Fiction","Short stories","Mystery","Thriller","Romance","Fantasy","Science fiction","Horror","Adventure","Biography","Memoir","History","Philosophy","Religion","Self-help","Psychology","Business","Economics","Politics","Science","Technology","Language learning","Poetry","Drama","Children"};
+    static final String[] topics={"","classic","fiction","short stories","detective","thriller","romance","fantasy","science fiction","horror","adventure","biography","memoir","history","philosophy","religion","self-help","psychology","business","economics","politics","science","technology","language","poetry","drama","children"};
     FolioSheet problem;
 
     Discover(Reader r){
@@ -81,7 +84,10 @@ final class Discover extends FolioScreen {
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         mode=r.chip(Reader.tr("Books / articles","Libros / artículos","Cărți / articole","Livres / articles"),this::chooseMode);mode.setSingleLine(false);mode.setTextSize(15);r.flex(filters,mode);
         filters.addView(new Space(r),r.dp(6),1);
-        languageControl=r.chip("",this::chooseLanguage);languageControl.setSingleLine(false);languageControl.setTextSize(15);r.flex(filters,languageControl);updateFilters();
+        languageControl=r.chip("",this::chooseLanguage);languageControl.setSingleLine(false);languageControl.setTextSize(15);r.flex(filters,languageControl);
+        LinearLayout categories=r.box(false);root.addView(categories,-1,-2);
+        categoryControl=r.actionButton("Categories",this::chooseCategory,false);r.flex(categories,categoryControl);
+        sourceControl=r.actionButton("Source / sort",this::chooseSource,false);r.flex(categories,sourceControl);updateFilters();
         strip=new HorizontalScrollView(r);strip.setHorizontalScrollBarEnabled(false);
         tabs=r.box(false);strip.addView(tabs);r.pad(strip,0,8);root.addView(strip,-1,-2);
         tab(0,R.string.browse);tab(DOWNLOADS,R.string.downloaded_books);
@@ -104,7 +110,7 @@ final class Discover extends FolioScreen {
     }
     void tab(int id,int label){
         TextView t=r.chip(s(label),()->{
-            if(!fetching){articles=false;languageFilter="";updateFilters();shelf=id;field.setText("");submit();}
+            if(!fetching){articles=false;category="";sourceFilter="all";languageFilter="";updateFilters();shelf=id;field.setText("");submit();}
         });
         t.setTag(id);tabs.addView(t);r.pad(t,13,8);
     }
@@ -112,12 +118,23 @@ final class Discover extends FolioScreen {
         mode.setText(articles?Reader.tr("Articles ▾","Artículos ▾","Articole ▾","Articles ▾"):Reader.tr("Books ▾","Libros ▾","Cărți ▾","Livres ▾"));
         languageControl.setText((languageFilter.isEmpty()?Reader.tr("All languages","Todos los idiomas","Toate limbile","Toutes les langues"):Ui.language(languageFilter))+" ▾");
         languageControl.setVisibility(articles?View.GONE:View.VISIBLE);
+        categoryControl.setVisibility(articles?View.GONE:View.VISIBLE);sourceControl.setVisibility(articles?View.GONE:View.VISIBLE);
+        int at=Arrays.asList(topics).indexOf(category);categoryControl.setText((at<0?"Categories":genres[at])+" ▾");
+    }
+    void chooseCategory(){
+        new FolioSheet.Builder(r).setTitle("Browse book categories").setSingleChoiceItems(genres,Math.max(0,Arrays.asList(topics).indexOf(category)),(d,i)->{category=topics[i];shelf=0;articles=false;sourceFilter=category.isEmpty()?"all":"gutenberg";updateFilters();submit();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void chooseSource(){
+        new FolioSheet.Builder(r).setTitle("Catalog and order").setItems(new String[]{"All sources","Project Gutenberg","Wikisource (English)","Popular first","Gutenberg ID ascending","Gutenberg ID descending"},(d,i)->{
+            if(i<3){sourceFilter=new String[]{"all","gutenberg","wiki"}[i];if(i==2){category="";languageFilter="";}}
+            else{sort=new String[]{"popular","ascending","descending"}[i-3];sourceFilter="gutenberg";}updateFilters();submit();
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void chooseMode(){
         if(fetching)return;
         new FolioSheet.Builder(r).setTitle(Reader.tr("Search for","Buscar","Caută","Rechercher"))
             .setSingleChoiceItems(new String[]{Reader.tr("Books","Libros","Cărți","Livres"),Reader.tr("Scientific articles","Artículos científicos","Articole științifice","Articles scientifiques")},articles?1:0,(d,i)->{
-                articles=i==1;shelf=0;languageFilter="";updateFilters();submit();
+                articles=i==1;shelf=0;category="";sourceFilter="all";languageFilter="";updateFilters();submit();
             }).show();
     }
     void chooseLanguage(){
@@ -236,8 +253,9 @@ final class Discover extends FolioScreen {
             if(q.isEmpty()){pending=0;info.setText(Reader.tr("Enter a topic or article title to search Europe PMC.","Escribe un tema o título para buscar en Europe PMC.","Introdu un subiect sau titlu pentru Europe PMC.","Saisissez un sujet ou titre pour Europe PMC."));return;}
             pending=1;info.setText("Europe PMC…");request(token,"Europe PMC",network,()->ResearchSource.search(q));return;
         }
-        final String lang=languageFilter;
-        if(!lang.isEmpty()&&q.isEmpty()){pending=0;info.setText(Reader.tr("Enter a book title or author.","Escribe el título o autor.","Introdu titlul sau autorul.","Saisissez le titre ou l’auteur."));return;}
+        final String lang=languageFilter,topic=category,order=sort;
+        if("wiki".equals(sourceFilter)){if(q.isEmpty()){pending=0;info.setText("Enter a title to search Wikisource.");return;}pending=1;request(token,"Wikisource",network,()->BookSource.online(q,true));return;}
+        if(!topic.isEmpty()||!lang.isEmpty()&&q.isEmpty()||"gutenberg".equals(sourceFilter)){pending=1;info.setText("Searching Project Gutenberg…");request(token,"Gutendex",network,()->BookSource.browse(q,topic,lang,order));return;}
         pending=q.isEmpty()?1:lang.isEmpty()?3:2;
         info.setText(q.isEmpty()?Ui.s(R.string.ui_opening_collection):Ui.s(R.string.ui_searching_three_catalogs));
         request(token,"Project Gutenberg",local,()->{
@@ -263,7 +281,7 @@ final class Discover extends FolioScreen {
                 if(token!=revision || !isShowing())return;
                 if(!success)failed.add(source);
                 for(BookSource b:found)if(seen.add(b.id)){
-                    if(query.isEmpty()&&shelf==0){
+                    if(query.isEmpty()&&shelf==0&&category.isEmpty()&&languageFilter.isEmpty()&&"all".equals(sourceFilter)){
                         if(b.id.equals("2680")){feature(b);continue;}
                         if(b.id.equals("4507"))heading(s(R.string.offline_books));
                         if(b.id.equals("35"))heading(s(R.string.more_books));
