@@ -92,7 +92,7 @@ final class AudioLibrary extends FolioScreen {
                 summary.setText(size(total)+Ui.s(R.string.ui_saved_125)+size(r.getFilesDir().getUsableSpace())+Ui.s(R.string.ui_free));
                 TextView note=r.label(Ui.s(R.string.ui_folio_keeps_generated_sentences_unti),14,MUTED,false);
                 r.pad(note,4,16);list.addView(note);
-                progress.setText(target.voice+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+Ui.s(R.string.ui_saved_128));
+                progress.setText(Neural.displayRecordingName(target.voice)+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+Ui.s(R.string.ui_saved_128));
                 bar.setMax(target.total);bar.setProgress(count);
                 make.setEnabled(true);
                 if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?Ui.s(R.string.ui_open_source_book):Ui.s(R.string.ui_open_sample_book));
@@ -123,7 +123,7 @@ final class AudioLibrary extends FolioScreen {
         Recording rec=item.rec;
         LinearLayout card=r.box(true);card.setBackground(r.round(Color.WHITE,18));r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
-        TextView name=r.label(rec.voice+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
+        TextView name=r.label(Neural.displayRecordingName(rec.voice)+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
         long seconds=item.bytes/(2*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
@@ -142,7 +142,7 @@ final class AudioLibrary extends FolioScreen {
         if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
-        String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
+        String file=n.books.getString(rec.book,rec.title)+" - "+Neural.displayRecordingName(rec.voice)+" "+r.rate(rec.speed);
         if(item.indices.length!=rec.total)file+=Ui.s(R.string.ui_partial);
         dismiss();
         r.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -164,7 +164,7 @@ final class AudioLibrary extends FolioScreen {
     }
     void removeGroup(List<Item> items,boolean wholeLanguage){
         Recording first=items.get(0).rec;
-        String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):first.voice+" · "+r.rate(first.speed);
+        String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):Neural.displayRecordingName(first.voice)+" · "+r.rate(first.speed);
         new FolioSheet.Builder(r).setTitle(wholeLanguage?Ui.s(R.string.ui_delete_all)+language(first)+Ui.s(R.string.ui_audio):Ui.s(R.string.ui_delete_recording))
             .setMessage(rootName(first)+"\n"+description+Ui.s(R.string.ui_n_nthe_text_other_languages_and_expo))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_delete_137),(d,i)->{
