@@ -70,7 +70,7 @@ final class DownloadsScreen extends FolioScreen {
             }else if(w.getState()==WorkInfo.State.SUCCEEDED){
                 String key=w.getOutputData().getString("saved");
                 if(key!=null&&!"voice".equals(key)&&r.n!=null&&r.n.books.contains(key)){
-                    card.addView(r.actionButton(Ui.s(R.string.ui_open),()->{dismiss();if(r.onlineLibrary!=null&&r.onlineLibrary.isShowing())r.onlineLibrary.dismiss();if(r.discover!=null&&r.discover.isShowing())r.discover.dismiss();r.openReader();r.n.open(key);},true),-1,-2);
+                    card.addView(r.actionButton(Ui.s(R.string.ui_open),()->{dismiss();if(r.onlineLibrary!=null&&r.onlineLibrary.isShowing())r.onlineLibrary.dismiss();if(r.discover!=null&&r.discover.isShowing())r.discover.dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.openReader();r.n.open(key);},true),-1,-2);
                 }else if("visual".equals(key)){
                     card.addView(r.actionButton("Art & textures",()->{dismiss();r.visuals();},false),-1,-2);
                 }else if("dictionary".equals(key)||"language".equals(key)||"handwriting".equals(key)){
