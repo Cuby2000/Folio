@@ -59,7 +59,7 @@ jobs:
           import os, json, base64, pathlib
           raw = os.environ.get("FOLIO_SIGNING_SECRET", "")
           if not raw:
-              print("No persistent signing secret; running checks only. No installable Folio artifact will be published.")
+              print("No persistent signing secret; stable update publishing disabled. Only explicitly requested test builds may publish a separate dev installer.")
               raise SystemExit(0)
           config = json.loads(raw)
           password = config["password"]
@@ -85,6 +85,9 @@ jobs:
           if [ "${FOLIO_PERSISTENT_PREVIEW:-}" = yes ]; then
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "^package: name='app.folio.preview2' "
             cp "$APK" app/build/outputs/apk/debug/Folio.apk
+          else
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "^package: name='app.folio.dev' "
+            cp "$APK" app/build/outputs/apk/debug/Folio-Test.apk
           fi
       - uses: actions/upload-artifact@v4
         if: env.FOLIO_PERSISTENT_PREVIEW == 'yes'
@@ -92,8 +95,19 @@ jobs:
           name: Folio
           path: app/build/outputs/apk/debug/Folio.apk
           if-no-files-found: error
+      - name: Publish explicitly requested test installer
+        if: env.FOLIO_PERSISTENT_PREVIEW != 'yes' && github.event_name == 'push' && contains(github.event.head_commit.message, '[test apk]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Combined-Test
+          path: app/build/outputs/apk/debug/Folio-Test.apk
+          if-no-files-found: error
       - name: Android lint
-        run: gradle --no-daemon :app:lintDebug
+        run: |
+          gradle --no-daemon :app:lintDebug || {
+            cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            exit 1
+          }
       - name: Remove private signing file
         if: always()
         run: rm -f "$RUNNER_TEMP/folio-preview.p12"

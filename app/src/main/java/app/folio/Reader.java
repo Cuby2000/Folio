@@ -71,7 +71,7 @@ public class Reader extends Activity {
     }
     void pad(View v,int h,int y){v.setPadding(dp(h),dp(y),dp(h),dp(y));}
     LinearLayout box(boolean vertical){
-        LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?1:0);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+        LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;
     }
     Typeface display,prose,regular,strong;
     Typeface face(String name,int weight){
