@@ -445,7 +445,7 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle("Recently removed books").setItems(labels,(d,i)->{
             String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
                 if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
-                else new FolioSheet.Builder(this).setTitle("Permanently delete this book?").setMessage("The local text will be removed. Notes are kept.").setPositiveButton("Delete",(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle("Permanently delete this book?").setMessage("The local text will be removed. Notes are kept.").setPositiveButton("Delete",(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
