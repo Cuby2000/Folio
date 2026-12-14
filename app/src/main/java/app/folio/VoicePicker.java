@@ -441,41 +441,9 @@ final class VoicePicker extends FolioScreen {
     private void apply(){
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
-            int id=selected;
-            downloading=id;percent=0;paint();
-            new Thread(()->{
-                try{
-                    VoicePacks.download(r.getNoBackupFilesDir(),id,p->n.main.post(()->{
-                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");}
-                    }));
-                    n.main.post(()->{
-                        downloading=-1;
-                        if(!isShowing())return;
-                        if(selected==id && !phone && options.containsValue("#"+id) && Catalog.of(id)!=null && Catalog.of(id).count>1){
-                            int y=scroll.getScrollY();
-                            selection=Neural.name(id);list();scroll.post(()->scroll.scrollTo(0,y));
-                            speakers(Catalog.of(id),id);
-                        }
-                        else if(selected==id && !phone && options.containsValue("#"+id))apply();
-                        else {stop();list();}
-                    });
-                }catch(Exception error){
-                    n.main.post(()->{
-                        downloading=-1;
-                        String title=Ui.s(R.string.ui_couldn_t_download)+Neural.name(id);
-                        String reason=VoicePacks.failure(error);
-                        if(!isShowing() || r.isDestroyed() || r.isFinishing()){
-                            Ui.notifyUser(title+". "+reason);return;
-                        }
-                        paint();
-                        new FolioSheet.Builder(r).setTitle(title).setMessage(reason)
-                            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_retry),(dialog,index)->{
-                                selected=id;selection=Neural.name(id);device=null;tab(false);apply();
-                            }).show();
-                    });
-                }
-            },"Voice download").start();
-            return;
+            DownloadWork.voice(r,selected);
+            n.message(tr("Voice download added. You can leave Folio.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
+            dismiss();r.downloads();return;
         }
         if(selected<0){
             if(device==null || n.engine.setVoice(device)!=0){n.message(Ui.s(R.string.ui_choose_another_voice));return;}
