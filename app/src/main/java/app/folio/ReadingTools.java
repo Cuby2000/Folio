@@ -30,7 +30,6 @@ final class ReadingTools {
         size.setText(p.getInt("font",20)+" sp");
         button(panel,Reader.tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),()->{dialog.dismiss();r.appearance();});
         toggle(panel,Ui.s(R.string.ui_extra_line_spacing),"spacing",false);
-        toggle(panel,Ui.s(R.string.ui_dark_reading_page),"night",false);
         dialog.show();
     }
     void heading(LinearLayout box,String name){
