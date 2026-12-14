@@ -69,7 +69,7 @@ final class ThemeStudio extends FolioScreen {
         LinearLayout root=page("Design your theme",this::discard);
         name=Controls.input(r);name.setSingleLine(true);name.setText(custom?t.name:t.name+" — my design");content.addView(r.label("Design name",16,INK,true));content.addView(name,-1,-2);
         space(content,10);content.addView(r.label("Live preview",20,INK,true));sample=r.box(true);content.addView(sample,-1,-2);
-        status=r.label("Colors are adjusted when necessary to preserve readable contrast.",14,MUTED,false);content.addView(status,-1,-2);
+        status=r.label("Colors are adjusted for contrast. Live backdrop blur appears in the app, not this static preview.",14,MUTED,false);content.addView(status,-1,-2);
         colors=new EditText[4];String[] labels={"Accent / buttons","Background start","Background end","Card surface"};int[] values={t.accent,t.start,t.end,t.surface};
         for(int i=0;i<4;i++){
             final int index=i;space(content,12);content.addView(r.label(labels[i],17,INK,true));
@@ -80,7 +80,7 @@ final class ThemeStudio extends FolioScreen {
         }
         rounding=new SeekBar(r);rounding.setMax(36);rounding.setProgress(t.radius);roundValue=r.label("",16,INK,true);content.addView(roundValue);content.addView(rounding,-1,r.dp(48));
         opacity=new SeekBar(r);opacity.setMax(35);opacity.setProgress(t.opacity-65);opacityValue=r.label("",16,INK,true);content.addView(opacityValue);content.addView(opacity,-1,r.dp(48));
-        glass=toggle("Glass gradients and transparency",t.glass);shadow=toggle("Soft shadows",t.shadows);blur=toggle("Dialog background blur (supported devices)",t.blur);compact=toggle("Compact home tiles",t.compact);
+        glass=toggle("Glass gradients and transparency",t.glass);shadow=toggle("Soft shadows",t.shadows);blur=toggle("Live glass blur on floating controls",t.blur);compact=toggle("Compact home tiles",t.compact);
         Runnable update=()->{
             roundValue.setText("Corner roundness · "+rounding.getProgress());opacityValue.setText("Glass opacity · "+(opacity.getProgress()+65)+"%");
             opacity.setEnabled(glass.isChecked());blur.setEnabled(glass.isChecked());
