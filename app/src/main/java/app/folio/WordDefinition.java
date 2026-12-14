@@ -19,11 +19,11 @@ final class WordDefinition {
         String bookLang=r.n==null||r.n.id==null?"":Locale.forLanguageTag(r.n.language(r.n.id)).getLanguage();
         language.setSelection(Languages.preferredIndex(codes,bookLang));panel.addView(language,-1,r.dp(50));
         status=r.label("",14,MUTED,true);r.pad(status,0,7);panel.addView(status,-1,-2);
-        answer=r.label("",19,INK,false);answer.setTextIsSelectable(true);answer.setLineSpacing(r.dp(3),1.08f);answer.setMaxLines(12);panel.addView(answer,-1,-2);
+        answer=r.label("",19,INK,false);answer.setTextIsSelectable(true);answer.setLineSpacing(r.dp(3),1.08f);answer.setMaxLines(12);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(answer,-1,-2);
         LinearLayout actions=r.box(false);panel.addView(actions,-1,-2);
         r.flex(actions,r.actionButton(tr("Pronounce","Pronunciar","Pronunță","Prononcer"),()->r.pronounceInLanguage(word,Locale.forLanguageTag(codes.get(language.getSelectedItemPosition()))),false));
         save=r.actionButton(tr("Save word","Guardar","Salvează","Enregistrer"),()->{},false);r.flex(actions,save);save.setEnabled(false);
-        source=r.actionButton(tr("Full definition","Definición completa","Definiție completă","Définition complète"),()->{dialog.dismiss();r.dictionary(word);},false);panel.addView(source,-1,-2);
+        source=r.actionButton(tr("Full definition","Definición completa","Definiție completă","Définition complète"),()->{String code=codes.get(language.getSelectedItemPosition());dialog.dismiss();r.dictionary(word,code);},false);panel.addView(source,-1,-2);
         TextView download=r.actionButton(tr("Offline dictionary","Diccionario sin conexión","Dicționar offline","Dictionnaire hors ligne"),()->LanguageResources.offerDictionary(r,codes.get(language.getSelectedItemPosition())),false);panel.addView(download,-1,-2);
         dialog=new FolioSheet.Builder(r).setTitle(word).setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
         dialog.setOnDismissListener(d->{closed=true;generation++;worker.shutdownNow();});dialog.show();
