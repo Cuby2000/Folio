@@ -52,9 +52,9 @@ final class OnlineLibrary extends FolioScreen {
                 if(found==null){status.setText("Could not load catalog. Check your connection.");more.setText("Retry");more.setVisibility(View.VISIBLE);return;}
                 for(BookSource b:found.books)if(seen.add(b.id))card(b);
                 cursor=found.next.equals(start)?"":found.next;
-                status.setText(seen.size()+" results loaded"+(source==1?" · Wikisource texts":source==3?" · Edition listings":""));
+                status.setText(seen.size()+" results loaded"+(source==1?" · Wikisource texts":source==3?" · Edition listings":source==4?" · Public new releases only":""));
                 more.setText("Load more");more.setVisibility(cursor.isEmpty()?View.GONE:View.VISIBLE);
-                if(seen.isEmpty()&&cursor.isEmpty())status.setText("No matching results. Try a different search.");
+                if(seen.isEmpty()&&cursor.isEmpty())status.setText(source==4?"No matching recent releases. The complete Standard Ebooks feed requires provider access.":"No matching results. Try a different search.");
             });
         });
     }
