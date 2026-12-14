@@ -14,6 +14,9 @@ final class DownloadsScreen extends FolioScreen {
     LiveData<List<WorkInfo>> data;
     androidx.lifecycle.Observer<List<WorkInfo>> observer;
     LinearLayout rows;
+    ScrollView scroll;
+    List<WorkInfo> latest=Collections.emptyList();
+    boolean activeOnly;
     DownloadsScreen(Reader r){super(r);this.r=r;manager=WorkManager.getInstance(r);}
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -27,13 +30,17 @@ final class DownloadsScreen extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
-        ScrollView scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);
+        LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
+        r.flex(filters,r.actionButton("All downloads",()->{activeOnly=false;render(latest);},false));
+        r.flex(filters,r.actionButton("In progress",()->{activeOnly=true;render(latest);},false));
+        scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         data=manager.getWorkInfosByTagLiveData(DownloadWork.TAG);
         observer=this::render;data.observeForever(observer);
     }
     void render(List<WorkInfo> jobs){
-        rows.removeAllViews();
+        latest=jobs==null?Collections.emptyList():new ArrayList<>(jobs);
+        int oldScroll=scroll.getScrollY();rows.removeAllViews();
         if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
         ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
         sorted.sort(Comparator.comparing((WorkInfo w)->w.getState().isFinished()).thenComparing(Comparator.comparingLong(DownloadWork::submitted).reversed()));
@@ -41,6 +48,7 @@ final class DownloadsScreen extends FolioScreen {
         for(WorkInfo w:sorted){
             String item=DownloadWork.label(w,DownloadWork.ITEM);
             if(!item.isEmpty()&&!seen.add(item))continue;
+            if(activeOnly&&w.getState().isFinished())continue;
             String title=DownloadWork.label(w,DownloadWork.TITLE);
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
@@ -65,6 +73,8 @@ final class DownloadsScreen extends FolioScreen {
                     card.addView(r.actionButton(Ui.s(R.string.ui_open),()->{dismiss();r.openReader();r.n.open(key);},true),-1,-2);
                 }else if("visual".equals(key)){
                     card.addView(r.actionButton("Art & textures",()->{dismiss();r.visuals();},false),-1,-2);
+                }else if("dictionary".equals(key)||"language".equals(key)||"handwriting".equals(key)){
+                    card.addView(r.actionButton(tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques"),()->{dismiss();r.languageResources();},false),-1,-2);
                 }else if("voice".equals(key)){
                     card.addView(r.actionButton(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{dismiss();r.voices();},false),-1,-2);
                 }
@@ -73,6 +83,8 @@ final class DownloadsScreen extends FolioScreen {
                 card.addView(r.actionButton(Ui.s(R.string.ui_retry),()->DownloadWork.retry(r,w),false),-1,-2);
             }
         }
+        if(rows.getChildCount()==0)rows.addView(r.label("No active downloads.",17,MUTED,false));
+        scroll.post(()->scroll.scrollTo(0,oldScroll));
     }
     @Override public void dismiss(){if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();if(r.discover!=null&&r.discover.isShowing())for(Runnable repaint:r.discover.repaint.values())repaint.run();}
 }
