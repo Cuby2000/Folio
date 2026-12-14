@@ -42,18 +42,20 @@ final class Themes {
         try{JSONArray a=new JSONArray(Ui.prefs().getString(SAVED,"[]"));for(int i=0;i<Math.min(40,a.length());i++)try{out.add(Theme.from(a.getJSONObject(i)));}catch(Exception ignored){}}catch(Exception ignored){}
         return out;
     }
-    static Theme current(){
+    private static Theme cached;
+    static Theme current(){if(cached==null)cached=loadCurrent();return cached;}
+    private static Theme loadCurrent(){
         String id=Ui.prefs().getString(ACTIVE,Ui.prefs().getBoolean("glassInterface",true)?"glass":"classic");
         for(Theme t:presets())if(t.id.equals(id))return t;
         for(Theme t:saved())if(t.id.equals(id))return t;
         return presets().get(0);
     }
-    static boolean apply(Theme t){return Ui.prefs().edit().putString(ACTIVE,t.id).putBoolean("glassInterface",t.glass).commit();}
+    static boolean apply(Theme t){boolean ok=Ui.prefs().edit().putString(ACTIVE,t.id).putBoolean("glassInterface",t.glass).commit();if(ok)cached=t;return ok;}
     static boolean save(Theme t){
         List<Theme> all=saved();all.removeIf(x->x.id.equals(t.id));if(all.size()>=40)return false;all.add(t);return write(all);
     }
     static boolean remove(String id){List<Theme> all=saved();all.removeIf(t->t.id.equals(id));return write(all);}
-    static boolean write(List<Theme> all){try{JSONArray a=new JSONArray();for(Theme t:all)a.put(t.json());return Ui.prefs().edit().putString(SAVED,a.toString()).commit();}catch(JSONException e){return false;}}
+    static boolean write(List<Theme> all){try{JSONArray a=new JSONArray();for(Theme t:all)a.put(t.json());boolean ok=Ui.prefs().edit().putString(SAVED,a.toString()).commit();if(ok)cached=null;return ok;}catch(JSONException e){return false;}}
     static int mix(int a,int b,float f){f=Math.max(0,Math.min(1,f));return Color.rgb(Math.round(Color.red(a)*(1-f)+Color.red(b)*f),Math.round(Color.green(a)*(1-f)+Color.green(b)*f),Math.round(Color.blue(a)*(1-f)+Color.blue(b)*f));}
     static int darkEnough(int c){c|=0xff000000;while(Color.luminance(c)>.17f)c=mix(c,Color.BLACK,.08f);return c;}
     static int lightEnough(int c){c|=0xff000000;while(Color.luminance(c)<.68f)c=mix(c,Color.WHITE,.1f);return c;}
