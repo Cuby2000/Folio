@@ -38,7 +38,7 @@ final class BackupTools {
     }
     static void snapshot(Context c,OutputStream out,boolean books)throws Exception{
         try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(out))){
-            for(String name:new String[]{"state","books","vocabulary"}){
+            for(String name:new String[]{"state","books","vocabulary","bookTrash"}){
                 JSONObject data=new JSONObject();
                 for(Map.Entry<String,?> entry:c.getSharedPreferences(name,0).getAll().entrySet()){
                     Object value=entry.getValue();if(value instanceof Set)value=new JSONArray((Collection<?>)value);
@@ -48,7 +48,8 @@ final class BackupTools {
             }
             File root=c.getFilesDir();File[] notes=new File(root,"notes").listFiles((d,n)->n.endsWith(".note"));
             if(notes!=null)for(File note:notes)add(zip,note,"notes/"+note.getName());
-            if(books)for(String id:c.getSharedPreferences("books",0).getAll().keySet())if(id.matches("[0-9a-fA-F-]{36}")){
+            Set<String> bookIds=new HashSet<>(c.getSharedPreferences("books",0).getAll().keySet());bookIds.addAll(c.getSharedPreferences("bookTrash",0).getAll().keySet());
+            if(books)for(String id:bookIds)if(id.matches("[0-9a-fA-F-]{36}")){
                 File book=new File(root,id);if(book.isFile())add(zip,book,"books/"+id+".txt");
             }
             zip.putNextEntry(new ZipEntry("README.txt"));zip.write(("Folio backup. Contains private notes, preferences and vocabulary"+(books?" and book text":"")+". Store securely. Restore/import is not yet supported automatically. Audio, voice models and dictionaries are not included.").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
