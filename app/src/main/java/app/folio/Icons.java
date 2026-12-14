@@ -30,6 +30,10 @@ class Icons extends View {
             for(int y:new int[]{-5,5}){
                 c.drawLine(-9,y,y-3,y,p);c.drawCircle(y,y,2.7f,p);c.drawLine(y+3,y,9,y,p);
             }
+        }else if(type.equals("Home")){
+            p.setStyle(Paint.Style.STROKE);Path roof=new Path();roof.moveTo(-10,-1);roof.lineTo(0,-10);roof.lineTo(10,-1);c.drawPath(roof,p);c.drawRoundRect(-7,-1,7,10,2,2,p);c.drawLine(-2,10,-2,3,p);c.drawLine(-2,3,2,3,p);c.drawLine(2,3,2,10,p);
+        }else if(type.equals("More")){
+            p.setStyle(Paint.Style.FILL);for(int x=-7;x<=7;x+=7)c.drawCircle(x,0,1.9f,p);
         }else if(type.equals("Download")){
             c.drawLine(0,-9,0,4,p);c.drawLine(-5,-1,0,4,p);c.drawLine(5,-1,0,4,p);
             c.drawLine(-7,9,7,9,p);
