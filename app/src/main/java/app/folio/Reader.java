@@ -437,7 +437,7 @@ public class Reader extends Activity {
         for(FeatureGuide.Feature f:features){CheckBox cb=new CheckBox(this);cb.setText(f.title);cb.setMinHeight(dp(48));cb.setChecked(selected.contains(f.id));cb.setOnCheckedChangeListener((v,on)->{if(on)selected.add(f.id);else selected.remove(f.id);});panel.addView(cb,-1,-2);}
         new FolioSheet.Builder(this).setTitle("Home shortcuts").setView(sc).setPositiveButton("Save",(d,i)->{Ui.prefs().edit().putStringSet("homeShortcuts",selected).apply();if(home!=null){navigationRoot.removeView(home);home=null;}showHomeNow();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
-    void backup(){BackupTools.export(this);}
+    void backup(){new FolioSheet.Builder(this).setTitle("Backup and restore").setItems(new String[]{"Export backup","Restore backup"},(d,i)->{if(i==0)BackupTools.export(this);else BackupTools.chooseRestore(this);}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
     void bookTrash(){
         if(n==null)return;SharedPreferences trash=getSharedPreferences("bookTrash",0);ArrayList<String> keys=new ArrayList<>(trash.getAll().keySet());Collections.sort(keys);
         if(keys.isEmpty()){Ui.notifyUser("No recently removed books.");return;}
@@ -450,7 +450,7 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Recently removed books","Export backup","Settings","All reading tools"};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Recently removed books","Backup and restore","Settings","All reading tools"};
         Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::bookTrash,this::backup,this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -637,6 +637,7 @@ public class Reader extends Activity {
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==BackupTools.EXPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.write(this,data.getData());
+        if(request==BackupTools.IMPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.restore(this,data.getData());
         if(request==Notebook.EXPORT && result==RESULT_OK && data!=null && data.getData()!=null)notes.write(data.getData());
         if((request==41 || request==42) && result==RESULT_OK && data!=null)Imports.start(this,request,data);
         if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
