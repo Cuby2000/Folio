@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Write and draw directly on books (unreleased)
+
+Tap **Draw on page** while reading, or in **Original PDF**. Choose a pen color, fine/medium/bold width, translucent marker, or stroke eraser; draw with a finger or stylus. Undo and Clear operate on the most recently touched area. Tap Done / scroll to resume normal reading. Reader playback pauses while entering drawing mode, and the text reader hides its regular toolbars for more writing space.
+
+Vector ink saves automatically after each completed stroke, erasure or undo. Reopen the book to see saved marks. Notes → Saved drawings in current book navigates to annotated sentences or PDF pages. Text ink is keyed to the exact sentence and normalized within its displayed bounds; strokes do not span multiple sentence areas and can move relative to individual words if fonts, margins or screen layout change. Original PDF ink uses page-relative coordinates and is independent of text reflow. Original book/PDF files are never modified. ZIP export and additive restore include drawing records, without overwriting existing ink. InkTest covers location isolation, data round-trip, ordered writes, invalid data and deletion. Android UI and stylus interactions still require device testing.
+
 ## Integration and reliability review (unreleased)
 
 The Android CI was previously failing during SDK setup because an obsolete setup action requested the retired tools package. The workflow now uses the runner's SDK manager. The standalone notes and translation regression tests passed in run 98; the next build exposed the missing local sherpa.aar. CI now retrieves the documented 1.12.29 native speech dependency from a pinned upstream Hugging Face revision and verifies its published SHA-256 before compiling. Run 106 passed SDK setup, regression tests and dependency retrieval; compilation was still running at the last check. Debug artifacts, if successfully compiled, are separate preview installations, not signed production updates.
