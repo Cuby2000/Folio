@@ -49,7 +49,7 @@ final class FolioSheet extends Dialog {
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         w.setBackgroundDrawable(new InsetDrawable(r.round(PAPER,28),0,0,0,r.dp(12)));
         // Cross-window blur is optional on Android 12+; the glass gradient remains readable if unavailable.
-        if(android.os.Build.VERSION.SDK_INT>=31&&GlassUI.enabled())w.setBackgroundBlurRadius(r.dp(20));
+        if(android.os.Build.VERSION.SDK_INT>=31&&GlassUI.blur())w.setBackgroundBlurRadius(r.dp(20));
         LinearLayout root=r.box(true);r.pad(root,18,16);
         if(spec.title!=null){
             TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
@@ -115,7 +115,7 @@ final class FolioSheet extends Dialog {
                 LinearLayout words=r.box(true);r.flex(row,words);
                 words.addView(r.label(parts[0],18,selected?ORANGE:INK,selected||parts.length>1));
                 if(parts.length>1)words.addView(r.label(parts[1],15,MUTED,false));
-                if(selected){row.setBackground(r.round(GlassUI.enabled()?GlassUI.TINT:0xffffe8d5,16));row.addView(r.label("✓",18,ORANGE,true));}
+                if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,ORANGE,true));}
                 else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));
                 row.setSelected(selected);
                 return row;
