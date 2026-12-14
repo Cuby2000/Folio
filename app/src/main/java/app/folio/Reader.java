@@ -169,6 +169,7 @@ public class Reader extends Activity {
     FolioSheet importProgress;
     protected void onDestroy(){
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
+        if(languageScreen!=null&&languageScreen.isShowing())languageScreen.dismiss();
         if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
@@ -281,6 +282,8 @@ public class Reader extends Activity {
             discover.articles=true;discover.updateFilters();discover.submit();
         }
     }
+    LanguageResources languageScreen;
+    void languageResources(){if(languageScreen!=null&&languageScreen.isShowing())return;languageScreen=new LanguageResources(this);languageScreen.show();}
     DictionaryScreen dictionaryScreen;
     void dictionary(String word){
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
