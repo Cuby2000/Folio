@@ -182,6 +182,7 @@ public class Reader extends Activity {
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
         if(languageScreen!=null&&languageScreen.isShowing())languageScreen.dismiss();
         if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
+        if(picker!=null&&picker.isShowing())picker.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
