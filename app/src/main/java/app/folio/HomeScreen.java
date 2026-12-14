@@ -1,0 +1,86 @@
+package app.folio;
+
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.os.Build;
+import android.view.*;
+import android.widget.*;
+import static app.folio.Reader.*;
+
+/** Full-size, scrollable home destination. No nested pop-up is needed to find common tasks. */
+final class HomeScreen extends LinearLayout {
+    final Reader r;
+    final LinearLayout content;
+    TextView book,position,continueButton;
+    private String previousTitle="",previousProgress="";
+    HomeScreen(Reader r){
+        super(r);this.r=r;setOrientation(VERTICAL);setBackgroundColor(PAPER);
+        LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
+        TextView brand=r.label("Folio",32,INK,true);brand.setTypeface(r.display);r.flex(header,brand);
+        TextView back=r.actionButton(tr("Reader","Lector","Cititor","Lecture"),r::openReader,false);header.addView(back);
+        ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
+        content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
+        TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
+        welcome.setTypeface(r.display);welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
+        space(content,14);
+        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,20));r.pad(resume,18,16);content.addView(resume,-1,-2);
+        TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
+        book=r.label("",23,Color.WHITE,true);book.setTypeface(r.display);r.pad(book,0,6);resume.addView(book,-1,-2);
+        position=r.label("",15,0xffe1e7f0,false);resume.addView(position,-1,-2);
+        space(resume,12);
+        continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
+        continueButton.setTextColor(INK);continueButton.setBackground(r.round(0xffffd1ad,14));resume.addView(continueButton,-1,-2);
+        heading(tr("Books and documents","Libros y documentos","Cărți și documente","Livres et documents"));
+        pair(tile("Library",tr("My library","Mi biblioteca","Biblioteca mea","Ma bibliothèque"),tr("Open a saved book","Abre un libro guardado","Deschide o carte salvată","Ouvrir un livre enregistré"),r::library),
+            tile("Search",tr("Find books","Buscar libros","Caută cărți","Chercher des livres"),tr("Search and download","Busca y descarga","Caută și descarcă","Rechercher et télécharger"),()->r.discover("")));
+        pair(tile("Add document",tr("Open a file","Abrir un archivo","Deschide un fișier","Ouvrir un fichier"),tr("PDF, EPUB or document","PDF, EPUB o documento","PDF, EPUB sau document","PDF, EPUB ou document"),r::pickFile),
+            tile("Article",tr("Scientific articles","Artículos científicos","Articole științifice","Articles scientifiques"),tr("Find open research","Busca investigación abierta","Caută cercetare deschisă","Chercher des études libres"),r::articles));
+        heading(tr("Reading and listening","Leer y escuchar","Lectură și ascultare","Lire et écouter"));
+        pair(tile("Voice",tr("Choose a voice","Elegir una voz","Alege o voce","Choisir une voix"),tr("Listen to samples","Escucha muestras","Ascultă mostre","Écouter des extraits"),r::voices),
+            tile("Translate",tr("Translate text","Traducir texto","Tradu textul","Traduire le texte"),tr("Read in another language","Lee en otro idioma","Citește în altă limbă","Lire dans une autre langue"),r::translate));
+        pair(tile("Text",tr("Text size & style","Tamaño y estilo","Mărime și stil","Taille et style"),tr("Fonts, paper and size","Letras, papel y tamaño","Fonturi, hârtie și mărime","Polices, papier et taille"),r::appearance),
+            tile("Saved audio",tr("Saved audiobooks","Audiolibros guardados","Cărți audio salvate","Livres audio enregistrés"),tr("Play saved recordings","Escucha grabaciones","Ascultă înregistrări","Écouter les enregistrements"),r::audioLibrary));
+        heading(tr("More","Más","Mai multe","Plus"));
+        pair(tile("Note",Ui.s(R.string.notes),tr("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),()->r.notes.open(Notebook.LIST)),
+            tile("Reading tools",tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"),tr("More features and settings","Más funciones y ajustes","Alte funcții și setări","Autres fonctions et réglages"),r::allTools));
+        space(content,22);
+        refresh();
+    }
+    void refresh(){
+        if(r.n==null||r.n.id==null||r.n.loading)return;
+        String title=r.n.title==null?"":r.n.title;
+        int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
+        String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";
+        if(r.n.playing)progress+=" · "+tr("Playing","Reproduciendo","Redare","Lecture en cours");
+        if(!title.equals(previousTitle)){book.setText(title);previousTitle=title;}
+        if(!progress.equals(previousProgress)){position.setText(progress);previousProgress=progress;}
+    }
+    private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
+    private void heading(String title){
+        space(content,22);TextView h=r.label(title,20,INK,true);h.setAccessibilityHeading(true);content.addView(h,-1,-2);space(content,10);
+    }
+    private void pair(View first,View second){
+        boolean single=r.getResources().getConfiguration().screenWidthDp<360||r.getResources().getConfiguration().fontScale>1.25f;
+        if(single){content.addView(first,-1,-2);space(content,10);content.addView(second,-1,-2);}
+        else{
+            LinearLayout row=r.box(false);row.setGravity(Gravity.TOP);
+            row.addView(first,new LayoutParams(0,-1,1));row.addView(new Space(r),r.dp(10),1);
+            row.addView(second,new LayoutParams(0,-1,1));content.addView(row,-1,-2);
+        }
+        space(content,10);
+    }
+    private View tile(String icon,String title,String detail,Runnable action){
+        LinearLayout card=r.box(true);card.setGravity(Gravity.TOP);r.pad(card,14,14);card.setMinimumHeight(r.dp(116));
+        GradientDrawable bg=r.round(Color.WHITE,16);bg.setStroke(r.dp(1),0xffd5dce3);
+        card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20708098),bg,null));
+        Icons symbol=new Icons(r,icon,ORANGE);symbol.setFocusable(false);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(symbol,r.dp(36),r.dp(36));
+        TextView name=r.label(title,19,INK,true);r.pad(name,0,3);card.addView(name,-1,-2);
+        TextView desc=r.label(detail,14,MUTED,false);card.addView(desc,-1,-2);
+        name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);desc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.setContentDescription(title+". "+detail);card.setFocusable(true);card.setOnClickListener(v->action.run());
+        return card;
+    }
+}
