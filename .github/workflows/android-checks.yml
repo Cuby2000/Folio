@@ -24,7 +24,7 @@ jobs:
       - name: Standalone storage and translation tests
         run: |
           mkdir -p /tmp/folio-tests
-          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java tests/NotesTest.java tests/TranslationTest.java
+          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java tests/NotesTest.java tests/TranslationTest.java
           java -cp /tmp/folio-tests app.folio.NotesTest
           java -cp /tmp/folio-tests app.folio.TranslationTest
       - name: Compile Android APK
