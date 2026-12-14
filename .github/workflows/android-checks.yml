@@ -74,6 +74,10 @@ jobs:
               f.write("FOLIO_PREVIEW_PASSWORD=" + password + "\n")
               f.write("FOLIO_PERSISTENT_PREVIEW=yes\n")
           PY
+      - name: Bundle public domain default artwork
+        run: |
+          mkdir -p app/src/main/assets/visual
+          curl --fail --location --retry 2 --max-time 30 -A 'Folio Android (https://github.com/Cuby2000/Folio)' 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Still_Life_with_an_Open_Book_by_Jan_Vermeulen.jpg' -o /tmp/folio-openbook.jpg && python3 -c "from PIL import Image; im=Image.open('/tmp/folio-openbook.jpg'); im.thumbnail((1000,1000)); im.convert('RGB').save('app/src/main/assets/visual/default-openbook.jpg', quality=85)" || echo 'Artwork unavailable at build time; Folio downloads it on first launch.'
       - name: Compile Android APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify actual Android installer

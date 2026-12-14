@@ -9,9 +9,23 @@ import java.util.zip.*;
 import org.json.*;
 
 final class BookSource {
-    final String id,title,author,lang;
-    BookSource(String id,String title,String author,String lang){
-        this.id=id;this.title=title;this.author=author;this.lang=lang;
+    final String id,title,author,lang,cover;
+    BookSource(String id,String title,String author,String lang){this(id,title,author,lang,"");}
+    BookSource(String id,String title,String author,String lang,String cover){
+        this.id=id;this.title=title;this.author=author==null?"":author;this.lang=lang==null?"":lang;this.cover=cover==null?"":cover;
+    }
+    String coverUrl(){
+        if(id.matches("[0-9]+"))return "https://www.gutenberg.org/cache/epub/"+id+"/pg"+id+".cover.medium.jpg";
+        if(id.matches("ia:[A-Za-z0-9_.-]+"))return "https://archive.org/services/img/"+id.substring(3);
+        if(cover.matches("[0-9]{1,12}"))return "https://covers.openlibrary.org/b/id/"+cover+"-M.jpg?default=false";
+        return "";
+    }
+    String provider(){
+        if(id.matches("[0-9]+"))return "Project Gutenberg";
+        if(id.startsWith("ws:"))return "Wikisource";if(id.startsWith("pmc:"))return "Europe PMC";
+        if(id.startsWith("ol:"))return "Open Library";if(id.startsWith("se:"))return "Standard Ebooks";
+        if(id.startsWith("arxiv:"))return "arXiv";if(id.startsWith("ia:"))return "Internet Archive";
+        if(id.startsWith("ug:"))return "Unglue.it";return "Free book";
     }
     boolean wiki(){return id.startsWith("ws:");}
     boolean included(){return id.equals("4507")||id.equals("1661")||id.equals("23");}

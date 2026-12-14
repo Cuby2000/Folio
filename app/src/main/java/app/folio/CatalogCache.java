@@ -49,14 +49,14 @@ final class CatalogCache {
         try{
             JSONObject o=new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
             JSONArray rows=o.getJSONArray("books");List<BookSource> books=new ArrayList<>();
-            for(int i=0;i<Math.min(rows.length(),100);i++){JSONObject b=rows.getJSONObject(i);books.add(new BookSource(b.getString("id"),b.getString("title"),b.getString("author"),b.getString("lang")));}
+            for(int i=0;i<Math.min(rows.length(),100);i++){JSONObject b=rows.getJSONObject(i);books.add(new BookSource(b.getString("id"),b.getString("title"),b.getString("author"),b.getString("lang"),b.optString("cover")));}
             return new OnlineCatalog.Page(books,o.optString("next"));
         }catch(Exception ignored){return null;}
     }
     static synchronized void write(Context c,int source,String query,String language,String cursor,OnlineCatalog.Page page){
         File f=file(c,source,query,language,cursor),dir=f.getParentFile(),tmp=null;
         try{
-            JSONArray a=new JSONArray();for(BookSource b:page.books)a.put(new JSONObject().put("id",b.id).put("title",b.title).put("author",b.author).put("lang",b.lang));
+            JSONArray a=new JSONArray();for(BookSource b:page.books)a.put(new JSONObject().put("id",b.id).put("title",b.title).put("author",b.author).put("lang",b.lang).put("cover",b.cover));
             byte[] data=new JSONObject().put("books",a).put("next",page.next).toString().getBytes(StandardCharsets.UTF_8);
             if(data.length>2000000)return;dir.mkdirs();tmp=File.createTempFile("page-",".tmp",dir);Files.write(tmp.toPath(),data);Files.move(tmp.toPath(),f.toPath(),StandardCopyOption.REPLACE_EXISTING);
             File[] files=dir.listFiles((d,n)->n.endsWith(".json"));if(files!=null&&files.length>80){Arrays.sort(files,Comparator.comparingLong(File::lastModified));for(int i=0;i<files.length-80;i++)files[i].delete();}

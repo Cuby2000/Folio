@@ -121,7 +121,7 @@ final class Bookshelf extends FolioScreen {
         TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
         actions(tools,id,true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
-        core.addView(new Artwork(r,id),r.dp(52),r.dp(72));
+        core.addView(CoverArt.saved(r,id),r.dp(52),r.dp(72));
         LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
         TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);

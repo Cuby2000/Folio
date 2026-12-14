@@ -21,9 +21,24 @@ public final class DownloadWork extends Worker {
         if(id<0||VoicePacks.installed(c.getNoBackupFilesDir(),id))return;
         enqueue(c,voiceKey(id),Neural.name(id),new Data.Builder().putString("kind","voice").putInt("voice",id));
     }
+    // Automatic setup uses the phone language, never the UI override. Download each model once.
+    static void firstLanguage(Context c){
+        String lang=Ui.phone().getLanguage();
+        if(Ui.prefs().getBoolean("initialVoicePacks.v1."+lang,false))return;
+        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
+        if("en".equals(lang))ids.add(3);
+        if("es".equals(lang)){ids.add(100);ids.add(102);ids.add(52000);ids.add(53000);}
+        if("ro".equals(lang))ids.add(103);
+        int preferred=SetupRules.narrator(Ui.phone());if(preferred>=0)ids.add(preferred);
+        for(Catalog pack:Catalog.packs.values())if(pack.locale.getLanguage().equals(lang))ids.add(pack.base);
+        HashSet<Integer> queued=new HashSet<>();
+        for(int id:ids)if(queued.add(VoicePacks.pack(id))&&!VoicePacks.installed(c.getNoBackupFilesDir(),id))
+            enqueue(c,voiceKey(id),Neural.name(id),new Data.Builder().putString("kind","voice").putInt("voice",id).putBoolean("automatic",true));
+        Ui.prefs().edit().putBoolean("initialVoicePacks.v1."+lang,true).apply();
+    }
     static void book(Context c,BookSource b){
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
-            .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)));
+            .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)).putString("cover",limit(b.cover,500)));
     }
     static void visual(Context c,String id){VisualAssets.Item item=VisualAssets.get(id);if(item==null||VisualAssets.installed(c,item))return;enqueue(c,"visual:"+id,item.name,new Data.Builder().putString("kind","visual").putString("id",id));}
     static void dictionary(Context c,String code){
@@ -48,7 +63,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:Ui.prefs().getBoolean("wifiDownloads",false)?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("automatic",false)||Ui.prefs().getBoolean("wifiDownloads",false))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS).build();
         WorkManager.getInstance(c).enqueueUniqueWork(key,ExistingWorkPolicy.KEEP,work);
@@ -64,7 +79,7 @@ public final class DownloadWork extends Worker {
             if("dictionary".equals(spec.optString("kind"))){dictionary(c,spec.getString("code"));return;}
             if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
             if("language".equals(spec.optString("kind"))){language(c,spec.getString("from"),spec.getString("to"));return;}
-            if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang")));
+            if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang"),spec.optString("cover")));
         }catch(org.json.JSONException e){Ui.notifyUser("Could not restore download. Search for it again.");}
     }
     static long submitted(WorkInfo info){
@@ -133,7 +148,7 @@ public final class DownloadWork extends Worker {
             }else if("book".equals(kind)){
                 String id=input.getString("id");
                 if(id==null)return Result.failure();
-                BookSource b=new BookSource(id,title,input.getString("author"),input.getString("lang"));
+                BookSource b=new BookSource(id,title,input.getString("author"),input.getString("lang"),input.getString("cover"));
                 android.content.SharedPreferences prefs=Ui.prefs();
                 String saved=prefs.getString("catalog."+id,null);
                 if(saved!=null&&c.getSharedPreferences("books",0).contains(saved)&&new File(c.getFilesDir(),saved).isFile())result=saved;
@@ -141,13 +156,13 @@ public final class DownloadWork extends Worker {
                     if(id.startsWith("arxiv:")){result=ArxivCatalog.save(c,b);}
                     else{
                     String text=b.included()?b.body(Documents.read(new GZIPInputStream(c.getAssets().open("books/"+id+".pack")),2000000)):
-                        id.startsWith("pmc:")?ResearchSource.text(b):id.startsWith("se:")?StandardCatalog.text(b,c.getCacheDir()):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();
+                        id.startsWith("ia:")?ExtraCatalog.archiveText(b):id.startsWith("pmc:")?ResearchSource.text(b):id.startsWith("se:")?StandardCatalog.text(b,c.getCacheDir()):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();
                     if(isStopped()||Thread.currentThread().isInterrupted())return Result.retry();
                     if(c.getFilesDir().getUsableSpace()<text.length()*4L+1000000L)throw new IOException("Not enough free storage");
                     result=Documents.save(c,title,text);
                     }
                     prefs.edit().putLong("acquired."+id,System.currentTimeMillis()).putString("catalog."+id,result)
-                        .putString("lang."+result,b.lang.split(",")[0]).commit();
+                        .putString("lang."+result,b.lang.split(",")[0]).putString("cover."+result,b.coverUrl()).commit();
                 }
             }else return Result.failure();
             if(isStopped())return Result.retry();

@@ -101,6 +101,9 @@ public class Reader extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         Ui.refresh();
+        DownloadWork.firstLanguage(this);
+        if(!Ui.prefs().contains("visualBackdrop"))Ui.prefs().edit().putString("visualBackdrop","openbook").apply();
+        if(!VisualAssets.installed(this,VisualAssets.get("openbook")))DownloadWork.visual(this,"openbook");
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
@@ -478,7 +481,7 @@ public class Reader extends Activity {
             TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;default:break;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
@@ -734,7 +737,7 @@ public class Reader extends Activity {
         if(n==null || busy || n.making)return;
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
             .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Import multiple files"},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)discover("");else Imports.prompt(this);
+                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else Imports.prompt(this);
             }).show();
     }
     void pickFile(){

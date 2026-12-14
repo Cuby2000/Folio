@@ -30,7 +30,8 @@ final class VisualAssets {
     };
     static Item get(String id){for(Item i:ITEMS)if(i.id.equals(id))return i;return null;}
     static File file(Context c,Item i){return new File(c.getFilesDir(),"visual-"+i.id+".jpg");}
-    static boolean installed(Context c,Item i){return i!=null&&file(c,i).isFile()&&file(c,i).length()>0;}
+    static boolean bundled(Context c,Item i){if(i==null||!"openbook".equals(i.id))return false;try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){return in.read()!=-1;}catch(IOException ignored){return false;}}
+    static boolean installed(Context c,Item i){return i!=null&&((file(c,i).isFile()&&file(c,i).length()>0)||bundled(c,i));}
     static void download(Context c,Item i,BooleanSupplier stopped)throws Exception{
         if(installed(c,i))return;
         String api="https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url&iiurlwidth=640&titles="+BookSource.encode("File:"+i.file);
@@ -58,7 +59,7 @@ final class VisualAssets {
             Files.move(out.toPath(),file(c,i).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{raw.delete();out.delete();}
     }
-    static Bitmap bitmap(Context c,Item i){return installed(c,i)?BitmapFactory.decodeFile(file(c,i).getPath()):null;}
+    static Bitmap bitmap(Context c,Item i){if(i==null)return null;if(file(c,i).isFile())return BitmapFactory.decodeFile(file(c,i).getPath());if(bundled(c,i))try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;return BitmapFactory.decodeStream(in,null,o);}catch(IOException ignored){}return null;}
     static Drawable paper(Reader r,boolean sepia){
         Item item=get(Ui.prefs().getString("visualPaper",""));
         if(item==null||!item.paper)return null;

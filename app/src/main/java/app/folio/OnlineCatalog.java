@@ -5,7 +5,7 @@ import java.util.*;
 import org.json.*;
 
 final class OnlineCatalog {
-    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv"};
+    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv","Internet Archive · public domain","Unglue.it · free ebooks"};
     static final String[] WIKI_LANGS={"en","es","ro","fr","de","it","pt","ar","ru","zh","ja","nl","sv","pl","el","uk","fa","he","ca","fi","tr","hu"};
     static final class Page {
         final List<BookSource> books;final String next;
@@ -43,14 +43,16 @@ final class OnlineCatalog {
         if(source==3){
             if(query.isEmpty())return new Page(Collections.emptyList(),"");
             int page=cursor.isEmpty()?1:Integer.parseInt(cursor);
-            String url="https://openlibrary.org/search.json?limit=30&page="+page+"&fields=key,title,author_name&q="+BookSource.encode(query);
+            String url="https://openlibrary.org/search.json?limit=30&page="+page+"&fields=key,title,author_name,cover_i,language&q="+BookSource.encode(query);
             JSONObject o=new JSONObject(BookSource.get(url,2000000,15000));JSONArray items=o.getJSONArray("docs");List<BookSource> out=new ArrayList<>();
             for(int i=0;i<items.length();i++){JSONObject v=items.getJSONObject(i);String key=v.optString("key"),title=v.optString("title");if(!key.matches("/works/OL[0-9]+W")||title.isEmpty())continue;
-                JSONArray authors=v.optJSONArray("author_name");out.add(new BookSource("ol:"+key,title,authors==null?"":authors.optString(0),""));}
+                JSONArray authors=v.optJSONArray("author_name");out.add(new BookSource("ol:"+key,title,authors==null?"":authors.optString(0),"",v.optString("cover_i","")));}
             return new Page(out,page*30<o.optInt("numFound",0)&&items.length()>0?Integer.toString(page+1):"");
         }
         if(source==4)return StandardCatalog.releases(query);
         if(source==5)return ArxivCatalog.search(query,cursor);
+        if(source==6)return ExtraCatalog.archive(query,language,cursor);
+        if(source==7)return ExtraCatalog.unglue(query,cursor);
         throw new IOException("Unknown catalog");
     }
 }

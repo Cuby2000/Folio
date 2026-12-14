@@ -22,10 +22,10 @@ final class VisualGallery extends FolioScreen {
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&ready)render();}
     void render(){
         content.removeAllViews();
-        content.addView(r.label("Optional artwork and textures from Wikimedia Commons. Download what you like; saved images work offline.",16,MUTED,false));
+        content.addView(r.label("Public-domain and CC0 artwork and textures from Wikimedia Commons. The default is Still Life with an Open Book. Saved images work offline.",16,MUTED,false));
         content.addView(r.actionButton("Download entire visual collection",()->{for(VisualAssets.Item i:VisualAssets.ITEMS)DownloadWork.visual(r,i.id);r.downloads();},false),-1,-2);
         content.addView(r.actionButton("View download progress",r::downloads,false),-1,-2);
-        content.addView(r.actionButton("Reset textures and artwork",()->{Ui.prefs().edit().remove("visualPaper").remove("visualArt").remove("visualBackdrop").apply();dismiss();r.recreate();},false),-1,-2);
+        content.addView(r.actionButton("Reset textures and artwork",()->{Ui.prefs().edit().remove("visualPaper").remove("visualArt").putString("visualBackdrop","").apply();dismiss();r.recreate();},false),-1,-2);
         for(boolean paper:new boolean[]{true,false}){
             TextView heading=r.label(paper?"Reading textures":"Library artwork",22,INK,true);r.pad(heading,0,14);content.addView(heading);
             for(VisualAssets.Item i:VisualAssets.ITEMS)if(i.paper==paper)card(i);

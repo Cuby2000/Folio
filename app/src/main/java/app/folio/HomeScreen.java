@@ -65,7 +65,7 @@ final class HomeScreen extends LinearLayout {
         continueButton.setEnabled(ready);listenButton.setEnabled(ready);
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
-        if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(new Artwork(r,coverId),new FrameLayout.LayoutParams(-1,-1));}
+        if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(CoverArt.saved(r,coverId),new FrameLayout.LayoutParams(-1,-1));}
         String title=r.n.title==null?"":r.n.title;
         int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
         String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";

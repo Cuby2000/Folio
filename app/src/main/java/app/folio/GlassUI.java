@@ -15,27 +15,27 @@ final class GlassUI {
     static int deep(){return Themes.mix(accent(),Color.BLACK,.18f);}
     static boolean compact(){return Themes.current().compact;}
     static GradientDrawable solid(Reader r,int color,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(r.dp(radius));return d;
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(r.dp(Math.min(radius,18)));return d;
     }
     static GradientDrawable gradient(Reader r,int radius,int... colors){
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors);
-        d.setCornerRadius(r.dp(radius));return d;
+        d.setCornerRadius(r.dp(Math.min(radius,18)));return d;
     }
     private static String backdropId="";
     private static android.graphics.Bitmap backdropBitmap;
     static Drawable backdrop(Reader r){
         GradientDrawable base=backdrop(r,Themes.current());
-        String id=Ui.prefs().getString("visualBackdrop","");
+        String id=Ui.prefs().getString("visualBackdrop","openbook");
         VisualAssets.Item item=VisualAssets.get(id);
-        if(!VisualAssets.installed(r,item))return base;
+        if(item==null||!VisualAssets.installed(r,item))return base;
         if(!id.equals(backdropId)||backdropBitmap==null){backdropBitmap=VisualAssets.bitmap(r,item);backdropId=id;}
         if(backdropBitmap==null)return base;
         BitmapDrawable photo=new BitmapDrawable(r.getResources(),backdropBitmap);
-        photo.setGravity(android.view.Gravity.FILL);photo.setAlpha(22);
+        photo.setGravity(android.view.Gravity.FILL);photo.setAlpha("openbook".equals(id)?32:22);
         return new LayerDrawable(new Drawable[]{base,photo});
     }
     static GradientDrawable backdrop(Reader r,Themes.Theme t){return gradient(r,0,t.start,t.end);}
-    static int radius(Themes.Theme t,int requested){return Math.max(0,Math.min(42,t.radius+requested-22));}
+    static int radius(Themes.Theme t,int requested){return Math.max(0,Math.min(24,t.radius+requested-22));}
     static int alpha(int color,int opacity){return (Math.round(opacity*255/100f)<<24)|(color&0xffffff);}
     static GradientDrawable themed(Reader r,Themes.Theme t,boolean primary,int requested){
         int radius=radius(t,requested);
