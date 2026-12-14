@@ -305,7 +305,7 @@ final class VoicePicker extends FolioScreen {
         TextView check=r.label("✓",20,ORANGE,true);check.setTag("selected-check");r.pad(check,4,0);head.addView(check);
         Runnable choose=()->{stop();selected=id;device=v;selection=name;paint();};
         head.setMinimumHeight(r.dp(54));head.setOnClickListener(b->{choose.run();if(ready&&pack!=null&&pack.count>1)speakers(pack,id);});
-        head.setContentDescription(name+". "+detail);
+        head.setContentDescription(name+". "+detail);head.setFocusable(true);
         String key=favoriteKey(id,v);
         LinearLayout actions=r.box(false);r.pad(actions,0,5);line.addView(actions,-1,-2);
         TextView star=r.actionButton(favoriteLabel(key),()->{},false);
@@ -314,16 +314,13 @@ final class VoicePicker extends FolioScreen {
             n.prefs.edit().putStringSet("favoriteVoices",new HashSet<>(favorites)).apply();
             if(favoritesOnly){stop();list();}else{star.setText(favoriteLabel(key));star.setSelected(favorites.contains(key));}
         });
-        r.flex(actions,star);actions.addView(new Space(r),r.dp(8),1);
+        r.flex(actions,star);
         if(ready||pack==null){
+            actions.addView(new Space(r),r.dp(8),1);
             TextView sample=r.actionButton(tr("Preview","Escuchar","Ascultă","Écouter"),()->{},false);
             sample.setContentDescription(Ui.s(R.string.ui_preview)+name);
             sample.setOnClickListener(b->{if(active==sample){stop();return;}stop();activeName=name;preview(sample,id,v);});
             r.flex(actions,sample);
-        }else{
-            r.flex(actions,r.actionButton(tr("Download","Descargar","Descarcă","Télécharger"),()->{
-                if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}choose.run();apply();
-            },false));
         }
         TextView select=r.actionButton(ready&&pack!=null&&pack.count>1?tr("Choose speaker","Elegir voz","Alege vocea","Choisir une voix"):ready?tr("Select voice","Seleccionar voz","Selectează vocea","Sélectionner la voix"):tr("Download & use","Descargar y usar","Descarcă și folosește","Télécharger et utiliser"),()->{
             if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
