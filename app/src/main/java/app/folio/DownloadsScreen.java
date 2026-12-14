@@ -17,7 +17,7 @@ final class DownloadsScreen extends FolioScreen {
     ScrollView scroll;
     List<WorkInfo> latest=Collections.emptyList();
     int filter=0;
-    TextView summary,activeTab,allTab,doneTab;
+    TextView summary,activeTab,allTab,doneTab,mobileButton;
     boolean closed;
     DownloadsScreen(Reader r){super(r);this.r=r;manager=WorkManager.getInstance(r);}
     @Override protected void onCreate(Bundle saved){
@@ -33,6 +33,7 @@ final class DownloadsScreen extends FolioScreen {
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
         root.addView(r.actionButton("Automatic voice downloads",this::voiceSettings,false),-1,-2);
+        mobileButton=r.actionButton("Download queued voices using mobile data",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Voice packs can use hundreds of MB or several GB. Allow queued phone-language voices to download over mobile data?").setPositiveButton("Download now",(d,i)->DownloadWork.mobileVoices(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
         activeTab=r.actionButton("Active",()->{filter=0;render(latest);},false);r.flex(filters,activeTab);
@@ -48,16 +49,19 @@ final class DownloadsScreen extends FolioScreen {
         panel.addView(r.label(DownloadWork.startupVoiceStatus(r),15,MUTED,false),-1,-2);
         CheckBox automatic=new CheckBox(r);automatic.setText("Automatically download phone language voices");automatic.setChecked(DownloadWork.autoVoices());panel.addView(automatic,-1,-2);
         CheckBox wifi=new CheckBox(r);wifi.setText("Wi-Fi only for automatic voice downloads");wifi.setChecked(DownloadWork.autoWifi());panel.addView(wifi,-1,-2);
-        panel.addView(r.label("Changes apply to new downloads. Cancel any unwanted current downloads separately.",13,MUTED,false),-1,-2);
+        panel.addView(r.label("Mobile data is allowed by default. Turning off Wi-Fi only also updates eligible queued voice jobs. Voice packs may use substantial data.",13,MUTED,false),-1,-2);
         new FolioSheet.Builder(r).setTitle("Voice download settings").setView(panel)
             .setPositiveButton("Save",(d,i)->{
                 Ui.prefs().edit().putBoolean("autoPhoneVoices",automatic.isChecked()).putBoolean("autoVoiceWifiOnly",wifi.isChecked()).apply();
-                if(automatic.isChecked())DownloadWork.firstLanguage(r);
+                if(!wifi.isChecked())DownloadWork.mobileVoices(r);else if(automatic.isChecked())DownloadWork.firstLanguage(r);
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void render(List<WorkInfo> jobs){
         if(closed||rows==null)return;
         latest=jobs==null?Collections.emptyList():new ArrayList<>(jobs);
+        boolean blockedVoice=false;
+        for(WorkInfo w:latest)if(!w.getState().isFinished()&&w.getState()!=WorkInfo.State.RUNNING&&DownloadWork.label(w,DownloadWork.ITEM).startsWith("voice:")&&DownloadWork.wifiOnly(w))blockedVoice=true;
+        mobileButton.setVisibility(blockedVoice?View.VISIBLE:View.GONE);
         int running=0,queued=0,ready=0,failed=0;
         for(WorkInfo w:latest){if(w.getState()==WorkInfo.State.RUNNING)running++;else if(!w.getState().isFinished())queued++;else if(w.getState()==WorkInfo.State.SUCCEEDED)ready++;else failed++;}
         summary.setText(running+" downloading · "+queued+" queued\n"+ready+" completed · "+failed+" failed or cancelled");
@@ -65,7 +69,7 @@ final class DownloadsScreen extends FolioScreen {
         int oldScroll=scroll.getScrollY();rows.removeAllViews();
         if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
         ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
-        sorted.sort(Comparator.comparing((WorkInfo w)->w.getState().isFinished()).thenComparing(Comparator.comparingLong(DownloadWork::submitted).reversed()));
+        sorted.sort(Comparator.comparingInt((WorkInfo w)->w.getState()==WorkInfo.State.RUNNING?0:w.getState().isFinished()?2:1).thenComparingLong(w->w.getState().isFinished()?-DownloadWork.submitted(w):DownloadWork.submitted(w)));
         Set<String> seen=new HashSet<>();
         for(WorkInfo w:sorted){
             String item=DownloadWork.label(w,DownloadWork.ITEM);
@@ -83,12 +87,12 @@ final class DownloadsScreen extends FolioScreen {
                 case SUCCEEDED:state=tr("Ready","Listo","Gata","Prêt");break;
                 case FAILED:state=tr("Failed","Error","Eșuat","Échec");break;
                 case CANCELLED:state=tr("Cancelled","Cancelado","Anulat","Annulé");break;
-                default:state=tr("Queued / waiting for connection","En espera de conexión","În așteptarea conexiunii","En attente de connexion");
+                default:state=DownloadWork.wifiOnly(w)?"Queued · requires Wi-Fi / unmetered network":w.getRunAttemptCount()>0?"Queued · retry scheduled":"Queued · waiting to start";
             }
             TextView status=r.label(state,16,MUTED,false);r.pad(status,0,8);card.addView(status);
             if(!w.getState().isFinished()){
                 ProgressBar progress=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
-                progress.setMax(100);progress.setIndeterminate(p<0);if(p>=0)progress.setProgress(p);card.addView(progress,-1,r.dp(12));
+                progress.setMax(100);progress.setIndeterminate(p<0&&w.getState()==WorkInfo.State.RUNNING);if(p>=0)progress.setProgress(p);card.addView(progress,-1,r.dp(12));
                 card.addView(r.actionButton(Ui.s(R.string.ui_cancel),()->DownloadWork.cancel(r,w),false),-1,-2);
             }else if(w.getState()==WorkInfo.State.SUCCEEDED){
                 String key=w.getOutputData().getString("saved");
