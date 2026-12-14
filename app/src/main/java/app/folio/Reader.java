@@ -269,14 +269,19 @@ public class Reader extends Activity {
             tr("Import a folder or several files","Importar varios archivos","Importă mai multe fișiere","Importer plusieurs fichiers"),
             Ui.s(R.string.ui_paste_text),
             tr("Find this book in another language","Buscar este libro en otro idioma","Caută cartea în altă limbă","Chercher ce livre dans une autre langue"),
-            Ui.s(R.string.notes),tr("Find words, bookmarks and sleep timer","Buscar palabras, marcadores y temporizador","Caută cuvinte, semne și temporizator","Rechercher, signets et minuterie"),
+            Ui.s(R.string.notes),Ui.s(R.string.ui_find_in_this_book),tr("Bookmarks","Marcadores","Semne de carte","Signets"),
+            tr("Sleep timer","Temporizador","Temporizator","Minuterie"),tr("Go to sentence","Ir a una frase","Mergi la propoziție","Aller à une phrase"),
             Ui.s(R.string.settings),tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio")};
         new FolioSheet.Builder(this).setTitle(tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"))
             .setItems(labels,(d,i)->{
                 switch(i){case 0:Imports.prompt(this);break;case 1:pasteText();break;
                     case 2:Discover.editions(this,n.books.getString(n.family(n.id),n.title));break;
-                    case 3:notes.open(Notebook.LIST);break;case 4:openReader();tools();break;
-                    case 5:tools();break;case 6:help();break;}
+                    case 3:notes.open(Notebook.LIST);break;
+                    case 4:openReader();new ReadingTools(this).find();break;
+                    case 5:openReader();new ReadingTools(this).bookmarks();break;
+                    case 6:new ReadingTools(this).timer();break;
+                    case 7:openReader();new ReadingTools(this).go();break;
+                    case 8:tools();break;case 9:help();break;}
             }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void help(){
