@@ -324,10 +324,10 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     android.speech.tts.TextToSpeech wordSpeaker;
-    void pronounce(String word){
+    void pronounce(String word){String lang=n==null?"":n.language(n.id);pronounceInLanguage(word,lang.isEmpty()?Ui.phone():Locale.forLanguageTag(lang));}
+    void pronounceInLanguage(String word,Locale locale){
         if(n!=null)n.pause();
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
-        String lang=n==null?"":n.language(n.id);Locale locale=lang.isEmpty()?Ui.phone():Locale.forLanguageTag(lang);
         wordSpeaker=new android.speech.tts.TextToSpeech(this,status->{
             if(wordSpeaker==null||isDestroyed())return;
             if(status!=android.speech.tts.TextToSpeech.SUCCESS||wordSpeaker.setLanguage(locale)<0){Ui.notifyUser("No installed phone voice for this language");return;}
@@ -407,9 +407,17 @@ public class Reader extends Activity {
         },i==active);item.setTextSize(12);pad(item,2,8);flex(bar,item);}
         return bar;
     }
+    void findVoices(String query){voices();if(picker!=null&&picker.isShowing())picker.searchFor(query);}
+    void customizeShortcuts(){
+        List<FeatureGuide.Feature> features=FeatureGuide.features(this);LinearLayout panel=box(true);ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);
+        Set<String> selected=new HashSet<>(Ui.prefs().getStringSet("homeShortcuts",Collections.emptySet()));
+        for(FeatureGuide.Feature f:features){CheckBox cb=new CheckBox(this);cb.setText(f.title);cb.setMinHeight(dp(48));cb.setChecked(selected.contains(f.id));cb.setOnCheckedChangeListener((v,on)->{if(on)selected.add(f.id);else selected.remove(f.id);});panel.addView(cb,-1,-2);}
+        new FolioSheet.Builder(this).setTitle("Home shortcuts").setView(sc).setPositiveButton("Save",(d,i)->{Ui.prefs().edit().putStringSet("homeShortcuts",selected).apply();if(home!=null){navigationRoot.removeView(home);home=null;}showHomeNow();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void backup(){BackupTools.export(this);}
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Settings","All reading tools"};
-        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::tools,this::allTools};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Export backup","Settings","All reading tools"};
+        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::backup,this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
