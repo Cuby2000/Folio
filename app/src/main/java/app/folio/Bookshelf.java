@@ -178,7 +178,7 @@ final class Bookshelf extends FolioScreen {
     }
     private void book(String key){
         LinearLayout card=r.box(true);r.pad(card,10,6);
-        card.setBackground(r.round(Color.WHITE,16));
+        GlassUI.raised(r,card,24);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=r.dp(9);list.addView(card,params);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         String title=title(key);
