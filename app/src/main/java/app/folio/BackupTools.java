@@ -10,7 +10,7 @@ import org.json.*;
 
 /** Export a portable snapshot without copying voice models or dictionary databases. */
 final class BackupTools {
-    static final int EXPORT=94;
+    static final int EXPORT=94, IMPORT=95;
     static void export(Reader r){
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Folio-backup.zip");
         try{r.startActivityForResult(intent,EXPORT);}catch(ActivityNotFoundException e){Ui.notifyUser("No file picker available");}
@@ -24,6 +24,79 @@ final class BackupTools {
             }catch(Exception e){Ui.notifyUser("Backup failed. Check available space.");}
         });
     }
+    static void chooseRestore(Reader r){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip");
+        try{r.startActivityForResult(intent,IMPORT);}catch(ActivityNotFoundException e){Ui.notifyUser("No file picker available");}
+    }
+    static void restore(Reader r,Uri uri){
+        new FolioSheet.Builder(r).setTitle("Restore backup").setMessage("Import missing books, notes and vocabulary. Existing items are never overwritten. Settings and reading progress are restored only for newly imported books. Audio and language packs are not included.")
+            .setPositiveButton("Restore",(d,i)->{
+                r.notes.flush();Context context=r.getApplicationContext();r.busy=true;
+                NoteStore.IO.execute(()->{
+                    String result;
+                    try(InputStream in=context.getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new IOException("Cannot read backup");
+                        result=merge(context,in);
+                    }catch(Exception e){result="Restore stopped. Existing items were kept; any completed imports remain. "+(e instanceof IOException?e.getMessage():"Invalid backup");}
+                    String message=result;r.runOnUiThread(()->{r.busy=false;if(r.isDestroyed())return;r.notes.reloadAfterRestore();r.show();Ui.notifyUser(message);});
+                });
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    static String merge(Context c,InputStream input)throws Exception{
+        File stage=java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(),"restore-").toFile();
+        int books=0,notes=0,words=0;
+        try{
+            long total=0;Set<String> seen=new HashSet<>();byte[] buf=new byte[32768];
+            try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(input))){
+                for(ZipEntry z;(z=zip.getNextEntry())!=null;){
+                    String name=z.getName();
+                    boolean allowed=name.matches("preferences/(books|state|vocabulary|bookTrash)\\.json")||name.matches("books/[0-9a-fA-F-]{36}\\.txt")||name.matches("notes/(trash/)?[0-9a-fA-F-]{36}\\.note");
+                    if(!allowed){if(z.isDirectory()||name.equals("README.txt"))continue;throw new IOException("Unexpected archive entry");}
+                    if(!seen.add(name)||seen.size()>20000)throw new IOException("Too many or duplicate files");
+                    File file=new File(stage,name);file.getParentFile().mkdirs();long size=0;
+                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>20000000L||total>1000000000L)throw new IOException("Backup too large");out.write(buf,0,n);}}
+                }
+            }
+            JSONObject titles=json(stage,"books"),state=json(stage,"state"),vocab=json(stage,"vocabulary");
+            // Validate note records before touching live storage. Deleted notes are not resurrected.
+            NoteStore imported=new NoteStore(stage);NoteStore.Result records=imported.load();if(records.damaged)throw new IOException("Damaged note records");
+            SharedPreferences library=c.getSharedPreferences("books",0),prefs=c.getSharedPreferences("state",0),trash=c.getSharedPreferences("bookTrash",0);
+            Set<String> added=new HashSet<>();
+            for(Iterator<String> it=titles.keys();it.hasNext();){String id=it.next();if(!id.matches("[0-9a-fA-F-]{36}")||library.contains(id)||trash.contains(id))continue;
+                File source=new File(stage,"books/"+id+".txt"),dest=new File(c.getFilesDir(),id);if(!source.isFile()||dest.exists())continue;
+                String title=titles.getString(id);if(title.trim().isEmpty()||title.length()>10000)continue;
+                String body=new String(java.nio.file.Files.readAllBytes(source.toPath()),StandardCharsets.UTF_8);if(body.trim().isEmpty()||body.length()>Documents.MAX)continue;
+                java.nio.file.Files.move(source.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                if(!library.edit().putString(id,title).commit()){dest.delete();throw new IOException("Could not save library entry");}
+                added.add(id);books++;
+            }
+            SharedPreferences.Editor settings=prefs.edit();
+            for(String id:added){
+                putIfMissing(settings,prefs,state,id);
+                for(String prefix:new String[]{"count.","recent.","rate.","speaker.","phone.","lang.","base.","star.","done.","marks.","family."})putIfMissing(settings,prefs,state,prefix+id);
+            }
+            settings.commit();
+            NoteStore live=new NoteStore(c.getFilesDir());
+            Set<String> existing=new HashSet<>();for(NoteStore.Entry e:live.load().entries)existing.add(e.key());for(NoteStore.Entry e:live.removed())existing.add(e.key());
+            for(NoteStore.Entry e:records.entries)if(existing.add(e.key())&&!new File(c.getFilesDir(),"notes/"+e.key()+".note").exists()){live.save(e);notes++;}
+            SharedPreferences vocabulary=c.getSharedPreferences("vocabulary",0);SharedPreferences.Editor ve=vocabulary.edit();
+            for(Iterator<String> it=vocab.keys();it.hasNext();){String key=it.next();if(vocabulary.contains(key))continue;Object raw=vocab.get(key);if(!(raw instanceof String)||((String)raw).length()>100000)continue;
+                try{JSONObject entry=new JSONObject((String)raw);if(!Languages.dictionarySupported(entry.getString("lang"))||entry.getString("word").isEmpty()||entry.getString("definition").isEmpty())continue;ve.putString(key,(String)raw);words++;}catch(JSONException ignored){}
+            }
+            ve.commit();return "Restored "+books+" books, "+notes+" notes and "+words+" saved words. Existing items unchanged.";
+        }finally{delete(stage);}
+    }
+    static JSONObject json(File stage,String name)throws Exception{
+        File f=new File(stage,"preferences/"+name+".json");return f.isFile()?new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8)):new JSONObject();
+    }
+    static void putIfMissing(SharedPreferences.Editor out,SharedPreferences existing,JSONObject json,String key){
+        if(existing.contains(key)||!json.has(key))return;Object value=json.opt(key);
+        if(value instanceof Boolean)out.putBoolean(key,(Boolean)value);
+        else if(value instanceof String)out.putString(key,(String)value);
+        else if(value instanceof Number){Number n=(Number)value;if(key.startsWith("rate."))out.putFloat(key,n.floatValue());else if(key.startsWith("recent."))out.putLong(key,n.longValue());else out.putInt(key,n.intValue());}
+        else if(value instanceof JSONArray){Set<String> set=new HashSet<>();JSONArray a=(JSONArray)value;for(int i=0;i<a.length();i++)set.add(a.optString(i));out.putStringSet(key,set);}
+    }
+    static void delete(File f){File[] children=f.listFiles();if(children!=null)for(File child:children)delete(child);f.delete();}
     static void automatic(Reader r){
         if(!Ui.prefs().getBoolean("localBackup",true))return;
         r.notes.flush();Context c=r.getApplicationContext();
@@ -53,7 +126,7 @@ final class BackupTools {
             if(books)for(String id:bookIds)if(id.matches("[0-9a-fA-F-]{36}")){
                 File book=new File(root,id);if(book.isFile())add(zip,book,"books/"+id+".txt");
             }
-            zip.putNextEntry(new ZipEntry("README.txt"));zip.write(("Folio backup. Contains private notes, preferences and vocabulary"+(books?" and book text":"")+". Store securely. Restore/import is not yet supported automatically. Audio, voice models and dictionaries are not included.").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("README.txt"));zip.write(("Folio backup. Contains private notes, preferences and vocabulary"+(books?" and book text":"")+". Store securely. Use More → Restore backup to import missing books, notes and vocabulary. Audio, voice models and dictionaries are not included.").getBytes(StandardCharsets.UTF_8));zip.closeEntry();
         }
     }
     static void add(ZipOutputStream zip,File file,String name)throws IOException{
