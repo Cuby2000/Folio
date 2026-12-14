@@ -16,7 +16,9 @@ final class DownloadsScreen extends FolioScreen {
     LinearLayout rows;
     ScrollView scroll;
     List<WorkInfo> latest=Collections.emptyList();
-    boolean activeOnly;
+    int filter=0;
+    TextView summary,activeTab,allTab,doneTab;
+    boolean closed;
     DownloadsScreen(Reader r){super(r);this.r=r;manager=WorkManager.getInstance(r);}
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -31,15 +33,22 @@ final class DownloadsScreen extends FolioScreen {
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
-        r.flex(filters,r.actionButton("All downloads",()->{activeOnly=false;render(latest);},false));
-        r.flex(filters,r.actionButton("In progress",()->{activeOnly=true;render(latest);},false));
+        summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
+        activeTab=r.actionButton("Active",()->{filter=0;render(latest);},false);r.flex(filters,activeTab);
+        allTab=r.actionButton("All",()->{filter=1;render(latest);},false);r.flex(filters,allTab);
+        doneTab=r.actionButton("Finished",()->{filter=2;render(latest);},false);r.flex(filters,doneTab);
         scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         data=manager.getWorkInfosByTagLiveData(DownloadWork.TAG);
         observer=this::render;data.observeForever(observer);
     }
     void render(List<WorkInfo> jobs){
+        if(closed||rows==null)return;
         latest=jobs==null?Collections.emptyList():new ArrayList<>(jobs);
+        int running=0,queued=0,ready=0,failed=0;
+        for(WorkInfo w:latest){if(w.getState()==WorkInfo.State.RUNNING)running++;else if(!w.getState().isFinished())queued++;else if(w.getState()==WorkInfo.State.SUCCEEDED)ready++;else failed++;}
+        summary.setText(running+" downloading · "+queued+" queued\n"+ready+" completed · "+failed+" failed or cancelled");
+        activeTab.setSelected(filter==0);allTab.setSelected(filter==1);doneTab.setSelected(filter==2);
         int oldScroll=scroll.getScrollY();rows.removeAllViews();
         if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
         ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
@@ -48,15 +57,16 @@ final class DownloadsScreen extends FolioScreen {
         for(WorkInfo w:sorted){
             String item=DownloadWork.label(w,DownloadWork.ITEM);
             if(!item.isEmpty()&&!seen.add(item))continue;
-            if(activeOnly&&w.getState().isFinished())continue;
+            if(filter==0&&w.getState().isFinished()||filter==2&&!w.getState().isFinished())continue;
             String title=DownloadWork.label(w,DownloadWork.TITLE);
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
-            card.addView(r.label(title,19,INK,true));
+            String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":"Resource";
+            card.addView(r.label(kind,12,MUTED,true));card.addView(r.label(title,19,INK,true));
             int p=w.getProgress().getInt("percent",-1);
             String state;
             switch(w.getState()){
-                case RUNNING:state=p<0?tr("Downloading…","Descargando…","Se descarcă…","Téléchargement…"):p+"%";break;
+                case RUNNING:state=p<0?tr("Downloading / preparing…","Descargando…","Se descarcă…","Téléchargement…"):p+"% downloaded";break;
                 case SUCCEEDED:state=tr("Ready","Listo","Gata","Prêt");break;
                 case FAILED:state=tr("Failed","Error","Eșuat","Échec");break;
                 case CANCELLED:state=tr("Cancelled","Cancelado","Anulat","Annulé");break;
@@ -83,8 +93,8 @@ final class DownloadsScreen extends FolioScreen {
                 card.addView(r.actionButton(Ui.s(R.string.ui_retry),()->DownloadWork.retry(r,w),false),-1,-2);
             }
         }
-        if(rows.getChildCount()==0)rows.addView(r.label("No active downloads.",17,MUTED,false));
+        if(rows.getChildCount()==0)rows.addView(r.label(filter==0?"No active downloads.":filter==2?"No finished downloads.":"No downloads yet.",17,MUTED,false));
         scroll.post(()->scroll.scrollTo(0,oldScroll));
     }
-    @Override public void dismiss(){if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();if(r.discover!=null&&r.discover.isShowing())for(Runnable repaint:r.discover.repaint.values())repaint.run();}
+    @Override public void dismiss(){closed=true;if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();if(r.discover!=null&&r.discover.isShowing())for(Runnable repaint:r.discover.repaint.values())repaint.run();}
 }

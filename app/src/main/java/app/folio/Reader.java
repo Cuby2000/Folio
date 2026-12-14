@@ -31,6 +31,15 @@ public class Reader extends Activity {
     boolean night;
     HomeScreen home;
     DownloadsScreen downloadScreen;
+    androidx.lifecycle.LiveData<List<androidx.work.WorkInfo>> downloadData;
+    androidx.lifecycle.Observer<List<androidx.work.WorkInfo>> downloadObserver;
+    int runningDownloads,queuedDownloads;
+    String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
+    void observeDownloads(){
+        downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();};
+        downloadData.observeForever(downloadObserver);
+    }
     boolean openDownloadsOnConnect;
     FrameLayout navigationRoot;
     LinearLayout readerScreen;
@@ -186,6 +195,7 @@ public class Reader extends Activity {
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}
+        observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -196,6 +206,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
@@ -485,6 +496,7 @@ public class Reader extends Activity {
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         labels.add("Chapters / sections");actions.add(this::sections);
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
+        labels.add(downloadsLabel());actions.add(this::downloads);
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));

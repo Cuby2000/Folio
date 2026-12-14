@@ -8,6 +8,10 @@ On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **C
 
 Distributable builds from this development branch retain `app.folio.preview2` and the existing persistent `folio-preview` signing key. CI increases the Android version code and uploads only a verified, persistently signed `Folio.apk`. Without the `FOLIO_PREVIEW_SIGNING` repository secret, CI runs checks but publishes no installer; it never creates a new per-run application ID. Local test builds use `app.folio.dev` and must not be distributed. Keep the signing key unchanged across updates. The original signed 1.x app (`app.folio`) has a different identity and signing key; this branch cannot replace it. Before removing old copies, export their available backups and important recordings, restore into the chosen Folio installation and verify the data. Older versions may lack backup/restore or omit downloaded models, recordings or other data.
 
+## Downloads center
+
+Home, reading tools and the online library link directly to Downloads. A live counter shows active and queued WorkManager downloads. The center defaults to Active and offers All and Finished filters, category labels, progress when reported by a provider, cancellation and retry. Character voice packs now use the persistent download queue, including demo requests, rather than a separate download thread. Implicit SDK downloads initiated by a translation operation and transient book-cover thumbnails are not tracked by this screen. No fake byte percentages are displayed. Device testing is required.
+
 ## Return to previous reading place
 
 Explicit text navigation stores the previous sentence before moving. Ordinary scrolling and automatic narration do not fill the navigation history. Return to sentence and Tools → Reading history offer up to 30 distinct recent positions per book. Returning removes that checkpoint without creating a new jump. Positions persist across app restarts and backup restore for newly imported books. Original PDF page navigation has a separate return history. Focus mode hides controls until restored. History returns to a sentence or PDF page, not an exact pixel offset.

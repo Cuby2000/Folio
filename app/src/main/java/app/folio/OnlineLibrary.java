@@ -17,12 +17,15 @@ final class OnlineLibrary extends FolioScreen {
     int source=-1,revision;String language="",query="",cursor="";boolean loading,closed;
     final List<Future<?>> tasks=new ArrayList<>();final Map<Integer,String> cursors=new LinkedHashMap<>();int outstanding,failed,cachedCount;EditText search;TextView sourceButton,languageButton,status,more;LinearLayout rows;ScrollView scroll;
     final Set<String> seen=new HashSet<>();final Map<BookSource,TextView> bookButtons=new LinkedHashMap<>();
+    TextView downloadsShortcut;
+    void refreshDownloads(){if(downloadsShortcut!=null)downloadsShortcut.setText(r.downloadsLabel());}
     OnlineLibrary(Reader r){super(r);this.r=r;}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(16),i.top+r.dp(12),i.right+r.dp(16),i.bottom+r.dp(12));return in;});
         LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Online library",26,INK,true));head.addView(r.actionButton("Back",this::dismiss,false));
         TextView catalogInfo=r.label("All free-book sources searched automatically",13,MUTED,true);r.pad(catalogInfo,2,5);root.addView(catalogInfo,-1,-2);
+        downloadsShortcut=r.actionButton(r.downloadsLabel(),r::downloads,false);root.addView(downloadsShortcut,-1,-2);
         LinearLayout input=r.box(false);root.addView(input,-1,-2);search=Controls.input(r);search.setSingleLine(true);search.setHint("Title, author or topic");search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);r.flex(input,search);
         input.addView(r.actionButton("Search",this::restart,true));search.setOnEditorActionListener((v,i,event)->{restart();return true;});
         languageButton=r.actionButton("All languages ▾",this::chooseLanguage,false);root.addView(languageButton,-1,-2);

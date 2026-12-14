@@ -14,7 +14,7 @@ final class HomeScreen extends LinearLayout {
     final Reader r;
     final LinearLayout content;
     ScrollView scroll;
-    TextView book,position,continueButton,listenButton;
+    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary;
     FrameLayout cover;
     String coverId="";
     LinearLayout mini;
@@ -44,6 +44,10 @@ final class HomeScreen extends LinearLayout {
         space(content,12);
         content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
         space(content,12);
+        LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
+        downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
+        downloadSummary=r.label("",14,MUTED,false);r.pad(downloadSummary,6,6);downloads.addView(downloadSummary,-1,-2);refreshDownloads();
+        space(content,12);
         // Optional artwork is decorative, never another navigation entry.
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
         if(decoration!=null&&!decoration.paper){
@@ -53,6 +57,7 @@ final class HomeScreen extends LinearLayout {
         space(content,16);
         footer();refresh();
     }
+    void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText(r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued");}
     void footer(){
         LinearLayout footer=r.box(true);addView(footer,-1,-2);
         mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);footer.addView(mini,-1,-2);

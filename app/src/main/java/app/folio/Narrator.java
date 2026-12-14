@@ -62,24 +62,54 @@ public class Narrator extends Service {
         pause();prefs.edit().putBoolean("cast.on."+id,enabled).putString("cast.lang."+id,lang).apply();
         refresh();
     }
+    final LinkedHashMap<String,Integer> castJobs=new LinkedHashMap<>();
+    long castQueuedAt;
+    int castTicket;
+    boolean castDestroyed;
+    final Runnable castPoll=this::pollCast;
     void downloadCast(String lang){
         if(castDownloading)return;
-        castDownloading=true;castStatus="Preparing voices…";refresh();
-        new Thread(()->{
+        castJobs.clear();
+        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
+        if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
+        if(!"en".equals(lang))for(int v:Cast.packs("es"))ids.add(v);
+        for(int voice:ids)if(!VoicePacks.installed(getNoBackupFilesDir(),voice))castJobs.put(DownloadWork.voiceKey(voice),voice);
+        if(castJobs.isEmpty()){castStatus="";refresh();return;}
+        castDownloading=true;castStatus="Queued in Downloads…";castQueuedAt=SystemClock.elapsedRealtime();castTicket++;
+        for(int voice:castJobs.values())DownloadWork.voice(this,voice);
+        refresh();main.removeCallbacks(castPoll);main.postDelayed(castPoll,700);
+    }
+    void pollCast(){
+        if(!castDownloading||castDestroyed)return;
+        final int ticket=castTicket;
+        com.google.common.util.concurrent.ListenableFuture<List<androidx.work.WorkInfo>> future=
+            androidx.work.WorkManager.getInstance(this).getWorkInfosByTag(DownloadWork.TAG);
+        future.addListener(()->{
+            if(castDestroyed||ticket!=castTicket||!castDownloading)return;
+            int complete=0,active=0,failed=0,unknown=0;
             try{
-                LinkedHashSet<Integer> ids=new LinkedHashSet<>();
-                if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
-                if(!"en".equals(lang))for(int v:Cast.packs("es"))ids.add(v);
-                int i=0,total=ids.size();
-                for(int voice:ids){
-                    final int current=++i;
-                    VoicePacks.download(getNoBackupFilesDir(),voice,p->main.post(()->{
-                        castStatus="Voice pack "+current+"/"+total+" · "+p+"%";refresh();
-                    }));
+                Map<String,androidx.work.WorkInfo> newest=new HashMap<>();
+                for(androidx.work.WorkInfo w:future.get()){
+                    String key=DownloadWork.label(w,DownloadWork.ITEM);if(!castJobs.containsKey(key))continue;
+                    androidx.work.WorkInfo old=newest.get(key);
+                    if(old==null||(!w.getState().isFinished()&&old.getState().isFinished())||
+                        (w.getState().isFinished()==old.getState().isFinished()&&DownloadWork.submitted(w)>DownloadWork.submitted(old)))newest.put(key,w);
                 }
-                main.post(()->{castDownloading=false;castStatus="";refresh();message("Character voices ready. Tap Play.");});
-            }catch(Exception ex){main.post(()->{castDownloading=false;castStatus="";refresh();message("Character voices: "+VoicePacks.failure(ex));});}
-        },"Folio cast downloads").start();
+                for(Map.Entry<String,Integer> item:castJobs.entrySet()){
+                    if(VoicePacks.installed(getNoBackupFilesDir(),item.getValue())){complete++;continue;}
+                    androidx.work.WorkInfo w=newest.get(item.getKey());
+                    if(w==null||DownloadWork.submitted(w)<System.currentTimeMillis()-(SystemClock.elapsedRealtime()-castQueuedAt)-1000&&w.getState().isFinished())unknown++;
+                    else if(w.getState().isFinished())failed++;else active++;
+                }
+            }catch(Exception ignored){unknown=castJobs.size();}
+            if(complete==castJobs.size()){
+                castDownloading=false;castStatus="";refresh();message("Character voices ready. Tap Play.");return;
+            }
+            if(active==0&&SystemClock.elapsedRealtime()-castQueuedAt>6000&&(failed>0||unknown>0)){
+                castDownloading=false;castStatus="";refresh();message("Voice download incomplete. Open Downloads to retry.");return;
+            }
+            castStatus="Character voices "+complete+"/"+castJobs.size()+" ready · see Downloads";refresh();main.postDelayed(castPoll,1000);
+        },command->main.post(command));
     }
     void installCastDemos(){
         String[] keys={Cast.EN,Cast.ES}, texts={Cast.EN_TEXT,Cast.ES_TEXT}, titles={"The Lighthouse · Voice demo","El faro · Demostración de voces"};
@@ -432,6 +462,7 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
+        castDestroyed=true;castTicket++;main.removeCallbacks(castPoll);
         main.removeCallbacks(sleep);
         loadCount++;
         update=null;
