@@ -91,10 +91,13 @@ final class BackupTools {
     }
     static void putIfMissing(SharedPreferences.Editor out,SharedPreferences existing,JSONObject json,String key){
         if(existing.contains(key)||!json.has(key))return;Object value=json.opt(key);
-        if(value instanceof Boolean)out.putBoolean(key,(Boolean)value);
-        else if(value instanceof String)out.putString(key,(String)value);
-        else if(value instanceof Number){Number n=(Number)value;if(key.startsWith("rate."))out.putFloat(key,n.floatValue());else if(key.startsWith("recent."))out.putLong(key,n.longValue());else out.putInt(key,n.intValue());}
-        else if(value instanceof JSONArray){Set<String> set=new HashSet<>();JSONArray a=(JSONArray)value;for(int i=0;i<a.length();i++)set.add(a.optString(i));out.putStringSet(key,set);}
+        // Require known types and bounded values; malformed archives cannot poison preferences.
+        if(key.startsWith("rate.")){if(value instanceof Number){float rate=((Number)value).floatValue();if(Float.isFinite(rate)&&rate>=0.25f&&rate<=4f)out.putFloat(key,rate);}}
+        else if(key.startsWith("recent.")){if(value instanceof Number)out.putLong(key,Math.max(0,((Number)value).longValue()));}
+        else if(key.startsWith("count.")||key.startsWith("speaker.")||key.matches("[0-9a-fA-F-]{36}")){if(value instanceof Number){int n=((Number)value).intValue();if(n>=-2&&n<=4000000)out.putInt(key,n);}}
+        else if(key.startsWith("star.")||key.startsWith("done.")){if(value instanceof Boolean)out.putBoolean(key,(Boolean)value);}
+        else if(key.startsWith("marks.")){if(value instanceof JSONArray){Set<String> set=new HashSet<>();JSONArray a=(JSONArray)value;for(int i=0;i<Math.min(a.length(),10000);i++){String mark=a.optString(i);if(mark.matches("[0-9]{1,7}"))set.add(mark);}out.putStringSet(key,set);}}
+        else if(value instanceof String&&((String)value).length()<10000)out.putString(key,(String)value);
     }
     static void delete(File f){File[] children=f.listFiles();if(children!=null)for(File child:children)delete(child);f.delete();}
     static void automatic(Reader r){
