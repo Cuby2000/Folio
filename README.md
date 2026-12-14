@@ -4,6 +4,15 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Navigation, feature discovery and reading improvements (source branch)
+
+- Home, Library, Discover, Notes and More share bottom navigation. Home has separate Read/Listen actions, optional shortcuts and a simple large-button layout. The library and discovery destinations display a mini playback panel when audio is active.
+- Explore all features / Ask Folio is an offline, searchable catalog of instructions with direct actions, read-aloud guidance, a skippable getting-started tutorial, What's new, and troubleshooting. It also searches saved book titles and notes and offers routes to dictionary, voice and catalog searches. The newly added detailed help text is English.
+- Discover offers 26 genre/topic choices, language and catalog filters, popularity or Gutenberg-ID order, and groups records with matching normalized title, author and language while retaining alternate editions. Subject coverage depends on Gutenberg metadata. Publication-date and length ordering are not provided.
+- Reader offers white, paper-grain, sepia and dark backgrounds; focus mode; detected chapter headings or fixed reading sections; section numbers and short transition animations. These are sentence-based sections, not typography-dependent physical pages. Long-press a word for definitions, offline translation (models required), sentence note/highlight, phone-voice pronunciation and copy. Language-version comparison displays approximately aligned sections; it does not guarantee sentence-level alignment.
+- Library collections, recent titles, vocabulary saving, and recoverable book/note removal are available. Storage reports approximate usage. Automatic private metadata/note snapshots and manual ZIP export of book text, notes and settings are included; ZIP import/automatic restoration and external/cloud backup are not implemented. The ZIP excludes audio and downloaded language resources.
+- Source checks and additional NotesTest assertions were added; tests have not been executed in this session. Device UI, accessibility, language-provider behavior, upgrades and release signing remain unverified.
+
 ## Optional language resources (source branch)
 
 Home → Language resources recommends the device's main language, with other languages available in a selector. No new narrator, dictionary, handwriting or translation models are queued automatically at launch. Existing installed resources and books are preserved. Users can choose dictionaries, handwriting recognition models, translation language pairs and voice packs independently. Downloads use the persistent download queue.
