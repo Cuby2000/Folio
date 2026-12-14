@@ -20,6 +20,7 @@ final class FeatureGuide extends FolioScreen {
         List<Feature> a=new ArrayList<>();
         a.add(new Feature("read","Reading","Continue reading","Return to the current book at your saved position.","resume page book",r::openReader));
         a.add(new Feature("library","Books","My library","Find saved books, favorites, and recent titles. Tap a book to open it.","downloaded collection shelves",r::library));
+        a.add(new Feature("online-library","Books","Online library","Open Library → Online library to browse and download from supported sources. Load more results as needed.","catalog gutenberg wikisource standard ebooks arxiv research sources",r::catalog));
         a.add(new Feature("discover","Books","Discover books","Browse categories or search titles and authors. Choose a language and download an available edition.","find genre author free",()->r.discover("")));
         a.add(new Feature("research","Books","Scientific articles","Search open-access research and download readable articles.","paper study science",r::articles));
         a.add(new Feature("file","Books","Open a file","Import a PDF, EPUB or supported document from your phone.","upload pdf epub document",r::pickFile));
@@ -40,7 +41,7 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("search","Reading","Search book and notes","Find a word in the current book and saved notes. Select a result to open it.","search words notes",()->{r.openReader();new ReadingTools(r).find();}));
         a.add(new Feature("marks","Reading","Bookmarks","Mark a sentence and return to it later.","save location bookmark",()->{r.openReader();new ReadingTools(r).bookmarks();}));
         a.add(new Feature("sections","Reading","Jump to a section","Go to another reading section or sentence without scrolling through the entire book.","chapter page location",r::sections));
-        a.add(new Feature("style","Reading","Text and paper","Choose a font, size and page appearance including paper texture and dark mode.","font sepia dark large text",r::appearance));
+        a.add(new Feature("style","Reading","Text and paper","Tap Aa in the reader, then Font to select an installed font and preview it. Text size and paper are in the same menu.","font sepia dark large text",r::appearance));
         a.add(new Feature("focus","Reading","Distraction-free reading","Hide the toolbar and playback panel. Tap the page or use Show controls to restore them.","focus full screen",r::focusReading));
         a.add(new Feature("downloads","Offline","Downloads","Check progress, cancel or retry downloads. Completed books appear in your library.","background download failed retry",r::downloads));
         a.add(new Feature("settings","Settings","Settings","Change the app language, appearance, downloads and backups. Reading options are inside the book.","settings interface language",r::moreMenu));
