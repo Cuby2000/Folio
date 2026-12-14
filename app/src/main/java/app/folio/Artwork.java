@@ -2,52 +2,38 @@ package app.folio;
 
 import android.content.Context;
 import android.graphics.*;
-import android.widget.FrameLayout;
+import android.view.View;
+import java.util.Random;
 
-final class Artwork extends FrameLayout {
-    final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    Artwork(Context c){super(c);setWillNotDraw(false);}
-    void shape(Canvas c,int color,float... points){
-        Path path=new Path();
-        path.moveTo(points[0],points[1]);
-        for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);
-        path.close();
-        p.setColor(color);c.drawPath(path,p);
-    }
+/** Small landscape prints, stable across renames. */
+final class Artwork extends View {
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int seed;
+    private static final int[][] palettes={
+        {0xfff5c59c,0xffef603c,0xffaa5050,0xff5c3953,0xff20243d},
+        {0xff233851,0xffffde9d,0xff668e96,0xff335b6c,0xff102336},
+        {0xffeddcbe,0xffea7956,0xff849784,0xff376463,0xff163d40},
+        {0xfff6d6ac,0xfffff3cc,0xffdb8c56,0xffa64e3e,0xff542838},
+        {0xffbbb8dd,0xffffe2b6,0xff7975ab,0xff4a467f,0xff272649}
+    };
+    Artwork(Context c,String id){super(c);seed=id.hashCode();}
     protected void onDraw(Canvas c){
-        float w=getWidth(),h=getHeight(),r=getResources().getDisplayMetrics().density*19;
-        Path border=new Path(); border.addRoundRect(0,0,w,h,r,r,Path.Direction.CW);
-        c.clipPath(border);
-        c.drawColor(0xfff9dfbd);
-        c.scale(w/340,h/142);
-        p.setColor(0xfff99860);c.drawCircle(265,65,38,p);
-        shape(c,0xffedb288,0,107,65,101,99,107,179,94,218,110,340,88,340,142,0,142);
-        shape(c,0xff70a59b,0,110,340,110,340,142,0,142);
-        shape(c,0xff347367,0,100,46,109,75,121,140,130,163,142,0,142);
-        for(int i=0;i<14;i++){
-            float x=(i*73)%170+75,y=113+i%6*4;
-            shape(c,0xffffe5b8,x,y,x+14,y,x+4,y+1);
-        }
-        int ink=0xff153f3b;
-        shape(c,ink,163,142,215,121,240,118,265,103,310,92,340,74,340,142);
-        shape(c,0xfffff2d1,255,110,264,51,277,51,283,102);
-        shape(c,0xffff7042,260,78,262,65,278,65,280,78);
-        shape(c,0xffce5938,257,99,259,87,280,87,282,99);
-        shape(c,0x35153f3b,270,51,277,51,283,103,272,108);
-        shape(c,ink,258,52,283,52,280,57,261,57);
-        shape(c,ink,260,36,270,27,281,36,278,36,278,52,263,52,263,36);
-        shape(c,0xffffdd89,265,38,276,38,276,49,265,49);
-        p.setColor(ink);p.setStrokeWidth(1.5f);
-        c.drawLine(270,28,270,21,p);c.drawLine(270,38,270,50,p);
+        c.scale(getWidth()/72f,getHeight()/100f);
+        Random rand=new Random(seed);
+        int[] colors=palettes[Math.floorMod(seed,palettes.length)];
+        Path mask=new Path();mask.addRoundRect(0,0,72,100,4,4,Path.Direction.CW);c.clipPath(mask);
+        c.drawColor(colors[0]);
+        p.setColor(colors[1]);c.drawCircle(22+rand.nextInt(30),28+rand.nextInt(12),16,p);
         for(int i=0;i<3;i++){
-            int x=198+14*i,y=42-i*8+i%2*14;
-            c.drawLine(x,y,x+5,y+3,p);c.drawLine(x+5,y+3,x+10,y-1,p);
+            Path ridge=new Path();ridge.moveTo(-1,101);
+            for(int x=-1;x<90;x+=12)ridge.lineTo(x,32+i*16+rand.nextInt(23));
+            ridge.lineTo(90,101);ridge.close();p.setColor(colors[i+2]);c.drawPath(ridge,p);
         }
-        for(int i=0;i<9;i++){
-            int x=296+i*6,y=103-i*2;
-            shape(c,ink,x-6,y,x,y-18-(i*7)%15,x+6,y);
+        p.setColor(0x66ffefc9);
+        for(int i=0;i<14;i++){
+            int x=rand.nextInt(67),y=86+rand.nextInt(14);c.drawRect(x,y,x+3+rand.nextInt(9),y+.5f,p);
         }
-        shape(c,0xff092f2e,0,117,41,122,72,136,101,142,0,142);
-        shape(c,0xff092f2e,230,142,286,115,315,114,340,100,340,142);
+        p.setColor(0x36000000);c.drawRect(0,0,6,100,p);
+        p.setColor(0x4affffff);c.drawRect(6,0,7,100,p);
     }
 }

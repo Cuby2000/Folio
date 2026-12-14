@@ -10,10 +10,11 @@ import com.k2fsa.sherpa.onnx.*;
 final class VoicePacks {
     static final int[] IDS={101,100,102,103};
     static final String[] NAMES={"Sol","Luna","Dave","Mihai"};
-    static int pack(int id){return id<100?0:id==101?100:id;}
-    static int speaker(int id){return id<100?id:id==101?1:0;}
-    static int size(int id){return id<100?87122924:id==103?18579724:id==102?18579718:21992219;}
+    static int pack(int id){return id>=10000?Catalog.of(id).base: id<100?0:id==101?100:id;}
+    static int speaker(int id){return id>=10000?id-pack(id): id<100?id:id==101?1:0;}
+    static int size(int id){return id>=10000?Catalog.of(id).bytes: id<100?87122924:id==103?18579724:id==102?18579718:21992219;}
     static String sha(int id){
+        if(id>=10000)return Catalog.of(id).hash;
         switch(pack(id)){
             case 0:return "5f6a8865e90a6b847f0887488bd9fb19e0750bdb9b01a80ffb0b12f83ebae6d6";
             case 100:return "4c1b954ce52ea5f5454c9426b2c6b34818be471eabb1e78f7dc034f3a98eb2d0";
@@ -27,15 +28,37 @@ final class VoicePacks {
         (id<100 && new File(dir,"kokoro-v1-en8/model.int8.onnx").length()==114202993);}
     static void download(File dir,int id,IntConsumer progress) throws Exception {
         int key=pack(id);
-        URL url=new URL("https://raw.githubusercontent.com/Cuby2000/Folio/"+
+        Catalog pack=Catalog.of(id);
+        URL url=new URL(pack!=null?pack.source()+"/resolve/main/"+pack.key+".onnx":
+            "https://raw.githubusercontent.com/Cuby2000/Folio/"+
             (id<100?"v1.4/downloads/voices/english.xz":"v1.2/downloads/voices/"+key+".onnx"));
-        HttpURLConnection con=(HttpURLConnection)url.openConnection();
-        con.setConnectTimeout(15000);con.setReadTimeout(25000);
-        con.setInstanceFollowRedirects(false);
-        try{
-            if(con.getResponseCode()!=200)throw new IOException("Download unavailable");
-            try(InputStream stream=con.getInputStream()){store(dir,id,stream,progress);}
-        }finally{con.disconnect();}
+        if(dir.getUsableSpace()<size(id)+(id<100?150000000L:35000000L))
+            throw new IOException("Not enough free storage");
+        for(int hop=0;hop<7;hop++){
+            if(!"https".equals(url.getProtocol()))throw new IOException("Unsafe redirect");
+            HttpURLConnection con=(HttpURLConnection)url.openConnection();
+            con.setConnectTimeout(15000);con.setReadTimeout(35000);
+            con.setInstanceFollowRedirects(false);
+            con.setRequestProperty("Accept-Encoding","identity");
+            try{
+                int code=con.getResponseCode();
+                if(code>=300 && code<400 && con.getHeaderField("Location")!=null){
+                    url=new URL(url,con.getHeaderField("Location"));continue;
+                }
+                if(code!=200)throw new IOException("Host returned HTTP "+code);
+                try(InputStream stream=con.getInputStream()){store(dir,id,stream,progress);}
+                return;
+            }finally{con.disconnect();}
+        }
+        throw new IOException("Too many redirects");
+    }
+    static String failure(Exception e){
+        String msg=String.valueOf(e.getMessage());
+        if(e instanceof SocketTimeoutException)return "The voice host timed out.";
+        if(e instanceof UnknownHostException || e instanceof SocketException)return "Check your internet connection.";
+        if(msg.contains("ENOSPC") || msg.contains("free storage"))return "Free up storage and try again.";
+        if(msg.startsWith("Host returned") || msg.startsWith("Voice file"))return msg+".";
+        return "Check your connection and storage, then try again.";
     }
     static void store(File dir,int id,InputStream in,IntConsumer progress) throws Exception {
         File temp=File.createTempFile("voice",".part",dir);
@@ -46,16 +69,16 @@ final class VoicePacks {
                 byte[] bytes=new byte[65536];
                 for(int n;(n=in.read(bytes))!=-1;){
                     read+=n;
-                    if(read>size(id))throw new IOException();
+                    if(read>size(id))throw new IOException("Voice file exceeds expected size");
                     md.update(bytes,0,n);out.write(bytes,0,n);
-                    int p=(int)(read*100L/size(id));
+                    int p=(int)(read*99L/size(id));
                     if(p!=percent){progress.accept(p);percent=p;}
                 }
                 out.getFD().sync();
             }
             StringBuilder hash=new StringBuilder();
             for(byte b:md.digest())hash.append(Integer.toHexString(256+(b&255)).substring(1));
-            if(read!=size(id) || !sha(id).contentEquals(hash))throw new IOException("Incomplete voice");
+            if(read!=size(id) || !sha(id).contentEquals(hash))throw new IOException("Voice file incomplete or changed");
             Files.move(temp.toPath(),file(dir,id).toPath(),StandardCopyOption.ATOMIC_MOVE);
         }finally{temp.delete();}
     }

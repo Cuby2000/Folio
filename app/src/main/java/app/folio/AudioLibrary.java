@@ -38,14 +38,14 @@ final class AudioLibrary extends Dialog {
         });
         setContentView(root);
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
-        TextView title=r.label("Saved audio",28,INK,true);title.setTypeface(Typeface.SERIF,1);r.flex(head,title);
+        TextView title=r.label("Saved audio",28,INK,true);title.setTypeface(r.display);r.flex(head,title);
         head.addView(r.chip("Done",this::dismiss));
         summary=r.label("Checking recordings…",14,MUTED,false);r.pad(summary,0,12);root.addView(summary,-1,-2);
         LinearLayout panel=r.box(true);panel.setBackground(r.round(INK,20));r.pad(panel,16,14);root.addView(panel,-1,-2);
         TextView caption=r.label(n.archive==null?"CURRENT BOOK":"PLAYING FROM STORAGE",11,0xffffce9e,true);
         caption.setLetterSpacing(.13f);panel.addView(caption);
         TextView book=r.label(n.title,19,Color.WHITE,true);book.setMaxLines(2);r.pad(book,0,6);panel.addView(book);
-        progress=r.label("",14,0xffddede7,false);panel.addView(progress);
+        progress=r.label("",14,0xffdae3ef,false);panel.addView(progress);
         bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(n.lines.size());
         panel.addView(bar,-1,r.dp(16));
         make=r.chip("Make full audiobook",()->{

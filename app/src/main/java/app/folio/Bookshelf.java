@@ -20,7 +20,6 @@ final class Bookshelf extends Dialog {
     private Icons playingIcon;
     private TextView playingStatus;
     private View gauge;
-    private final int[] shades={0xff20665a,0xff945135,0xff405777,0xff704767,0xff705c26};
 
     Bookshelf(Reader r,Narrator n){
         super(r,android.R.style.Theme_Material_Light_NoActionBar);
@@ -39,20 +38,20 @@ final class Bookshelf extends Dialog {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView heading=r.label("My library",29,INK,true);heading.setTypeface(Typeface.SERIF,1);
+        TextView heading=r.label("My library",29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
         TextView close=r.label("Reader  ›",15,INK,true);r.pad(close,8,15);
         close.setOnClickListener(v->dismiss());top.addView(close);
-        search=new EditText(r);search.setHint("Search your library");search.setTextSize(16);
+        search=new EditText(r);search.setTypeface(r.regular);search.setHint("Search your library");search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
-        search.setBackground(r.round(0xfff1efe6,16));r.pad(search,16,12);root.addView(search,-1,-2);
+        search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,"Recent",0);stars=filter(tabs,"★ Saved",1);az=filter(tabs,"A–Z",2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
         TextView file=r.chip("+  Open file",()->{dismiss();r.pickFile();});
-        file.setBackground(r.round(INK,24));file.setTextColor(Color.WHITE);file.setTextSize(15);
+        file.setBackground(r.round(INK,12));file.setTextColor(Color.WHITE);file.setTextSize(15);
         r.pad(file,4,14);r.flex(actions,file);
         actions.addView(new Space(r),r.dp(10),1);
         TextView paste=r.chip("Paste text",()->{dismiss();r.pasteText();});
@@ -80,7 +79,7 @@ final class Bookshelf extends Dialog {
         int i=0;
         for(TextView t:new TextView[]{recent,stars,az}){
             boolean on=i++==mode;
-            t.setBackground(r.round(on?MINT:PAPER,18));t.setTextColor(on?INK:MUTED);t.setSelected(on);
+            t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:MUTED);t.setSelected(on);
         }
         playingIcon=null;playingStatus=null;gauge=null;
         list.removeAllViews();scroll.scrollTo(0,0);
@@ -117,26 +116,27 @@ final class Bookshelf extends Dialog {
         TextView label=r.label("CURRENT BOOK",11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
         actions(tools,id,true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
-        LinearLayout words=r.box(true);r.flex(core,words);
-        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(Typeface.SERIF,1);
+        core.addView(new Artwork(r,id),r.dp(52),r.dp(72));
+        LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
+        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
-        playingStatus=r.label("",13,0xffd3e8d9,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
+        playingStatus=r.label("",13,0xffd9dfed,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
         playingIcon=r.icon(core,"Play",54,0xffffca96,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();}});
-        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff47716a,4));card.addView(meter,-1,r.dp(5));
+        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff495873,4));card.addView(meter,-1,r.dp(5));
         gauge=new View(r);gauge.setBackground(r.round(0xffffca96,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
     }
     private void actions(LinearLayout l,String key,boolean dark){
         TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffffca96:INK,false);
         star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?"Unsave":"Save to favorites");
-        l.addView(star,r.dp(44),r.dp(44));
+        l.addView(star,r.dp(48),r.dp(48));
         star.setOnClickListener(v->{
             boolean on=!starred(key);n.prefs.edit().putBoolean("star."+key,on).apply();
             if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?"Unsave":"Save to favorites");}
         });
         if(Narrator.SAMPLE.equals(key))return;
         TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
-        menu.setContentDescription("Options for "+title(key));l.addView(menu,r.dp(40),r.dp(44));
+        menu.setContentDescription("Options for "+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
             PopupMenu options=new PopupMenu(r,v);
             options.getMenu().add("Rename").setOnMenuItemClickListener(item->{rename(key);return true;});
@@ -150,14 +150,13 @@ final class Bookshelf extends Dialog {
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=r.dp(9);list.addView(card,params);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         String title=title(key);
-        TextView cover=r.label(title.isEmpty()?"F":title.substring(0,title.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),24,Color.WHITE,true);
-        cover.setGravity(Gravity.CENTER);cover.setTypeface(Typeface.SERIF,1);cover.setBackground(r.round(shades[Math.floorMod(key.hashCode(),shades.length)],7));
+        Artwork cover=new Artwork(r,key);
         core.addView(cover,r.dp(46),r.dp(62));
         LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
         TextView name=r.label(title,17,INK,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
         card.setOnClickListener(v->{dismiss();if(!key.equals(n.id))n.open(key);});
-        r.icon(core,"Play",46,MINT,INK,()->{dismiss();if(key.equals(n.id))n.play();else n.open(key,true);});
+        r.icon(core,"Play",48,MINT,INK,()->{dismiss();if(key.equals(n.id))n.play();else n.open(key,true);});
         LinearLayout footer=r.box(false);card.addView(footer,-1,-2);
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));

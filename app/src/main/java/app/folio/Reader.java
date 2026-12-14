@@ -16,7 +16,7 @@ import java.io.*;
 import java.util.*;
 
 public class Reader extends Activity {
-    static final int PAPER=0xfffffcf6,INK=0xff153f39,MUTED=0xff61736b,MINT=0xffe6efe8,ORANGE=0xfffe9358;
+    static final int PAPER=0xfffaf8f3,INK=0xff17263a,MUTED=0xff596376,MINT=0xffe7ebef,ORANGE=0xffbe4326;
     static final int PAGE=30;
     Narrator n;
     AudioLibrary recordings;
@@ -56,25 +56,33 @@ public class Reader extends Activity {
     LinearLayout box(boolean vertical){
         LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?1:0);l.setGravity(Gravity.CENTER_VERTICAL);return l;
     }
+    Typeface display,prose,regular,strong;
+    Typeface face(String name,int weight){
+        Typeface font=new Typeface.Builder(getAssets(),"fonts/"+name+".ttf")
+            .setFontVariationSettings("'wght' "+weight).build();
+        return font==null?Typeface.DEFAULT:font;
+    }
     TextView label(String s,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",0));
+        t.setTypeface(bold?strong:regular);
         return t;
     }
     void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
     Icons icon(LinearLayout l,String type,int size,int bg,int fg,Runnable action){
-        Icons v=new Icons(this,type,fg);
+        Icons v=new Icons(this,type,fg);if(action!=null)v.setTooltipText(type);
         if(bg!=0)v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33777777),round(bg,size),null));
         if(action!=null)v.setOnClickListener(b->action.run());
         l.addView(v,dp(size),dp(size));return v;
     }
     TextView chip(String s,Runnable action){
-        TextView v=label(s,13,INK,true);v.setGravity(Gravity.CENTER);v.setBackground(round(MINT,24));pad(v,12,10);
+        TextView v=label(s,13,INK,true);v.setGravity(Gravity.CENTER);v.setBackground(round(MINT,12));pad(v,12,10);v.setMinHeight(dp(48));
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
         v.setOnClickListener(b->action.run());return v;
     }
     protected void onCreate(Bundle b){
         super.onCreate(b);
+        display=face("serif",650);prose=face("serif",400);
+        regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -85,14 +93,14 @@ public class Reader extends Activity {
         });
         setContentView(root);
         LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
-        if(getResources().getConfiguration().screenWidthDp>=380)icon(top,"Brand",36,0,INK,null);
-        TextView name=label("Folio",26,INK,true);name.setTypeface(Typeface.SERIF,1);flex(top,name);
-        for(TextView action:new TextView[]{chip("Audio",this::audioLibrary),chip("Tools",this::tools),chip("Library",this::library)}){
-            pad(action,8,12);top.addView(action);top.addView(new Space(this),dp(4),1);
-        }
+        if(getResources().getConfiguration().screenWidthDp>=380)icon(top,"Brand",36,0,ORANGE,null);
+        TextView name=label("Folio",26,INK,true);name.setTypeface(display);flex(top,name);
+        icon(top,"Saved audio",48,0,INK,this::audioLibrary);
+        icon(top,"Reading tools",48,0,INK,this::tools);
+        icon(top,"Library",48,0,INK,this::library);
         name.setSingleLine();name.setAutoSizeTextTypeUniformWithConfiguration(12,26,1,2);
 
-        icon(top,"Add document",44,INK,Color.WHITE,this::add);
+        icon(top,"Add document",48,INK,Color.WHITE,this::add);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
@@ -102,15 +110,15 @@ public class Reader extends Activity {
             }
             return false;
         });
-        LinearLayout panel=box(true);panel.setBackgroundColor(PAPER);panel.setElevation(dp(9));pad(panel,20,10);
+        LinearLayout panel=box(true);panel.setBackgroundColor(Color.WHITE);panel.setElevation(dp(5));pad(panel,20,10);
         root.addView(panel,-1,-2);
         LinearLayout info=box(false);panel.addView(info,-1,-2);
         counter=label("Opening…",12,MUTED,true);flex(info,counter);
         follow=label("Follow text",13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
-        bar=new SeekBar(this);bar.setProgressTintList(ColorStateList.valueOf(INK));
-        bar.setThumbTintList(ColorStateList.valueOf(INK));bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xffd9e2dd));
+        bar=new SeekBar(this);bar.setProgressTintList(ColorStateList.valueOf(ORANGE));
+        bar.setThumbTintList(ColorStateList.valueOf(ORANGE));bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xffd9e2dd));
         bar.setContentDescription("Reading position");panel.addView(bar,-1,dp(34));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
@@ -120,17 +128,17 @@ public class Reader extends Activity {
             }
         });
         LinearLayout controls=box(false);controls.setGravity(Gravity.CENTER);panel.addView(controls,-1,-2);
-        speed=chip("1×",this::speedMenu);flex(controls,speed);
-        icon(controls,"Previous sentence",46,0,INK,()->{if(n!=null)jump(n.pos-1);});
-        play=icon(controls,"Play",66,INK,Color.WHITE,()->{
+        speed=chip("1×",this::speedMenu);speed.setBackgroundColor(Color.TRANSPARENT);speed.setTextSize(16);pad(speed,2,8);flex(controls,speed);
+        icon(controls,"Previous sentence",48,0,INK,()->{if(n!=null)jump(n.pos-1);});
+        play=icon(controls,"Play",68,ORANGE,Color.WHITE,()->{
             if(n==null)return;
             if(n.playing)n.pause();
             else if(!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
             else{track();n.play();center();}
         });
-        icon(controls,"Next sentence",46,0,INK,()->{if(n!=null)jump(n.pos+1);});
+        icon(controls,"Next sentence",48,0,INK,()->{if(n!=null)jump(n.pos+1);});
         voice=chip("Voice",this::voices);
-        pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
+        voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
         voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
@@ -177,14 +185,14 @@ public class Reader extends Activity {
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0){
-                current.setBackground(null);current.setTextColor(night?0xffe6eee9:0xff414941);current.setText(n.lines.get(selected));
+                current.setBackground(null);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
             }
             selected=n.pos;current=rows.get(selected%PAGE);
-            current.setBackground(round(0xffffebcd,13));current.setTextColor(INK);
+            current.setBackground(round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(night?Color.WHITE:INK);
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
         if(n.end>n.start && n.start>=0 && n.end<=s.length())
-            s.setSpan(new BackgroundColorSpan(0xffffbd80),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         current.setText(s);
         if(tracking && (changed || n.end>0))center();
     }
@@ -199,17 +207,18 @@ public class Reader extends Activity {
         });
     }
     void render(){
-        scroll.setBackgroundColor(night?0xff152522:PAPER);
+        scroll.setBackgroundColor(night?0xff101b2a:PAPER);
         body.removeAllViews();rows.clear();
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
-        Artwork art=new Artwork(this);body.addView(art,-1,dp(137));
+        LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
+        art.addView(new Artwork(this,n.id),dp(64),dp(90));
         LinearLayout captions=box(true);pad(captions,18,6);
-        TextView tag=label(n.id.equals(Narrator.SAMPLE)?"FOLIO ORIGINAL":"ON THIS DEVICE",10,INK,true);
+        TextView tag=label(n.id.equals(Narrator.SAMPLE)?"FOLIO ORIGINAL":"NOW READING",11,night?0xffffbc96:ORANGE,true);
         tag.setLetterSpacing(.13f);captions.addView(tag);
-        TextView title=label(n.title,23,INK,true);title.setTypeface(Typeface.SERIF,1);
+        TextView title=label(n.title,24,night?Color.WHITE:INK,true);title.setTypeface(display);
         title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
         captions.addView(title);
-        art.addView(captions,Math.min(dp(210),(int)(getResources().getDisplayMetrics().widthPixels*.54)),dp(104));
+        flex(art,captions);
         art.setOnClickListener(v->library());
         LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
         String hintText=n.archive!=null?"Saved audio · "+n.archive.voice+" · "+rate(n.speed):
@@ -219,8 +228,8 @@ public class Reader extends Activity {
         if(first>0)body.addView(chip("Previous section",()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
-            TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff414941,false);
-            t.setTypeface(n.prefs.getBoolean("serif",true)?Typeface.SERIF:Typeface.SANS_SERIF);
+            TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
+            t.setTypeface(n.prefs.getBoolean("serif",true)?prose:regular);
             t.setOnLongClickListener(v->{jump(index);new ReadingTools(this).bookmarks();return true;});
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});

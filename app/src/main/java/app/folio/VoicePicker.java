@@ -4,7 +4,7 @@ import android.app.Dialog;
 import android.content.*;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+
 import android.media.*;
 import android.os.*;
 import android.speech.tts.*;
@@ -19,9 +19,10 @@ final class VoicePicker extends Dialog {
     private final Narrator n;
     private final boolean resume;
     private boolean phone;
-    private int language,downloading=-1,percent;
-    private LinearLayout languages;
-    private final String[] labels={"English","Español","Română"};
+    private boolean installedOnly;
+    private int downloading=-1,percent;
+    private TextView installed;
+
     private int selected;
     private Voice device;
     private MediaPlayer sample;
@@ -39,9 +40,6 @@ final class VoicePicker extends Dialog {
         this.r=r;this.n=n;
         resume=n.playing;
         selected=n.speaker;device=n.voice;
-        language=selected==103?2:selected>=100?1:0;
-        if(selected<0 && "es".equals(n.language(n.id)))language=1;
-        if(selected<0 && "ro".equals(n.language(n.id)))language=2;
         selection=selected<0?"Phone voice":Neural.name(selected);
     }
     protected void onCreate(Bundle saved){
@@ -60,24 +58,20 @@ final class VoicePicker extends Dialog {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView title=r.label("Choose a voice",25,INK,true);title.setTypeface(Typeface.SERIF,1);r.flex(top,title);
+        TextView title=r.label("Voice library",28,INK,true);title.setTypeface(r.display);r.flex(top,title);
         TextView cancel=r.label("Cancel",14,MUTED,true);r.pad(cancel,6,14);top.addView(cancel);
         cancel.setOnClickListener(v->dismiss());
-        LinearLayout tabs=r.box(false);tabs.setBackground(r.round(MINT,28));r.pad(tabs,4,4);
-        root.addView(tabs,-1,-2);
-        natural=r.chip("Natural · 12",()->tab(false));r.flex(tabs,natural);
-        system=r.chip("Phone voices",()->tab(true));r.flex(tabs,system);
-        languages=r.box(false);
-        for(int i=0;i<labels.length;i++){
-            int index=i;
-            TextView t=r.chip(labels[i],()->{language=index;tab(false);});
-            r.pad(t,2,11);r.flex(languages,t);
+        LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
+        natural=r.chip("Explore",()->{installedOnly=false;tab(false);});
+        installed=r.chip("Downloaded",()->{installedOnly=true;tab(false);});
+        system=r.chip("Phone",()->tab(true));
+        for(TextView t:new TextView[]{natural,installed,system}){
+            r.pad(t,2,10);r.flex(tabs,t);
         }
-        root.addView(languages,-1,-2);
         description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
         search=new EditText(r);search.setHint("Search language, region or voice");search.setTextSize(15);
-        search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
-        search.setBackground(r.round(0xfff3f1e9,14));r.pad(search,14,12);
+        search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
+        search.setBackground(r.round(MINT,12));r.pad(search,14,12);
         root.addView(search,-1,-2);
         search.addTextChangedListener(new TextWatcher(){
             public void afterTextChanged(Editable e){stop();list();}
@@ -94,45 +88,47 @@ final class VoicePicker extends Dialog {
             catch(ActivityNotFoundException e){r.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
         });
         use=r.chip("",this::apply);use.setTextColor(Color.WHITE);use.setTextSize(16);r.pad(use,12,15);
-        use.setBackground(r.round(INK,30));root.addView(use,-1,-2);
+        use.setBackground(r.round(INK,14));root.addView(use,-1,-2);
         tab(false);
     }
     private void tab(boolean phoneTab){
         stop();phone=phoneTab;
-        natural.setBackground(r.round(phone?MINT:INK,24));natural.setTextColor(phone?INK:Color.WHITE);
-        system.setBackground(r.round(phone?INK:MINT,24));system.setTextColor(phone?Color.WHITE:INK);
-        languages.setVisibility(phone?View.GONE:View.VISIBLE);
-        for(int i=0;i<labels.length;i++){
-            TextView chip=(TextView)languages.getChildAt(i);
-            chip.setBackground(r.round(i==language?0xffffdfbc:PAPER,22));
-            chip.setSelected(i==language);
+        for(TextView t:new TextView[]{natural,installed,system}){
+            boolean on=t==(phone?system:installedOnly?installed:natural);
+            t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
         }
-        description.setText(phone?"Search installed offline voices. Tap play to hear the current sentence.":
-            language==0?"English · Preview voices before using the shared offline pack.":language==1?
-            "Spanish from Spain · Preview first. Luna and Sol share one offline download.":
-            "Romanian · Preview Mihai before downloading for offline listening.");
+        description.setText(phone?"Offline voices from your Android speech engine":
+            installedOnly?"Tap play to preview. Tap a collection to change speakers.":
+            "Tap ↓ to download. Hold a collection for its source and license.");
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
-        search.setVisibility(settings.getVisibility());
-        if(!phone){
-            search.clearFocus();
-            r.getSystemService(android.view.inputmethod.InputMethodManager.class)
-                .hideSoftInputFromWindow(search.getWindowToken(),0);
-        }
         list();
     }
+    private boolean matches(String value){
+        String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        return value.toLowerCase(Locale.ROOT).contains(q);
+    }
+    private boolean local(int id){return VoicePacks.installed(r.getNoBackupFilesDir(),id);}
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
-            if(language!=0){
-                for(int id:VoicePacks.IDS){
-                    if((id==103)!=(language==2))continue;
-                    String region=id==103?"România":"España";
-                    String status=VoicePacks.installed(r.getNoBackupFilesDir(),id)?"On device":(VoicePacks.size(id)+999999)/1000000+" MB";
-                    row(Neural.name(id),region+" · "+(id==101?"Female":"Male")+" · "+status,id,null);
-                }
-            }else for(int id:Neural.IDS){
-                boolean female=id<11 || (id>=20 && id<24);
-                row(Neural.name(id),(id<20?"American":"British")+" English  ·  "+(female?"Female":"Male"),id,null);
+            for(int id:new int[]{3,16,21,26,2,14,22,24,101,100,102,103}){
+                String region=id==103?"Romanian · Română":id>=100?"Spanish · Spain · España":id<20?"English · United States":"English · United Kingdom";
+                if(matches(Neural.name(id)+" "+region+" "+(id<20?"US":id<100?"UK":"")+" "+(id<100?"Kokoro":"Piper")+" GitHub") && (!installedOnly || local(id)))
+                    row(Neural.name(id),region,id,null);
+            }
+            List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());
+            sorted.sort(Comparator.comparing(a->a.locale.getDisplayName(Locale.ENGLISH)+" "+a.name));
+            for(Catalog a:sorted){
+                String region=a.locale.getDisplayName(Locale.ENGLISH);
+                if(!matches(region+" "+a.locale.getDisplayName(a.locale)+" "+a.key+" "+a.name+" Piper Hugging Face"))continue;
+                if(installedOnly && !local(a.base))continue;
+                int id=Catalog.of(selected)==a?selected:a.base;
+                row(a.count>1 && !local(id)?a.name:Neural.name(id),
+                    region+(a.count>1?" · "+a.count+" speakers":""),id,null);
+            }
+            if(options.isEmpty()){
+                TextView empty=r.label(installedOnly?"No matching downloads. Browse Explore to add a voice.":"No match. Try a language or a region.",15,MUTED,false);
+                r.pad(empty,6,24);rows.addView(empty);
             }
         }else{
             String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -158,20 +154,53 @@ final class VoicePicker extends Dialog {
         }
         paint();
     }
+    private void speakers(Catalog pack,int id){
+        String[] speakers=new String[pack.count];
+        for(int i=0;i<speakers.length;i++)speakers[i]=pack.title(pack.base+i);
+        new android.app.AlertDialog.Builder(r).setTitle(pack.name+" speakers")
+            .setSingleChoiceItems(speakers,id-pack.base,(dialog,index)->{
+                stop();selected=pack.base+index;selection=Neural.name(selected);
+                dialog.dismiss();int y=scroll.getScrollY();list();scroll.post(()->scroll.scrollTo(0,y));
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void row(String name,String detail,int id,Voice v){
-        LinearLayout line=r.box(false);r.pad(line,12,10);
-        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);
-        layout.setMargins(0,r.dp(4),0,r.dp(4));rows.addView(line,layout);
+        boolean ready=local(id);
+        Catalog pack=Catalog.of(id);
+        LinearLayout line=r.box(false);r.pad(line,8,10);
+        rows.addView(line,-1,-2);
+        View rule=new View(r);rule.setBackgroundColor(0xffdfe2e4);rows.addView(rule,-1,r.dp(1));
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
-        words.addView(r.label(name,17,INK,true));words.addView(r.label(detail,13,MUTED,false));
-        TextView check=r.label("✓",20,INK,true);r.pad(check,8,0);line.addView(check);
-        Icons play=r.icon(line,"Play",48,0xffffd9b6,INK,null);
-        play.setContentDescription("Preview "+name);
+        TextView heading=r.label(name,17,INK,true);words.addView(heading);
+        String source=pack==null?"GitHub":"Hugging Face";
+        words.addView(r.label(detail,13,MUTED,false));
+        if(v==null)words.addView(r.label((ready?"On device":(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
+        TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
         Runnable choose=()->{
             stop();selected=id;device=v;selection=name;paint();
         };
-        line.setOnClickListener(b->choose.run());
+        line.setOnClickListener(b->{
+            choose.run();
+            if(ready && pack!=null && pack.count>1){
+                speakers(pack,id);
+            }
+        });
+        if(v==null)line.setOnLongClickListener(b->{
+            String url=pack==null?"https://github.com/Cuby2000/Folio#speech-and-privacy":pack.source()+"/tree/main";
+            try{r.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+            catch(ActivityNotFoundException e){n.message("No browser available");}
+            return true;
+        });
+        if(!ready){
+            Icons down=r.icon(line,"Download",48,MINT,INK,()->{
+                if(downloading>=0){n.message("A voice is downloading");return;}
+                choose.run();apply();
+            });
+            down.setContentDescription("Download "+name);
+        }
+        if(!ready && pack!=null)return;
+        Icons play=r.icon(line,"Play",48,0,INK,null);
+        play.setContentDescription("Preview "+name);
         play.setOnClickListener(b->{
             if(active==play){stop();return;}
             choose.run();preview(play,id,v);
@@ -182,8 +211,7 @@ final class VoicePicker extends Dialog {
         for(Map.Entry<View,String> item:options.entrySet()){
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
-            GradientDrawable card=r.round(picked?MINT:Color.WHITE,18);
-            card.setStroke(r.dp(picked?2:1),picked?INK:0xffe7e4da);row.setBackground(card);
+            row.setBackgroundColor(picked?0xffffe7d7:PAPER);
             row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
@@ -195,6 +223,13 @@ final class VoicePicker extends Dialog {
     private void preview(Icons icon,int id,Voice voice){
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message("Audio in use");return;}
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription("Stop preview");
+        if(id>=10000){
+            String passage=n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos);
+            if(passage.length()>200)passage=passage.substring(0,200);
+            n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
+                ()->{stop();n.message("Could not preview this voice.");},()->{});
+            return;
+        }
         if(voice==null){
             try(AssetFileDescriptor file=r.getAssets().openFd("previews/"+id+".mp3")){
                 sample=new MediaPlayer();
@@ -216,6 +251,7 @@ final class VoicePicker extends Dialog {
     }
     private void stop(){
         if(active==null)return;
+        n.neural.stop();
         if(sample!=null){sample.release();sample=null;}
         if(n.previewToken!=null){n.previewToken=null;n.engine.stop();}
         n.audio.abandonAudioFocusRequest(n.focus);
@@ -229,18 +265,32 @@ final class VoicePicker extends Dialog {
             new Thread(()->{
                 try{
                     VoicePacks.download(r.getNoBackupFilesDir(),id,p->n.main.post(()->{
-                        if(isShowing() && downloading==id){percent=p;paint();}
+                        if(isShowing() && downloading==id){percent=p;use.setText("Downloading "+Neural.name(id)+" · "+p+"%");}
                     }));
                     n.main.post(()->{
                         downloading=-1;
                         if(!isShowing())return;
-                        if(selected==id && !phone && options.containsValue("#"+id))apply();
+                        if(selected==id && !phone && options.containsValue("#"+id) && Catalog.of(id)!=null && Catalog.of(id).count>1){
+                            int y=scroll.getScrollY();
+                            selection=Neural.name(id);list();scroll.post(()->scroll.scrollTo(0,y));
+                            speakers(Catalog.of(id),id);
+                        }
+                        else if(selected==id && !phone && options.containsValue("#"+id))apply();
                         else {stop();list();}
                     });
                 }catch(Exception error){
                     n.main.post(()->{
                         downloading=-1;
-                        if(isShowing()){paint();n.message("Download failed. Check your connection and storage, then retry.");}
+                        String title="Couldn’t download "+Neural.name(id);
+                        String reason=VoicePacks.failure(error);
+                        if(!isShowing() || r.isDestroyed() || r.isFinishing()){
+                            Toast.makeText(n,title+". "+reason,Toast.LENGTH_LONG).show();return;
+                        }
+                        paint();
+                        new android.app.AlertDialog.Builder(r).setTitle(title).setMessage(reason)
+                            .setNegativeButton("Cancel",null).setPositiveButton("Retry",(dialog,index)->{
+                                selected=id;selection=Neural.name(id);device=null;tab(false);apply();
+                            }).show();
                     });
                 }
             },"Voice download").start();

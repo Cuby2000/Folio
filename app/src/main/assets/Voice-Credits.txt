@@ -19,3 +19,12 @@ Piper es_ES-davefx-medium-int8 and ro_RO-mihai-medium-int8 (Dave and Mihai)
 Nabu Casa voice datasets, CC0 https://github.com/NabuCasa/voice-datasets
 Model cards are included under assets/piper. The ONNX weights are unchanged from the quantized archives.
 The Spanish and Romanian eSpeak dictionaries are included for local pronunciation.
+
+Folio 1.5 optional Piper catalog
+https://huggingface.co/csukuangfj/models?search=vits-piper
+https://huggingface.co/rhasspy/piper-voices
+Voice weights are fetched on request. Long press a pack to open its upstream files.
+Check each model card for usage terms. Speaker indices belong to the respective datasets.
+Phoneme maps from those conversions are identified by their Git blob hashes in assets/phonemes.
+Additional eSpeak NG pronunciation dictionaries use the same GPL source listed above.
+DM Sans and Source Serif 4 are distributed under the SIL Open Font License in assets/fonts.

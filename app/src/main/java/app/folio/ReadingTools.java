@@ -43,15 +43,15 @@ final class ReadingTools {
         TextView t=r.label(name,12,MUTED,true);t.setLetterSpacing(.14f);r.pad(t,0,12);box.addView(t);
     }
     void button(LinearLayout box,String name,Runnable action){
-        TextView t=r.chip(name,action);t.setTextSize(15);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);r.pad(t,14,13);
-        box.addView(t,-1,-2);box.addView(new Space(r),1,r.dp(6));
+        TextView t=r.chip(name,action);t.setBackgroundColor(android.graphics.Color.TRANSPARENT);t.setTextSize(15);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);r.pad(t,14,13);
+        box.addView(t,-1,-2);View rule=new View(r);rule.setBackgroundColor(MINT);box.addView(rule,-1,r.dp(1));
     }
     void resize(int delta,TextView size){
         int value=Math.min(34,Math.max(14,p.getInt("font",20)+delta));
         p.edit().putInt("font",value).apply();size.setText(value+" sp");redraw();
     }
     void toggle(LinearLayout box,String title,String key,boolean initial){
-        Switch sw=new Switch(r);sw.setText(title);sw.setTextColor(INK);sw.setTextSize(15);sw.setChecked(p.getBoolean(key,initial));
+        Switch sw=new Switch(r);sw.setTypeface(r.regular);sw.setText(title);sw.setTextColor(INK);sw.setTextSize(15);sw.setChecked(p.getBoolean(key,initial));
         sw.setMinHeight(r.dp(48));box.addView(sw,-1,-2);
         sw.setOnCheckedChangeListener((v,b)->{p.edit().putBoolean(key,b).apply();redraw();});
     }

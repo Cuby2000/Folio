@@ -40,7 +40,7 @@ final class TranslateBook extends Dialog {
             if(sources.contains(code))localVoices.putIfAbsent(code,v.getName());
         }
         targets.addAll(Arrays.asList("en","es","ro"));
-        for(String code:sources)if(localVoices.containsKey(code) && !targets.contains(code))targets.add(code);
+        for(String code:sources)if((localVoices.containsKey(code) || Catalog.recommended(code)>=0) && !targets.contains(code))targets.add(code);
         for(String key:n.books.getAll().keySet()){
             if(!key.equals(sourceId) && n.family(key).equals(root) && !n.language(key).isEmpty())versions.put(n.language(key),key);
         }
@@ -76,7 +76,7 @@ final class TranslateBook extends Dialog {
         });
         LinearLayout body=r.box(true);r.pad(body,20,16);scroll.addView(body,-1,-2);setContentView(scroll);
         LinearLayout top=r.box(false);body.addView(top,-1,-2);
-        TextView title=r.label("Translate book",25,INK,true);title.setTypeface(Typeface.SERIF,1);r.flex(top,title);
+        TextView title=r.label("Translate book",25,INK,true);title.setTypeface(r.display);r.flex(top,title);
         close=r.chip("Close",this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
@@ -101,8 +101,10 @@ final class TranslateBook extends Dialog {
     int speaker(String code){
         String existing=versions.get(code);
         int fallback=TranslationJob.speaker(code);
+        if(fallback<0 && !localVoices.containsKey(code))fallback=Catalog.recommended(code);
         if(existing==null)return fallback;
         int prev=n.prefs.getInt("speaker."+existing,fallback);
+        if(prev>=10000 && Catalog.of(prev).locale.getLanguage().equals(code))return prev;
         if(code.equals("es") && prev>=100 && prev<=102)return prev;
         if(code.equals("en") && prev>=0 && prev<100)return prev;
         return fallback;
@@ -181,7 +183,7 @@ final class TranslateBook extends Dialog {
                 }
             }catch(Exception e){
                 error=book==null?"Translation stopped. Check your connection and free space, then retry to resume.":
-                    "Your text is saved. Open Voice to retry the voice download.";
+                    "Text saved. Voice download failed. "+VoicePacks.failure(e);
             }
             String key=book,problem=error;
             n.main.post(()->{

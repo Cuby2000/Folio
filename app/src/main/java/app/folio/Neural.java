@@ -16,7 +16,7 @@ final class Neural {
     static String name(int id){
         for(int i=0;i<IDS.length;i++)if(id==IDS[i])return NAMES[i];
         for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
-        return "Phone";
+        return id>=10000?Catalog.of(id).title(id):"Phone";
     }
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
     private final Handler main;
@@ -57,6 +57,24 @@ final class Neural {
                 try(InputStream in=context.getAssets().open("piper/"+name)){copy(in,target);}
             }
             flag.createNewFile();
+        }
+        if(id>=10000){
+            File ready=new File(dir,"dictionaries-v1");
+            if(!ready.exists()){
+                try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("dictionaries.zip"))){
+                    for(ZipEntry entry;(entry=zip.getNextEntry())!=null;){
+                        if(!entry.getName().matches("[a-zA-Z0-9_-]+_dict"))throw new IOException();
+                        copy(zip,new File(dir,"espeak-ng-data/"+entry.getName()));
+                    }
+                }
+                ready.createNewFile();
+            }
+            File tokens=new File(dir,VoicePacks.pack(id)+".txt");
+            if(!tokens.exists())try(InputStream in=context.getAssets().open("phonemes/"+Catalog.of(id).tokens)){
+                File temp=new File(dir,"tokens.tmp");
+                copy(in,temp);
+                if(!temp.renameTo(tokens))throw new IOException("Cannot install voice vocabulary");
+            }
         }
         return dir;
     }
@@ -129,6 +147,7 @@ final class Neural {
     }
     private Recording.Clip obtain(Recording recording,int index,String text,int id,float speed,
                                   boolean archived,long ticket,Runnable warning)throws IOException{
+        if(recording==null)return render(text,id,speed);
         Recording.Clip clip=recording.read(index);
         if(clip!=null)return clip;
         if(archived)throw new IOException("Recording unavailable");
