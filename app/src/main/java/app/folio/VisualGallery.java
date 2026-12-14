@@ -25,7 +25,7 @@ final class VisualGallery extends FolioScreen {
         content.addView(r.label("Optional artwork and textures from Wikimedia Commons. Download what you like; saved images work offline.",16,MUTED,false));
         content.addView(r.actionButton("Download entire visual collection",()->{for(VisualAssets.Item i:VisualAssets.ITEMS)DownloadWork.visual(r,i.id);r.downloads();},false),-1,-2);
         content.addView(r.actionButton("View download progress",r::downloads,false),-1,-2);
-        content.addView(r.actionButton("Use original paper texture / no artwork",()->{Ui.prefs().edit().remove("visualPaper").remove("visualArt").apply();dismiss();r.recreate();},false),-1,-2);
+        content.addView(r.actionButton("Reset textures and artwork",()->{Ui.prefs().edit().remove("visualPaper").remove("visualArt").remove("visualBackdrop").apply();dismiss();r.recreate();},false),-1,-2);
         for(boolean paper:new boolean[]{true,false}){
             TextView heading=r.label(paper?"Reading textures":"Library artwork",22,INK,true);r.pad(heading,0,14);content.addView(heading);
             for(VisualAssets.Item i:VisualAssets.ITEMS)if(i.paper==paper)card(i);
@@ -34,7 +34,7 @@ final class VisualGallery extends FolioScreen {
     void card(VisualAssets.Item item){
         LinearLayout card=r.box(true);r.pad(card,12,12);GlassUI.raised(r,card,24);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);content.addView(card,lp);
-        boolean active=item.id.equals(Ui.prefs().getString(item.paper?"visualPaper":"visualArt",""));
+        boolean active=item.id.equals(Ui.prefs().getString(item.paper?"visualPaper":"visualArt",""))||item.id.equals(Ui.prefs().getString("visualBackdrop",""));
         card.addView(r.label(item.name+(active?" · Active":""),19,INK,true));
         Bitmap image=VisualAssets.bitmap(r,item);
         if(image!=null){
@@ -44,6 +44,7 @@ final class VisualGallery extends FolioScreen {
                 if(item.paper&&r.n!=null){r.n.prefs.edit().putInt("pageTheme",1).putBoolean("night",false).putBoolean("paperTexture",true).apply();}
                 dismiss();r.recreate();
             },true),-1,-2);
+            card.addView(r.actionButton("Use as subtle app background",()->{Ui.prefs().edit().putString("visualBackdrop",item.id).apply();dismiss();r.recreate();},false),-1,-2);
             card.addView(r.actionButton("Remove download",()->new FolioSheet.Builder(r).setTitle("Remove "+item.name+"?").setPositiveButton("Remove",(d,k)->{
                 if(active){Ui.notifyUser("Select another image or reset the visuals first.");return;}if(VisualAssets.file(r,item).delete())render();else Ui.notifyUser("Could not remove image.");
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
