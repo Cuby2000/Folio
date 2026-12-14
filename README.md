@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Glass interface (unreleased)
+
+Folio now defaults to a glass-inspired Android interface: softly tinted translucent surfaces, emerald primary controls, rounded search and book cards, icon-and-label bottom navigation, raised voice portraits and reading/playback controls. Shared dialog surfaces optionally use Android 12+ cross-window background blur where supported. This is an Android-native interpretation, not Apple's proprietary Liquid Glass renderer; gradients remain the fallback, and reading text retains its own paper/sepia/dark backgrounds. More → Interface appearance (also in Settings) switches to solid Classic colors and disables optional glass blur. The preference is saved locally. Existing books, voices and notes are not changed by the appearance switch.
+
+Device testing is required for visual contrast, Android blur support, large font sizes, small screens, and switching appearances. No newly signed APK has been released.
+
 ## Folio 2.0 development (unreleased)
 
 This branch moves the app toward a tested, maintainable reading and study platform. Version 2.0 / code 11 is configured; debug builds use the separate `app.folio.preview` application ID, so they do not replace the installed signed app. GitHub Actions is configured to compile the debug APK, run lint and standalone note/translation regression checks. A successful build has not been observed yet.
