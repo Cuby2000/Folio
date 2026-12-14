@@ -4,6 +4,14 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Integration and reliability review (unreleased)
+
+The Android CI was previously failing during SDK setup because an obsolete setup action requested the retired tools package. The workflow now uses the runner's SDK manager. The standalone notes and translation regression tests passed in run 98; the next build exposed the missing local sherpa.aar. CI now retrieves the documented 1.12.29 native speech dependency from a pinned upstream Hugging Face revision and verifies its published SHA-256 before compiling. Run 106 passed SDK setup, regression tests and dependency retrieval; compilation was still running at the last check. Debug artifacts, if successfully compiled, are separate preview installations, not signed production updates.
+
+Other integration fixes: dictionary cache-first offline lookup and atomic cache writes; active-download filter, retained scroll position and language-resource shortcuts; progress reporting even when transfer percentages skip multiples of five; direct installed-voice selection, phone-language recommendation and playback restoration on explicit cancellation; improved contrast on the Home resume card. Manual ZIP backup now includes existing original PDFs and restores them for newly imported books; archive metadata is bounded. These changes still need full Android and device testing.
+
+Known remaining gaps: portrait atlas is only 128×96 pixels (32×32 per narrator), many speakers use neutral avatars, remote visual downloads and dictionary packs require live testing, full-book translation still uses its existing screen-bound workflow, and dark interface styling, OCR, native ebook pagination and advanced audio features are incomplete.
+
 ## Art & textures (unreleased)
 
 Theme Studio → Art & textures (also in More and the reader's Text and paper settings) offers nine curated CC0/public-domain Wikimedia Commons images: Paolo Neo paper, leonardoai vintage paper, ambientCG fabric, ORIGAMEDIGITAL marble, Bango Textures wood, L. Block's book still life, Jan Vermeulen's open book, Jan van der Heyden's library interior and the Met's Still Life with Books attributed to William Notman. Each entry links to its original source and license.
