@@ -24,7 +24,7 @@ final class TranslateBook extends FolioScreen {
     final Map<String,String> localVoices=new HashMap<>();
     final Map<String,String> versions=new HashMap<>();
     TextView from,to;
-    TextView status,listen,save,close,notice;
+    TextView status,listen,save,close,notice,downloadLanguages;
     Controls.Meter bar;
     volatile boolean canceled;
     boolean running;
@@ -92,6 +92,11 @@ final class TranslateBook extends FolioScreen {
         listen.setBackground(r.round(INK,28));r.pad(listen,4,16);body.addView(listen,-1,-2);
         body.addView(new Space(r),1,r.dp(10));
         save=r.chip(Ui.s(R.string.ui_save_translated_text),()->start(false));r.pad(save,4,14);body.addView(save,-1,-2);
+        downloadLanguages=r.actionButton(Reader.tr("Download languages for offline use","Descargar idiomas sin conexión","Descarcă limbile pentru utilizare offline","Télécharger les langues hors ligne"),()->{
+            if(source().equals(target()))return;
+            DownloadWork.language(r,source(),target());int id=speaker(target());if(id>=0)DownloadWork.voice(r,id);
+            r.downloads();
+        },false);body.addView(downloadLanguages,-1,-2);
         TextView help=r.label(Ui.s(R.string.ui_translated_by_google_on_this_phone_t),14,MUTED,false);
         r.pad(help,4,18);body.addView(help,-1,-2);describe();
     }
@@ -120,7 +125,7 @@ final class TranslateBook extends FolioScreen {
         listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
         save.setText(exists?Ui.s(R.string.ui_open_book):Reader.tr("Translate & read","Traducir y leer","Tradu și citește","Traduire et lire"));
         save.setSingleLine(false);save.setTextSize(17);
-        save.setEnabled(!same);listen.setEnabled(!same);listen.setAlpha(same?.5f:1);
+        save.setEnabled(!same);listen.setEnabled(!same);downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
         r.runOnUiThread(()->{
@@ -145,7 +150,7 @@ final class TranslateBook extends FolioScreen {
         n.pause();n.finishSession();n.making=true;running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
         from.setEnabled(false);to.setEnabled(false);close.setText(Ui.s(R.string.ui_pause));
-        listen.setVisibility(View.GONE);save.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
+        listen.setVisibility(View.GONE);save.setVisibility(View.GONE);downloadLanguages.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         update(Ui.s(R.string.ui_preparing_language_models),-1);
         n.worker.execute(()->{
