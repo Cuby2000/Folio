@@ -93,7 +93,7 @@ public class Reader extends Activity {
     protected void attachBaseContext(Context base){super.attachBaseContext(Ui.localized(base));}
     protected void onCreate(Bundle b){
         super.onCreate(b);
-        Ui.prepare();
+        Ui.refresh();
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
