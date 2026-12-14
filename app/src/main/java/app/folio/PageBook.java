@@ -19,7 +19,7 @@ final class PageBook extends FrameLayout {
     int current=-1;
     String styleKey="",bookKey="";
     int shownPos=-1,shownStart=-1;
-    boolean draggingPage,settling,eligible;
+    boolean draggingPage,settling,eligible,automaticTurn;
     float downX,downY,fraction;
     long downTime;
     int direction,margin,vertical;
@@ -110,8 +110,12 @@ final class PageBook extends FrameLayout {
         boolean changed=!key.equals(styleKey)||!r.n.id.equals(bookKey);
         if(changed){styleKey=key;bookKey=r.n.id;configure(text);block=null;current=-1;}
         int first=r.n.pos/Reader.PAGE*Reader.PAGE;
-        if(block==null||block.first!=first){block=paginate(first);current=-1;}
-        int at=block.pageAt(offsetForPosition(block));
+        Block next=block==null||block.first!=first?paginate(first):block;
+        int at=next.pageAt(offsetForPosition(next));
+        if(!changed&&block!=null&&current>=0&&(next!=block||at!=current)&&r.n.playing&&!r.showingHome&&isShown()&&r.tracking&&ValueAnimator.areAnimatorsEnabled()&&shownPos>=0&&r.n.pos>=shownPos&&r.n.pos<=shownPos+1){
+            if(prepareTarget(next,at,1)){automaticTurn=true;finishTurn(true);return;}
+        }
+        if(next!=block){block=next;current=-1;}
         if(at!=current||shownPos!=r.n.pos||shownStart!=r.n.start||changed){
             current=at;shownPos=r.n.pos;shownStart=r.n.start;
             text.setText(pageText(block,at,true));
@@ -141,7 +145,10 @@ final class PageBook extends FrameLayout {
             int previous=block.first-Reader.PAGE;if(previous<0)return false;
             targetBlock=paginate(previous);target=targetBlock.pages.size()-1;
         }
-        direction=dir;
+        return prepareTarget(targetBlock,target,dir);
+    }
+    boolean prepareTarget(Block next,int at,int dir){
+        targetBlock=next;target=at;direction=dir;
         try{
             front=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);
             text.draw(new Canvas(front));
@@ -188,21 +195,22 @@ final class PageBook extends FrameLayout {
     void finishTurn(boolean commit){
         draggingPage=false;settling=true;
         if(!ValueAnimator.areAnimatorsEnabled()){complete(commit);return;}
-        settle=ValueAnimator.ofFloat(fraction,commit?1:0);settle.setDuration(200);
+        settle=ValueAnimator.ofFloat(fraction,commit?1:0);settle.setDuration(automaticTurn?300:200);
         settle.addUpdateListener(a->{fraction=(Float)a.getAnimatedValue();overlay.invalidate();});
         settle.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator a){if(settle==a){settle=null;complete(commit);}}});settle.start();
     }
     void complete(boolean commit){
-        Block b=targetBlock;int p=target;
-        release();settling=false;draggingPage=false;
+        Block b=targetBlock;int p=target;boolean auto=automaticTurn;
+        release();settling=false;draggingPage=false;automaticTurn=false;
         if(commit&&b!=null&&p>=0&&r.bookPages()){
-            int start=b.pages.get(p);r.pageTurnTo(b.sentence(start),b.character(start));
+            if(auto){block=b;current=p;shownPos=-1;shownStart=-1;text.setText(pageText(b,p,true));}
+            else{int start=b.pages.get(p);r.pageTurnTo(b.sentence(start),b.character(start));}
         }
         sync();
     }
     void cancelTurn(){
         ValueAnimator a=settle;settle=null;if(a!=null)a.cancel();
-        draggingPage=settling=false;eligible=false;release();
+        draggingPage=settling=automaticTurn=false;eligible=false;release();
     }
     void release(){
         overlay.setVisibility(GONE);
