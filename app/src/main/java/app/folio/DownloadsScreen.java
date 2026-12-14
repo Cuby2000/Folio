@@ -1,0 +1,72 @@
+package app.folio;
+
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import androidx.lifecycle.*;
+import androidx.work.*;
+import java.util.*;
+import static app.folio.Reader.*;
+
+final class DownloadsScreen extends FolioScreen {
+    final Reader r;
+    final WorkManager manager;
+    LiveData<List<WorkInfo>> data;
+    androidx.lifecycle.Observer<List<WorkInfo>> observer;
+    LinearLayout rows;
+    DownloadsScreen(Reader r){super(r);this.r=r;manager=WorkManager.getInstance(r);}
+    @Override protected void onCreate(Bundle saved){
+        super.onCreate(saved);
+        LinearLayout root=r.box(true);r.pad(root,18,12);root.setBackgroundColor(PAPER);
+        if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
+            android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(i.left+r.dp(18),i.top+r.dp(12),i.right+r.dp(18),i.bottom+r.dp(12));return in;
+        });
+        LinearLayout head=r.box(false);root.addView(head,-1,-2);
+        TextView title=r.label(tr("Downloads","Descargas","Descărcări","Téléchargements"),26,INK,true);r.flex(head,title);
+        head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
+        TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
+        r.pad(hint,0,12);root.addView(hint,-1,-2);
+        ScrollView scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        data=manager.getWorkInfosByTagLiveData(DownloadWork.TAG);
+        observer=this::render;data.observeForever(observer);
+    }
+    void render(List<WorkInfo> jobs){
+        rows.removeAllViews();
+        if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
+        ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
+        sorted.sort(Comparator.comparing(w->w.getState().isFinished()));
+        for(WorkInfo w:sorted){
+            String title=DownloadWork.label(w,DownloadWork.TITLE);
+            LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
+            card.addView(r.label(title,19,INK,true));
+            int p=w.getProgress().getInt("percent",-1);
+            String state;
+            switch(w.getState()){
+                case RUNNING:state=p<0?tr("Downloading…","Descargando…","Se descarcă…","Téléchargement…"):p+"%";break;
+                case SUCCEEDED:state=tr("Ready","Listo","Gata","Prêt");break;
+                case FAILED:state=tr("Failed — search again to retry","Error — vuelve a buscar","Eșuat — caută din nou","Échec — recherchez à nouveau");break;
+                case CANCELLED:state=tr("Cancelled","Cancelado","Anulat","Annulé");break;
+                default:state=tr("Queued / waiting for connection","En espera de conexión","În așteptarea conexiunii","En attente de connexion");
+            }
+            TextView status=r.label(state,16,MUTED,false);r.pad(status,0,8);card.addView(status);
+            if(!w.getState().isFinished()){
+                ProgressBar progress=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
+                progress.setMax(100);progress.setIndeterminate(p<0);if(p>=0)progress.setProgress(p);card.addView(progress,-1,r.dp(12));
+                card.addView(r.actionButton(Ui.s(R.string.ui_cancel),()->manager.cancelWorkById(w.getId()),false),-1,-2);
+            }else if(w.getState()==WorkInfo.State.SUCCEEDED){
+                String key=w.getOutputData().getString("saved");
+                if(key!=null&&!"voice".equals(key)&&r.n!=null&&r.n.books.contains(key)){
+                    card.addView(r.actionButton(Ui.s(R.string.ui_open),()->{dismiss();r.openReader();r.n.open(key);},true),-1,-2);
+                }else if("voice".equals(key)){
+                    card.addView(r.actionButton(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{dismiss();r.voices();},false),-1,-2);
+                }
+            }else if(w.getState()==WorkInfo.State.FAILED){
+                String reason=w.getOutputData().getString("error");if(reason!=null)card.addView(r.label(reason,14,MUTED,false));
+            }
+        }
+    }
+    @Override public void dismiss(){if(data!=null&&observer!=null)data.removeObserver(observer);super.dismiss();}
+}
