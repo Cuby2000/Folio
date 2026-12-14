@@ -233,7 +233,8 @@ public class Reader extends Activity {
             Ui.s(R.string.ui_voice_library),Ui.s(R.string.ui_translate_book),
             tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),
             Ui.s(R.string.ui_saved_audio),Ui.s(R.string.notes),Ui.s(R.string.settings),
-            tr("Find this book in another language","Buscar este libro en otro idioma","Caută această carte în altă limbă","Chercher ce livre dans une autre langue")};
+            tr("Find this book in another language","Buscar este libro en otro idioma","Caută această carte în altă limbă","Chercher ce livre dans une autre langue"),
+            tr("Scientific articles","Artículos científicos","Articole științifice","Articles scientifiques")};
         home=new FolioSheet.Builder(this).setTitle("Folio").setItems(names,(d,i)->{
             switch(i){
                 case 1:library();break;case 2:discover("");break;case 3:add();break;
@@ -241,6 +242,7 @@ public class Reader extends Activity {
                 case 7:appearance();break;case 8:audioLibrary();break;
                 case 9:notes.open(Notebook.LIST);break;case 10:tools();break;
                 case 11:Discover.editions(this,n.books.getString(n.family(n.id),n.title));break;
+                case 12:discover("");if(discover!=null&&discover.isShowing()){discover.articles=true;discover.updateFilters();discover.submit();}break;
                 default:break;
             }
         }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
