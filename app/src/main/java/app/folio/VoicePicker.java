@@ -322,7 +322,7 @@ final class VoicePicker extends FolioScreen {
             sample.setOnClickListener(b->{if(active==sample){stop();return;}stop();activeName=name;preview(sample,id,v);});
             r.flex(actions,sample);
         }
-        TextView select=r.actionButton(ready&&pack!=null&&pack.count>1?tr("Choose speaker","Elegir voz","Alege vocea","Choisir une voix"):ready?tr("Select voice","Seleccionar voz","Selectează vocea","Sélectionner la voix"):tr("Download & use","Descargar y usar","Descarcă și folosește","Télécharger et utiliser"),()->{
+        TextView select=r.actionButton(ready&&pack!=null&&pack.count>1?tr("Choose speaker","Elegir voz","Alege vocea","Choisir une voix"):ready?tr("Select voice","Seleccionar voz","Selectează vocea","Sélectionner la voix"):tr("Download voice","Descargar voz","Descarcă vocea","Télécharger la voix"),()->{
             if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
             choose.run();
             if(!ready)apply();else if(pack!=null&&pack.count>1)speakers(pack,id);
@@ -350,7 +350,7 @@ final class VoicePicker extends FolioScreen {
         use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
         boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
-            !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
+            !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:tr("Download ","Descargar ","Descarcă ","Télécharger ")+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
     private String sampleText(Locale locale){
         switch(locale.getLanguage()){
@@ -442,7 +442,7 @@ final class VoicePicker extends FolioScreen {
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             DownloadWork.voice(r,selected);
-            n.message(tr("Voice download added. You can leave Folio.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
+            n.message(tr("Voice queued. Select it in My voices when ready.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
             dismiss();r.downloads();return;
         }
         if(selected<0){
