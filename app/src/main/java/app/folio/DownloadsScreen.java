@@ -63,6 +63,8 @@ final class DownloadsScreen extends FolioScreen {
                 String key=w.getOutputData().getString("saved");
                 if(key!=null&&!"voice".equals(key)&&r.n!=null&&r.n.books.contains(key)){
                     card.addView(r.actionButton(Ui.s(R.string.ui_open),()->{dismiss();r.openReader();r.n.open(key);},true),-1,-2);
+                }else if("visual".equals(key)){
+                    card.addView(r.actionButton("Art & textures",()->{dismiss();r.visuals();},false),-1,-2);
                 }else if("voice".equals(key)){
                     card.addView(r.actionButton(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{dismiss();r.voices();},false),-1,-2);
                 }
