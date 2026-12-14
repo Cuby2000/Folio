@@ -29,7 +29,6 @@ public class Reader extends Activity {
     Notebook notes;
     String exportDir;
     boolean night;
-    boolean startupMenu=false;
     HomeScreen home;
     DownloadsScreen downloadScreen;
     boolean openDownloadsOnConnect;
@@ -197,10 +196,6 @@ public class Reader extends Activity {
         speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
         night=n.prefs.getBoolean("night",false);
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
-        if(startupMenu){
-            startupMenu=false;
-            if(!n.playing)scroll.post(()->{if(!isFinishing()&&!isDestroyed()&&!n.playing)homeMenu();});
-        }
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
