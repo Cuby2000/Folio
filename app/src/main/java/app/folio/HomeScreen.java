@@ -55,7 +55,7 @@ final class HomeScreen extends LinearLayout {
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
         continueButton.setEnabled(ready);
-        if(!ready){book.setText(Ui.s(R.string.ui_opening));return;}
+        if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
         String title=r.n.title==null?"":r.n.title;
         int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
         String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";
