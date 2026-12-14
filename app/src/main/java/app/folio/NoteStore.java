@@ -14,6 +14,7 @@ final class NoteStore {
     private final File root;
     NoteStore(File files){root=new File(files,"notes");}
 
+    static String normalize(String s){return java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);}
     static final class Entry {
         final String book,title,quote,text;
         final int position,color;
@@ -26,9 +27,8 @@ final class NoteStore {
             return UUID.nameUUIDFromBytes((book+"\0"+position+"\0"+quote).getBytes(StandardCharsets.UTF_8)).toString();
         }
         boolean matches(String query){
-            String q=query.trim().toLowerCase(Locale.ROOT);
-            return q.isEmpty()||text.toLowerCase(Locale.ROOT).contains(q)||quote.toLowerCase(Locale.ROOT).contains(q)
-                ||title.toLowerCase(Locale.ROOT).contains(q);
+            String q=normalize(query.trim());
+            return q.isEmpty()||normalize(text).contains(q)||normalize(quote).contains(q)||normalize(title).contains(q);
         }
         // Partial audio recordings use the original document's sentence numbers.
         int locate(List<String> lines,int[] order){
