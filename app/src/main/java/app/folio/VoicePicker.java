@@ -31,8 +31,6 @@ final class VoicePicker extends FolioScreen {
     private MediaPlayer sample;
     private View active;
     private String activeName="";
-    private Bitmap portraitSheet;
-    private final Map<Integer,Bitmap> portraitCache=new HashMap<>();
 
     private TextView natural,system,use,description,settings;
     private LinearLayout rows;
@@ -66,7 +64,7 @@ final class VoicePicker extends FolioScreen {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView title=r.label(Ui.s(R.string.ui_voice_library),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
+        TextView title=r.label(tr("Voices","Voces","Voci","Voix"),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
         TextView cancel=r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::cancelSelection,false);top.addView(cancel);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
         natural=r.chip(tr("Find voices","Buscar voces","Caută voci","Chercher des voix"),()->{installedOnly=false;tab(false);});
@@ -235,7 +233,6 @@ final class VoicePicker extends FolioScreen {
             public View getView(int i,View recycled,ViewGroup parent){
                 int speaker=results.get(i);
                 LinearLayout row=r.box(false);r.pad(row,6,8);row.setMinimumHeight(r.dp(68));
-                row.addView(portrait(speaker),r.dp(48),r.dp(48));row.addView(new Space(r),r.dp(8),1);
                 TextView name=r.label((speaker==selected?"✓  ":"")+pack.title(speaker),18,INK,true);r.flex(row,name);
                 name.setMinHeight(r.dp(48));name.setGravity(Gravity.CENTER_VERTICAL);
                 name.setOnClickListener(v->{
@@ -266,59 +263,12 @@ final class VoicePicker extends FolioScreen {
         chooser.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
-    private View portrait(int id){
-        int[] ids={3,16,2,14,21,26,22,24,100,101,102,103};
-        int index=-1;for(int i=0;i<ids.length;i++)if(ids[i]==id){index=i;break;}
-        // For voices without verified gender or an assigned fictional portrait,
-        // show a neutral profile rather than a misleading photo.
-        if(index<0)return neutralPortrait();
-        try{
-            if(portraitSheet==null){
-                try(java.io.InputStream in=r.getAssets().open("voice-portraits.jpg.b64")){
-                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-                    byte[] buffer=new byte[4096];for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
-                    byte[] image=android.util.Base64.decode(out.toByteArray(),android.util.Base64.DEFAULT);
-                    portraitSheet=BitmapFactory.decodeByteArray(image,0,image.length);
-                    if(portraitSheet==null||portraitSheet.getWidth()%4!=0||portraitSheet.getHeight()%3!=0)
-                        throw new java.io.IOException("Invalid portrait atlas");
-                }
-            }
-            Bitmap crop=portraitCache.get(id);
-            if(crop==null){
-                int w=portraitSheet.getWidth()/4,h=portraitSheet.getHeight()/3;
-                crop=Bitmap.createBitmap(portraitSheet,index%4*w,index/4*h,w,h);
-                portraitCache.put(id,crop);
-            }
-            ImageView view=new ImageView(r);view.setImageBitmap(crop);view.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            view.setBackground(r.round(MINT,32));view.setClipToOutline(true);
-            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            return view;
-        }catch(Exception error){
-            android.util.Log.w("Folio","Narrator portrait unavailable",error);
-            return neutralPortrait();
-        }
-    }
-    private View neutralPortrait(){
-        View avatar=new View(r){
-            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override protected void onDraw(Canvas c){
-                float x=getWidth()/2f,y=getHeight()/2f,s=Math.min(getWidth(),getHeight());
-                paint.setColor(MINT);c.drawCircle(x,y,s*.48f,paint);
-                paint.setColor(MUTED);c.drawCircle(x,y-s*.12f,s*.13f,paint);
-                c.drawRoundRect(x-s*.23f,y+s*.04f,x+s*.23f,y+s*.31f,s*.15f,s*.15f,paint);
-            }
-        };
-        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return avatar;
-    }
     private void row(String name,String detail,int id,Voice v){
         boolean ready=local(id);Catalog pack=Catalog.of(id);
-        LinearLayout line=r.box(true);r.pad(line,12,12);
+        LinearLayout line=r.box(true);r.pad(line,12,8);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(8);rows.addView(line,lp);
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout head=r.box(false);line.addView(head,-1,-2);
-        View face=v==null?portrait(id):neutralPortrait();
-        head.addView(face,r.dp(64),r.dp(64));head.addView(new Space(r),r.dp(12),1);
         LinearLayout words=r.box(true);r.flex(head,words);
         TextView heading=r.label(name,20,INK,true);words.addView(heading);
         words.addView(r.label(detail,15,MUTED,false));
