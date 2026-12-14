@@ -25,6 +25,11 @@ public final class DownloadWork extends Worker {
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)));
     }
+    static void handwriting(Context c,String tag){
+        if(!"en-US".equals(tag)&&!"es-ES".equals(tag))return;
+        enqueue(c,"handwriting:"+tag,Reader.tr("Handwriting: ","Escritura a mano: ","Scriere de mână: ","Écriture manuscrite : ")+("es-ES".equals(tag)?"Español":"English"),
+            new Data.Builder().putString("kind","handwriting").putString("tag",tag));
+    }
     static void language(Context c,String from,String to){
         if(from.equals(to))return;
         enqueue(c,"language:"+from+":"+to,Reader.tr("Translation languages: ","Idiomas de traducción: ","Limbi pentru traducere: ","Langues de traduction : ")+Ui.language(from)+" → "+Ui.language(to),
@@ -50,6 +55,7 @@ public final class DownloadWork extends Worker {
         try{
             org.json.JSONObject spec=new org.json.JSONObject(raw);
             if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
             if("language".equals(spec.optString("kind"))){language(c,spec.getString("from"),spec.getString("to"));return;}
             if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang")));
         }catch(org.json.JSONException e){Ui.notifyUser("Could not restore download. Search for it again.");}
@@ -98,6 +104,10 @@ public final class DownloadWork extends Worker {
                 if(id<0)return Result.failure();
                 VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
                 result="voice";
+            }else if("handwriting".equals(kind)){
+                String tag=input.getString("tag");if(!"en-US".equals(tag)&&!"es-ES".equals(tag))return Result.failure();
+                com.google.android.gms.tasks.Tasks.await(com.google.mlkit.common.model.RemoteModelManager.getInstance().download(Handwriting.model(tag),new com.google.mlkit.common.model.DownloadConditions.Builder().build()),10,TimeUnit.MINUTES);
+                result="handwriting";
             }else if("language".equals(kind)){
                 String from=input.getString("from"),to=input.getString("to");
                 if(from==null||to==null||from.equals(to))return Result.failure();
