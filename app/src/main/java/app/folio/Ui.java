@@ -80,12 +80,8 @@ public final class Ui extends Application {
             if(!FolioScreen.banner(text))Toast.makeText(app,text,Toast.LENGTH_LONG).show();
         });
     }
-    static void prepare(){
-        refresh();
-        int id=preferredVoice();
-        if(!prefs().getBoolean("autoVoice",true)||id<0||VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
-        DownloadWork.voice(app,id);
-    }
+    // Resource downloads are explicitly initiated by the user, not on launch.
+    static void prepare(){refresh();}
     static final int[] shelves={R.string.ui_starter_books,R.string.ui_self_help,R.string.ui_memoirs,R.string.ui_stories,R.string.ui_ideas};
     static String icon(String key){
         switch(key){
