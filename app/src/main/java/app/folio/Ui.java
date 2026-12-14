@@ -14,7 +14,7 @@ public final class Ui extends Application {
     private static final String[] codes={"","en","es","ro","fr"};
     static String s(int id){return strings.getString(id);}
     static String format(int id,Object... args){return strings.getString(id,args);}
-    public void onCreate(){super.onCreate();app=this;refresh();}
+    public void onCreate(){super.onCreate();app=this;refresh();Diagnostics.install(this);}
     public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);refresh();}
     static SharedPreferences prefs(){return app.getSharedPreferences("state",0);}
     static String manual(){
