@@ -36,6 +36,11 @@ final class ReadingTools {
         button(panel,Reader.tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques"),()->{dialog.dismiss();r.languageResources();});
         button(panel,Ui.voiceStatus(),()->{dialog.dismiss();r.voices();});
         TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
+        heading(panel,"Downloads and privacy");
+        toggle(panel,"New downloads on Wi-Fi only","wifiDownloads",false);
+        toggle(panel,"Automatic local note backups","localBackup",true);
+        button(panel,"Backup and restore",()->{dialog.dismiss();r.backup();});
+        button(panel,"Diagnostics",()->{dialog.dismiss();Diagnostics.show(r);});
         heading(panel,Ui.s(R.string.ui_playback));
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
@@ -93,7 +98,7 @@ final class ReadingTools {
         Set<String> saved=new HashSet<>(p.getStringSet(marks,Collections.emptySet()));
         int here=n.pos;
         List<Integer> positions=new ArrayList<>();
-        for(String v:saved){int index=Integer.parseInt(v);if(index<n.lines.size())positions.add(index);}
+        for(String v:saved)try{int index=Integer.parseInt(v);if(index>=0&&index<n.lines.size())positions.add(index);}catch(NumberFormatException ignored){}
         Collections.sort(positions);
         String[] choices=new String[positions.size()+1];
         choices[0]=(saved.contains(""+here)?Ui.s(R.string.ui_remove_bookmark_at):Ui.s(R.string.ui_bookmark_sentence))+(here+1);
