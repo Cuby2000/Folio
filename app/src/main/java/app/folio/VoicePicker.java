@@ -148,7 +148,7 @@ final class VoicePicker extends FolioScreen {
         }
         codes.remove("");
         List<String> ordered=new ArrayList<>(codes);
-        ordered.sort(Comparator.comparing(this::languageLabel,String.CASE_INSENSITIVE_ORDER));ordered.add(0,"");
+        ordered.sort(Comparator.comparing(this::languageLabel,String.CASE_INSENSITIVE_ORDER));String preferred=Ui.phone().getLanguage();if(ordered.remove(preferred))ordered.add(0,preferred);ordered.add(0,"");
         String[] labels=new String[ordered.size()];
         for(int i=0;i<labels.length;i++)labels[i]=languageLabel(ordered.get(i));
         new FolioSheet.Builder(r).setTitle(tr("Choose a language","Elige un idioma","Alege o limbă","Choisir une langue"))
@@ -346,7 +346,7 @@ final class VoicePicker extends FolioScreen {
         TextView select=r.actionButton(ready&&pack!=null&&pack.count>1?tr("Choose speaker","Elegir voz","Alege vocea","Choisir une voix"):ready?tr("Select voice","Seleccionar voz","Selectează vocea","Sélectionner la voix"):tr("Download voice","Descargar voz","Descarcă vocea","Télécharger la voix"),()->{
             if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
             choose.run();
-            if(!ready)apply();else if(pack!=null&&pack.count>1)speakers(pack,id);
+            if(!ready)apply();else if(pack!=null&&pack.count>1)speakers(pack,id);else apply();
         },false);
         line.addView(select,-1,-2);
         if(v==null)heading.setOnLongClickListener(b->{
