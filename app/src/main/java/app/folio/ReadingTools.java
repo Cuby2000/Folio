@@ -20,28 +20,6 @@ final class ReadingTools {
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
         FolioSheet dialog=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.settings)).setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
-        button(panel,Ui.s(R.string.import_files),()->{dialog.dismiss();Imports.prompt(r);});
-        heading(panel,Ui.s(R.string.ui_current_book));
-        button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
-        button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
-        if(n.archive==null)button(panel,Ui.s(R.string.ui_translate_listen),()->{dialog.dismiss();r.translate();});
-        button(panel,Reader.tr("Search book and notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->{dialog.dismiss();find();});
-        button(panel,Reader.tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->{dialog.dismiss();r.dictionary("");});
-        button(panel,Ui.s(R.string.ui_bookmarks)+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
-        String timer=n.afterSentence?Ui.s(R.string.ui_after_sentence):n.sleepAt==0?Ui.s(R.string.ui_off):Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+Ui.s(R.string.ui_min_left);
-        button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
-        button(panel,Ui.s(R.string.ui_go_to_sentence)+(n.pos+1)+" / "+n.lines.size(),()->{dialog.dismiss();go();});
-        heading(panel,Ui.s(R.string.ui_voice));
-        button(panel,Reader.tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques"),()->{dialog.dismiss();r.languageResources();});
-        button(panel,Ui.voiceStatus(),()->{dialog.dismiss();r.voices();});
-        TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
-        heading(panel,"Downloads and privacy");
-        toggle(panel,"New downloads on Wi-Fi only","wifiDownloads",false);
-        toggle(panel,"Automatic local note backups","localBackup",true);
-        button(panel,"Backup and restore",()->{dialog.dismiss();r.backup();});
-        button(panel,"Diagnostics",()->{dialog.dismiss();Diagnostics.show(r);});
-        button(panel,Reader.tr("Theme studio","Estudio de temas","Studio de teme","Atelier de thèmes"),()->{dialog.dismiss();r.interfaceStyle();});
         heading(panel,Ui.s(R.string.ui_playback));
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
