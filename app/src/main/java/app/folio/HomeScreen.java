@@ -34,6 +34,8 @@ final class HomeScreen extends LinearLayout {
         continueButton.setTextColor(INK);continueButton.setBackground(r.round(0xffffd1ad,14));resume.addView(continueButton,-1,-2);
         space(content,12);
         content.addView(r.actionButton(tr("Downloads","Descargas","Descărcări","Téléchargements"),r::downloads,false),-1,-2);
+        space(content,8);
+        content.addView(r.actionButton(tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques")+" · "+Ui.phone().getDisplayLanguage(Ui.locale()),r::languageResources,false),-1,-2);
         heading(tr("Books and documents","Libros y documentos","Cărți și documente","Livres et documents"));
         pair(tile("Library",tr("My library","Mi biblioteca","Biblioteca mea","Ma bibliothèque"),tr("Open a saved book","Abre un libro guardado","Deschide o carte salvată","Ouvrir un livre enregistré"),r::library),
             tile("Search",tr("Find books","Buscar libros","Caută cărți","Chercher des livres"),tr("Search and download","Busca y descarga","Caută și descarcă","Rechercher et télécharger"),()->r.discover("")));
