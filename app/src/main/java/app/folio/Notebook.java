@@ -173,7 +173,7 @@ final class Notebook extends FolioScreen {
             button.setSingleLine(false);r.pad(button,4,8);r.flex(bottom,button);
         }
         TextView export=r.chip(s(R.string.ui_export),this::exportNotes);export.setBackgroundColor(PAPER);bottom.addView(export);
-        root.addView(r.mainNavigation(3,this::dismiss),-1,-2);
+        LinearLayout nav=r.mainNavigation(3,this::dismiss);root.addView(nav,-1,-2);LiquidSurface.mount(r,root,scroll,nav);
         Runnable filter=()->{
             query=search.getText().toString();results.removeAllViews();scroll.scrollTo(0,0);
             for(Entry e:entries){
