@@ -206,17 +206,15 @@ final class Bookshelf extends FolioScreen {
             }).show();
     }
     private void remove(String key){
-        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
-            .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list)+" "+Ui.s(R.string.note_retained))
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_remove_81),(d,i)->{
-                if(key.equals(n.id)){dismiss();r.openReader();n.open(Narrator.SAMPLE);}
-                n.books.edit().remove(key).apply();
-                android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);
-                for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done.","marks."})e.remove(prefix+key);
-                if(key.equals(n.id))e.putString("last",Narrator.SAMPLE);
-                e.apply();r.deleteFile(key);
-                for(String file:r.fileList())if(file.startsWith("translation-"+key+"-"))r.deleteFile(file);
-                if(isShowing())render();
+        new FolioSheet.Builder(r).setTitle("Move "+title(key)+" to recently removed?")
+            .setMessage("Your text and notes will be kept until you permanently delete the book from Recently removed.")
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton("Move to trash",(d,i)->{
+                String name=title(key);
+                if(!r.getSharedPreferences("bookTrash",0).edit().putString(key,name).commit())return;
+                if(!n.books.edit().remove(key).commit()){r.getSharedPreferences("bookTrash",0).edit().remove(key).apply();return;}
+                if(key.equals(n.id)){n.prefs.edit().putString("last",Narrator.SAMPLE).apply();dismiss();r.openReader();n.open(Narrator.SAMPLE);}
+                else if(isShowing())render();
+                Ui.notifyUser("Book moved to Recently removed. You can restore it there.");
             }).show();
     }
 }
