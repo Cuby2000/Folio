@@ -24,7 +24,7 @@ final class HomeScreen extends LinearLayout {
     HomeScreen(Reader r){
         super(r);this.r=r;setOrientation(VERTICAL);setBackground(GlassUI.backdrop(r));
         LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
-        TextView brand=r.label("Folio",38,GlassUI.deep(),true);brand.setTypeface(r.display);r.flex(header,brand);
+        TextView brand=r.label("Folio",38,INK,true);brand.setTypeface(r.display);r.flex(header,brand);
         TextView settings=Editorial.quiet(r,tr("Settings","Ajustes","Setări","Réglages"),r::moreMenu);header.addView(settings);
         scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
@@ -40,7 +40,7 @@ final class HomeScreen extends LinearLayout {
         continueButton=r.actionButton(tr("Read","Leer","Citește","Lire"),r::openReader,true);
         LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
-        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
+        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));listenButton.setTextColor(GlassUI.accent());r.flex(resumeActions,listenButton);
         space(content,22);Editorial.rule(r,content);space(content,10);
         content.addView(Editorial.section(r,tr("Find your next book","Encuentra tu próximo libro","Găsește următoarea carte","Trouvez votre prochain livre")));
         content.addView(Editorial.row(r,"Search",tr("Explore free books","Explorar libros gratis","Descoperă cărți gratuite","Explorer les livres gratuits"),"Popular titles and all catalogs",r::catalog),-1,-2);

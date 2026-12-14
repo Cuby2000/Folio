@@ -35,12 +35,12 @@ final class LiquidSurface extends Drawable {
         // Retain readable dark labels even when underlying content is dark.
         int tint=Math.max(88,Math.min(100,theme.opacity));
         paint.setColor(GlassUI.alpha(theme.surface,tint));canvas.drawRect(rect,paint);
-        paint.setShader(new LinearGradient(rect.left,rect.top,rect.left,rect.bottom,new int[]{0x65ffffff,0x10ffffff,0x00ffffff,0x130e293d},new float[]{0,.22f,.70f,1},Shader.TileMode.CLAMP));
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.left,rect.bottom,new int[]{0x30ffffff,0x10ffffff,0x00ffffff,0x08000000},new float[]{0,.22f,.70f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(rect,paint);paint.setShader(null);
         canvas.restoreToCount(saved);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,r.dp(1)));
         RectF outline=new RectF(rect);outline.inset(.75f,.75f);
-        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,new int[]{0xfaffffff,0x70ffffff,0xb9ffffff,0x56617282},new float[]{0,.36f,.65f,1},Shader.TileMode.CLAMP));
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.right,rect.bottom,new int[]{0xfaffffff,0x70ffffff,0xb9ffffff,0x33777777},new float[]{0,.36f,.65f,1},Shader.TileMode.CLAMP));
         canvas.drawRoundRect(outline,corner,corner,paint);paint.setShader(null);paint.setStyle(Paint.Style.FILL);
     }
     @Override public void getOutline(Outline o){o.setRoundRect(getBounds(),Math.min(radius,getBounds().height()/2f));}

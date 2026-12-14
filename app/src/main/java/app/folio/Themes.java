@@ -26,9 +26,9 @@ final class Themes {
         return new Theme(id,name,accent,a,b,card,radius,opacity,shadow,blur,glass,compact);
     }
     static List<Theme> presets(){return Arrays.asList(
-        preset("glass","Liquid glass",0xff244e49,0xfff9f7f2,0xffeae9e0,0xfffffdf8,12,94,true,true,true,false),
+        preset("glass","System light · Liquid glass",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,12,96,true,true,true,false),
         preset("editorial","Editorial · paper and ink",0xff29564c,0xfff8f5ee,0xfff8f5ee,0xfffffcf6,10,100,false,false,false,false),
-        preset("classic","Classic",0xff17263a,0xfffaf8f3,0xfffaf8f3,0xffffffff,12,100,false,false,false,false),
+        preset("classic","System light · Flat",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,12,100,false,false,false,false),
         preset("library","Old library",0xff69442d,0xfff4e9d4,0xffe9d8b6,0xfffff5e5,15,100,true,false,false,false),
         preset("ocean","Ocean glass",0xff20537c,0xffe0f2fa,0xffdce7f9,0xfff3faff,16,92,true,true,true,false),
         preset("rose","Rose quartz",0xff843e60,0xfffce7ed,0xffe9e3fa,0xfffff4f7,18,94,true,true,true,false),
@@ -51,6 +51,7 @@ final class Themes {
         for(Theme t:saved())if(t.id.equals(id))return t;
         return presets().get(0);
     }
+    static boolean neutral(Theme t){return "glass".equals(t.id)||"classic".equals(t.id);}
     static boolean apply(Theme t){boolean ok=Ui.prefs().edit().putString(ACTIVE,t.id).putBoolean("glassInterface",t.glass).commit();if(ok)cached=t;return ok;}
     static boolean save(Theme t){
         List<Theme> all=saved();all.removeIf(x->x.id.equals(t.id));if(all.size()>=40)return false;all.add(t);return write(all);

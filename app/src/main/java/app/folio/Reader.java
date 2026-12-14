@@ -16,7 +16,7 @@ import java.io.*;
 import java.util.*;
 
 public class Reader extends Activity {
-    static final int PAPER=0xfffaf8f3,INK=0xff17263a,MUTED=0xff596376,MINT=0xffe7ebef,ORANGE=0xffbe4326;
+    static final int PAPER=0xffffffff,INK=0xff171717,MUTED=0xff626262,MINT=0xfff1f1f3,ORANGE=0xffb42318;
     static final int PAGE=30;
     Narrator n;
     AudioLibrary recordings;
@@ -118,8 +118,13 @@ public class Reader extends Activity {
         super.onCreate(b);
         Ui.refresh();
         DownloadWork.firstLanguage(this);
-        if(!Ui.prefs().contains("visualBackdrop"))Ui.prefs().edit().putString("visualBackdrop","openbook").apply();
-        if(!VisualAssets.installed(this,VisualAssets.get("openbook")))DownloadWork.visual(this,"openbook");
+        // The previous release inserted the painting automatically. Keep explicitly selected artwork,
+        // but clear that inherited default once. The gallery remains available.
+        if(!Ui.prefs().getBoolean("neutralBackgroundMigration",false)){
+            android.content.SharedPreferences.Editor edit=Ui.prefs().edit().putBoolean("neutralBackgroundMigration",true);
+            if(!Ui.prefs().getBoolean("visualBackdropChosen",false)&&"openbook".equals(Ui.prefs().getString("visualBackdrop","")))edit.putString("visualBackdrop","");
+            edit.apply();
+        }
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
@@ -363,10 +368,10 @@ public class Reader extends Activity {
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0&&current!=null){
-                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
+                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff222222);current.setText(n.lines.get(selected));
             }
             selected=n.pos;current=rows.get(selected-page*PAGE);
-            current.setBackground(focusedReading?null:round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff333b49):(night?Color.WHITE:INK));
+            current.setBackground(focusedReading?null:round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff222222):(night?Color.WHITE:INK));
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
         if(!focusedReading && n.end>n.start && n.start>=0 && n.end<=s.length())
@@ -708,7 +713,7 @@ public class Reader extends Activity {
             else item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24245843),null,GlassUI.solid(this,Color.WHITE,20)));
             Icons icon=new Icons(this,symbols[i],chosen?GlassUI.accent():INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             item.addView(icon,dp(27),dp(27));
-            TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
+            TextView caption=label(names[i],12,chosen?GlassUI.accent():MUTED,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
                 close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
@@ -850,7 +855,7 @@ public class Reader extends Activity {
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
         LinearLayout captions=box(true);pad(captions,18,6);
-        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffffbc96:ORANGE,true);
+        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffd0d0d0:MUTED,true);
         tag.setLetterSpacing(.13f);captions.addView(tag);
         TextView title=label(n.title,24,night?Color.WHITE:INK,true);title.setTypeface(display);
         title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
@@ -867,7 +872,7 @@ public class Reader extends Activity {
         scrollGeneration++;adjustingScroll=false;scroll.scrollTo(0,0);
     }
     void insertReadingRow(int index,boolean prepend){
-        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
+        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xffe6eee9:0xff222222,false);
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
         installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
         t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});

@@ -44,7 +44,7 @@ final class VisualGallery extends FolioScreen {
                 if(item.paper&&r.n!=null){r.n.prefs.edit().putInt("pageTheme",1).putBoolean("night",false).putBoolean("paperTexture",true).apply();}
                 dismiss();r.recreate();
             },true),-1,-2);
-            card.addView(r.actionButton("Use as subtle app background",()->{Ui.prefs().edit().putString("visualBackdrop",item.id).apply();dismiss();r.recreate();},false),-1,-2);
+            card.addView(r.actionButton("Use as subtle app background",()->{Ui.prefs().edit().putString("visualBackdrop",item.id).putBoolean("visualBackdropChosen",true).apply();dismiss();r.recreate();},false),-1,-2);
             card.addView(r.actionButton("Remove download",()->new FolioSheet.Builder(r).setTitle("Remove "+item.name+"?").setPositiveButton("Remove",(d,k)->{
                 if(active){Ui.notifyUser("Select another image or reset the visuals first.");return;}if(VisualAssets.file(r,item).delete())render();else Ui.notifyUser("Could not remove image.");
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);

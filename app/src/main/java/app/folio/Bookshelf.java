@@ -115,20 +115,20 @@ final class Bookshelf extends FolioScreen {
     }
     private void feature(){
         String id=n.id;
-        LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
+        LinearLayout card=r.box(true);card.setBackground(GlassUI.solid(r,GlassUI.tint(),12));r.pad(card,14,12);
         list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.openReader();});
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
-        TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
-        actions(tools,id,true);
+        TextView label=r.label(Ui.s(R.string.ui_current_book),11,MUTED,true);label.setLetterSpacing(.14f);r.flex(tools,label);
+        actions(tools,id,false);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         core.addView(CoverArt.saved(r,id),r.dp(52),r.dp(72));
         LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
-        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
+        TextView name=r.label(n.title,23,INK,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
-        playingStatus=r.label("",13,0xffd9dfed,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
-        playingIcon=r.icon(core,"Play",54,0xffffca96,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
-        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff495873,4));card.addView(meter,-1,r.dp(5));
-        gauge=new View(r);gauge.setBackground(r.round(0xffffca96,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
+        playingStatus=r.label("",13,MUTED,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
+        playingIcon=r.icon(core,"Play",54,GlassUI.accent(),Color.WHITE,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
+        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xffdedee2,4));card.addView(meter,-1,r.dp(5));
+        gauge=new View(r);gauge.setBackground(r.round(GlassUI.accent(),4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
     }
     private List<String> collections(){

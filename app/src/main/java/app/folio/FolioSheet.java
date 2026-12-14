@@ -54,7 +54,7 @@ final class FolioSheet extends Dialog {
         // Opaque content is intentional. Device-dependent blur must not determine text readability.
         if(android.os.Build.VERSION.SDK_INT>=31){w.setBackgroundBlurRadius(0);w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);}
         LinearLayout root=r.box(true);r.pad(root,18,12);
-        View handle=new View(r);handle.setBackground(GlassUI.solid(r,0xffb8b9b3,3));LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(r.dp(32),r.dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.bottomMargin=r.dp(8);root.addView(handle,grip);
+        View handle=new View(r);handle.setBackground(GlassUI.solid(r,0xffb9b9bd,3));LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(r.dp(32),r.dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.bottomMargin=r.dp(8);root.addView(handle,grip);
         if(spec.title!=null){
             TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
             title.setMaxLines(3);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -106,8 +106,8 @@ final class FolioSheet extends Dialog {
     }
     private View choices(){
         ListView list=new ListView(r);
-        list.setDivider(new ColorDrawable(0xffd6dee5));list.setDividerHeight(r.dp(1));
-        list.setSelector(r.round(0x16be4326,10));
+        list.setDivider(new ColorDrawable(0xffe2e2e5));list.setDividerHeight(r.dp(1));
+        list.setSelector(r.round(0x16005fc7,10));
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return spec.items.length;}
             public String getItem(int i){return spec.items[i];}
