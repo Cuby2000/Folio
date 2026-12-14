@@ -44,6 +44,7 @@ final class Bookshelf extends FolioScreen {
         r.flex(top,heading);
         TextView close=r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(close);
         root.addView(r.actionButton("Online library",r::catalog,true),-1,-2);
+        root.addView(r.actionButton("Scan phone downloads",()->DownloadScanner.launch(r),false),-1,-2);
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);

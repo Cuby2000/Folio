@@ -1041,8 +1041,8 @@ public class Reader extends Activity {
     void add(){
         if(n==null || busy || n.making)return;
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
-            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Import multiple files"},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else Imports.prompt(this);
+            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Scan phone downloads","Import multiple files"},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else if(i==3)DownloadScanner.launch(this);else Imports.prompt(this);
             }).show();
     }
     void pickFile(){
@@ -1061,6 +1061,7 @@ public class Reader extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==DownloadScanner.ACCESS){if(DownloadScanner.permitted(this))DownloadScanner.launch(this);else Ui.notifyUser("Permission not granted. You can still choose files or folders.");return;}
         if(request==BackupTools.EXPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.write(this,data.getData());
         if(request==BackupTools.IMPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.restore(this,data.getData());
         if(request==Notebook.EXPORT && result==RESULT_OK && data!=null && data.getData()!=null)notes.write(data.getData());
@@ -1072,6 +1073,10 @@ public class Reader extends Activity {
             Uri uri=data.getData();
             importBook(()->Documents.load(getApplicationContext(),uri));
         }
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==DownloadScanner.LEGACY&&DownloadScanner.permitted(this))DownloadScanner.launch(this);
     }
     void importBook(java.util.concurrent.Callable<String> task){
         busy=true;if(n!=null)n.pause();

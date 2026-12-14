@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static android.provider.DocumentsContract.Document.*;
 
 final class Imports {
-    private static final AtomicBoolean active=new AtomicBoolean();
+    static final AtomicBoolean active=new AtomicBoolean();
     static void prompt(Reader r){
         if(active.get()){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
         new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files))

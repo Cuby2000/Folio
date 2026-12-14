@@ -54,10 +54,11 @@ final class Documents {
     static String load(Context c,Uri uri) throws Exception {
         ContentResolver cr=c.getContentResolver();
         String name=Ui.s(R.string.ui_document);
-        try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+        if("file".equals(uri.getScheme()))name=new File(uri.getPath()).getName();
+        else try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(cur!=null && cur.moveToFirst() && !cur.isNull(0)) name=cur.getString(0);
         }
-        String ext=name.toLowerCase(Locale.ROOT),mime=cr.getType(uri);
+        String ext=name.toLowerCase(Locale.ROOT),mime="file".equals(uri.getScheme())?null:cr.getType(uri);
         File tmp=File.createTempFile("import",null,c.getCacheDir());
         try {
             try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
