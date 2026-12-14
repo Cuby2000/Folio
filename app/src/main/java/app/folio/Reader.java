@@ -302,7 +302,7 @@ public class Reader extends Activity {
             tr("Import a folder or several files","Importar varios archivos","Importă mai multe fișiere","Importer plusieurs fichiers"),
             Ui.s(R.string.ui_paste_text),
             tr("Find this book in another language","Buscar este libro en otro idioma","Caută cartea în altă limbă","Chercher ce livre dans une autre langue"),
-            Ui.s(R.string.notes),Ui.s(R.string.ui_find_in_this_book),tr("Bookmarks","Marcadores","Semne de carte","Signets"),
+            Ui.s(R.string.notes),tr("Search book and notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),tr("Bookmarks","Marcadores","Semne de carte","Signets"),
             tr("Sleep timer","Temporizador","Temporizator","Minuterie"),tr("Go to sentence","Ir a una frase","Mergi la propoziție","Aller à une phrase"),
             Ui.s(R.string.settings),tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio")};
         new FolioSheet.Builder(this).setTitle(tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"))
