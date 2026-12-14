@@ -12,7 +12,7 @@ final class VocabularyScreen extends FolioScreen {
     VocabularyScreen(Reader r){super(r);this.r=r;}
     static android.content.SharedPreferences store(Reader r){return r.getSharedPreferences("vocabulary",0);}
     static void save(Reader r,String lang,String word,String definition){
-        try{String key=lang+"\n"+word;JSONObject item=new JSONObject().put("lang",lang).put("word",word).put("definition",definition.substring(0,Math.min(24000,definition.length())));
+        try{String key=lang+"\n"+word;JSONObject item;try{item=new JSONObject(store(r).getString(key,"{}"));}catch(JSONException damaged){item=new JSONObject();}item.put("lang",lang).put("word",word).put("definition",definition.substring(0,Math.min(24000,definition.length())));
             store(r).edit().putString(key,item.toString()).apply();Ui.notifyUser("Word saved to vocabulary.");
         }catch(JSONException ignored){}
     }
