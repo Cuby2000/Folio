@@ -62,14 +62,14 @@ final class ThemeStudio extends FolioScreen {
         int[] c=new int[4];
         for(int i=0;i<4;i++){String text=colors[i].getText().toString().trim();if(!text.matches("#[0-9a-fA-F]{6}"))throw new IllegalArgumentException("Enter colors as #RRGGBB.");c[i]=Color.parseColor(text);}
         String title=name.getText().toString().trim();if(title.isEmpty()||title.length()>64)throw new IllegalArgumentException("Enter a design name of 1–64 characters.");
-        return new Themes.Theme(id,title,c[0],c[1],c[2],c[3],rounding.getProgress(),opacity.getProgress()+65,shadow.isChecked(),blur.isChecked(),glass.isChecked(),compact.isChecked());
+        return new Themes.Theme(id,title,c[0],c[1],c[2],c[3],rounding.getProgress(),opacity.getProgress()+88,shadow.isChecked(),blur.isChecked(),glass.isChecked(),compact.isChecked());
     }
     void editor(Themes.Theme t,boolean custom){
         editing=true;
         LinearLayout root=page("Design your theme",this::discard);
         name=Controls.input(r);name.setSingleLine(true);name.setText(custom?t.name:t.name+" — my design");content.addView(r.label("Design name",16,INK,true));content.addView(name,-1,-2);
         space(content,10);content.addView(r.label("Live preview",20,INK,true));sample=r.box(true);content.addView(sample,-1,-2);
-        status=r.label("Colors are adjusted for contrast. Live backdrop blur appears in the app, not this static preview.",14,MUTED,false);content.addView(status,-1,-2);
+        status=r.label("Menus stay solid for readability. Glass opacity controls floating surfaces only; live blur appears in the app.",14,MUTED,false);content.addView(status,-1,-2);
         colors=new EditText[4];String[] labels={"Accent / buttons","Background start","Background end","Card surface"};int[] values={t.accent,t.start,t.end,t.surface};
         for(int i=0;i<4;i++){
             final int index=i;space(content,12);content.addView(r.label(labels[i],17,INK,true));
@@ -79,10 +79,10 @@ final class ThemeStudio extends FolioScreen {
             for(int color:palette){TextView sw=r.label("",16,INK,true);sw.setContentDescription("Choose "+Themes.hex(color));sw.setBackground(GlassUI.solid(r,color,12));sw.setMinHeight(r.dp(48));sw.setFocusable(true);sw.setOnClickListener(v->colors[index].setText(Themes.hex(color)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,r.dp(48),1);lp.setMargins(r.dp(3),r.dp(5),r.dp(3),r.dp(5));swatches.addView(sw,lp);}
         }
         rounding=new SeekBar(r);rounding.setMax(36);rounding.setProgress(t.radius);roundValue=r.label("",16,INK,true);content.addView(roundValue);content.addView(rounding,-1,r.dp(48));
-        opacity=new SeekBar(r);opacity.setMax(35);opacity.setProgress(t.opacity-65);opacityValue=r.label("",16,INK,true);content.addView(opacityValue);content.addView(opacity,-1,r.dp(48));
+        opacity=new SeekBar(r);opacity.setMax(12);opacity.setProgress(t.opacity-88);opacityValue=r.label("",16,INK,true);content.addView(opacityValue);content.addView(opacity,-1,r.dp(48));
         glass=toggle("Glass gradients and transparency",t.glass);shadow=toggle("Soft shadows",t.shadows);blur=toggle("Live glass blur on floating controls",t.blur);compact=toggle("Compact home tiles",t.compact);
         Runnable update=()->{
-            roundValue.setText("Corner roundness · "+rounding.getProgress());opacityValue.setText("Glass opacity · "+(opacity.getProgress()+65)+"%");
+            roundValue.setText("Corner roundness · "+rounding.getProgress());opacityValue.setText("Floating glass opacity · "+(opacity.getProgress()+65)+"%");
             opacity.setEnabled(glass.isChecked());blur.setEnabled(glass.isChecked());
             try{Themes.Theme d=draft(t,t.id);sample.removeAllViews();sample.addView(preview(d),-1,-2);
                 String adjusted=(!Themes.hex(d.accent).equalsIgnoreCase(colors[0].getText().toString().trim())||!Themes.hex(d.start).equalsIgnoreCase(colors[1].getText().toString().trim())||!Themes.hex(d.end).equalsIgnoreCase(colors[2].getText().toString().trim())||!Themes.hex(d.surface).equalsIgnoreCase(colors[3].getText().toString().trim()))?" · Some colors adjusted for contrast":"";
