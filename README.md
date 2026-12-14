@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Live glass navigation (unreleased)
+
+The earlier glass theme used mostly gradients and solid tints. The new Android-native LiquidSurface material samples only the scrolling sibling behind floating navigation and playback controls, downscales and blurs the sampled pixels, adds a subtle magnified rim and directional specular highlight, and leaves text/icons sharp. Home, Library, Discover, Notes and the reading playback bar overlay their scrolling content; bottom padding keeps the last item reachable. Capture is local, bounded, rate-limited and discarded, never recorded or uploaded. Press animations honor Android's animation setting. The default glass palette is cooler and more translucent, and Home includes a larger current book cover, side-by-side actions and fewer prominent help buttons. Theme Studio retains the option to disable live blur or use Classic.
+
+This approximates Apple's Liquid Glass design principles using Android views, not Apple's proprietary rendering technology. The renderer uses software view sampling and a low-resolution blur; unsupported views fall back to a tinted glass surface. No device screenshots or performance/contrast tests have yet verified the visual result.
+
 ## Write and draw directly on books (unreleased)
 
 Tap **Draw on page** while reading, or in **Original PDF**. Choose a pen color, fine/medium/bold width, translucent marker, or stroke eraser; draw with a finger or stylus. Undo and Clear operate on the most recently touched area. Tap Done / scroll to resume normal reading. Reader playback pauses while entering drawing mode, and the text reader hides its regular toolbars for more writing space.
