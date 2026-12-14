@@ -70,6 +70,8 @@ public class Reader extends Activity {
     }
     LinearLayout body;
     ScrollView scroll;
+    PageBook pageBook;
+    boolean bookPages(){return n!=null&&n.id!=null&&n.archive==null&&n.prefs.getBoolean("bookPages."+n.id,false);}
     TextView counter,percent,voice,speed,current,follow;
     SeekBar bar;
     String shown;
@@ -142,9 +144,10 @@ public class Reader extends Activity {
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
-        ink.onMode=on->{ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
+        ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        pageBook=new PageBook(this);root.addView(pageBook,new LinearLayout.LayoutParams(-1,0,1));pageBook.setVisibility(View.GONE);
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
         scroll.setOnTouchListener((v,e)->{
             if(e.getActionMasked()==MotionEvent.ACTION_MOVE && n!=null){
@@ -206,6 +209,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(pageBook!=null)pageBook.cancelTurn();
         if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
@@ -235,7 +239,7 @@ public class Reader extends Activity {
         scroll.postDelayed(readingCheckpoint,180);
     }
     void saveVisibleReading(){
-        if(scroll==null)return;
+        if(bookPages()||scroll==null)return;
         scroll.removeCallbacks(readingCheckpoint);
         if(!manualReadingScroll||showingHome||n==null||n.loading||n.playing||n.making||n.archive!=null||
             !Objects.equals(shown,n.id)||rows.isEmpty()||page<0)return;
@@ -266,6 +270,7 @@ public class Reader extends Activity {
         saveVisibleReading();
         int next=Math.max(0,Math.min(i,n.lines.size()-1));
         if(next!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
+        if(bookPages()){n.prefs.edit().remove("pageAnchor."+n.id).apply();pageBook.resetAnchor();}
         track();n.seek(next);center();updateReturnPosition();
     }
     void undoReadingJump(){
@@ -277,6 +282,7 @@ public class Reader extends Activity {
         List<Integer> history=readingHistory();
         if(!history.contains(at))return;
         n.prefs.edit().putString(historyKey(),PositionHistory.remove(history,at)).apply();
+        if(bookPages()){n.prefs.edit().remove("pageAnchor."+n.id).apply();pageBook.resetAnchor();}
         track();n.seek(at);
         if(!n.playing)restoreReadingPosition();else center();
         updateReturnPosition();
@@ -295,6 +301,20 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle("Reading history").setItems(options,(d,k)->{
             if(n!=null&&book.equals(n.id))restoreHistory(history.get(k));
         }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void pageTurnTo(int sentence,int offset){
+        if(!bookPages()||n.loading||n.making)return;
+        if(sentence!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
+        n.prefs.edit().putString("pageAnchor."+n.id,sentence+":"+offset).apply();
+        track();n.seek(sentence);updateReturnPosition();
+    }
+    void readingLayout(){
+        if(n==null||n.loading||n.archive!=null)return;
+        new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Continuous scroll\nRead by scrolling down","Book pages\nDrag to turn a page"},bookPages()?1:0,(d,i)->{
+            saveVisibleReading();if(ink.drawing)ink.setDrawing(false);if(wordSelection!=null)wordSelection.finish();
+            n.prefs.edit().putBoolean("bookPages."+n.id,i==1).apply();shown=null;manualReadingScroll=false;show();
+            if(i==1)Ui.notifyUser("Drag left or right to turn pages. Tap the middle in Focus mode to show controls.");
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void progress(int i){
         int count=n.lines.size();
@@ -322,6 +342,13 @@ public class Reader extends Activity {
         if(n.castDownloading)counter.setText(n.castStatus);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(voiceLabel);
+        if(bookPages()){
+            scroll.setVisibility(View.GONE);pageBook.setVisibility(View.VISIBLE);
+            boolean newBook=!n.id.equals(shown);shown=n.id;page=n.pos/PAGE;
+            if(newBook){rows.clear();selected=-1;current=null;notes.refresh();}
+            pageBook.sync();notes.follow();return;
+        }
+        if(pageBook.getVisibility()==View.VISIBLE){pageBook.cancelTurn();pageBook.setVisibility(View.GONE);scroll.setVisibility(View.VISIBLE);shown=null;}
         boolean reopening=!n.id.equals(shown);
         if(reopening||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();notes.refresh();
@@ -344,6 +371,7 @@ public class Reader extends Activity {
         notes.follow();
     }
     void restoreReadingPosition(){
+        if(bookPages()){pageBook.sync();return;}
         final String book=n.id;final int at=n.pos;
         scroll.post(()->{
             if(n==null||n.loading||n.playing||!book.equals(n.id)||n.pos!=at||manualReadingScroll||
@@ -354,6 +382,7 @@ public class Reader extends Activity {
         });
     }
     void center(){
+        if(bookPages()){pageBook.sync();return;}
         scroll.post(()->{
             if(current==null || n==null || current.getLayout()==null || !tracking)return;
             int y=current.getTop()+(current.getParent() instanceof FrameLayout?((View)current.getParent()).getTop():0)+current.getPaddingTop()+current.getLayout().getLineTop(
@@ -378,6 +407,7 @@ public class Reader extends Activity {
     }
     private void showHomeNow(){
         saveVisibleReading();manualReadingScroll=false;
+        if(pageBook!=null)pageBook.cancelTurn();
         boolean wasReader=!showingHome;
         focusedReading=false;updateReaderChrome();
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
@@ -439,8 +469,9 @@ public class Reader extends Activity {
             public boolean onActionItemClicked(ActionMode mode,MenuItem item){
                 int action=item.getItemId();if(action<7001||action>7004)return false;
                 int a=t.getSelectionStart(),b=t.getSelectionEnd();if(a<0||b<0||a==b)return true;
-                String word=t.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString().trim();mode.finish();
-                t.post(()->{if(isDestroyed()||n==null)return;switch(action){case 7001:defineSelection(word);break;case 7002:if(!word.isEmpty())wordTranslation(word);break;case 7003:pronounce(word);break;case 7004:notes.open(index);break;}});return true;
+                String word=t.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString().trim();
+                int noteIndex=pageBook!=null&&t==pageBook.text?pageBook.sentenceAt(Math.min(a,b)):index;mode.finish();
+                t.post(()->{if(isDestroyed()||n==null)return;switch(action){case 7001:defineSelection(word);break;case 7002:if(!word.isEmpty())wordTranslation(word);break;case 7003:pronounce(word);break;case 7004:notes.open(noteIndex);break;}});return true;
             }
             public void onDestroyActionMode(ActionMode mode){if(wordSelection==mode){wordSelection=null;selectedWordView=null;}}
         });
@@ -494,6 +525,7 @@ public class Reader extends Activity {
     void allTools(){
         if(n==null||busy||n.loading||n.making)return;openReader();
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
         labels.add("Chapters / sections");actions.add(this::sections);
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
@@ -550,6 +582,9 @@ public class Reader extends Activity {
     void focusReading(){
         if(n==null||n.loading||busy||n.making)return;
         openReader();if(ink.drawing)ink.setDrawing(false);
+        if(bookPages()){
+            if(wordSelection!=null)wordSelection.finish();pageBook.cancelTurn();focusedReading=!focusedReading;updateReaderChrome();updateReadingBars();pageBook.sync();return;
+        }
         saveVisibleReading();
         final String book=n.id;final int section=page;
         int y=scroll.getScrollY(),idx=0;
@@ -578,7 +613,7 @@ public class Reader extends Activity {
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             gestureReading=false;gestureMultitouch=false;
-            if(!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
+            if(!bookPages()&&!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
                 int[] loc=new int[2];scroll.getLocationInWindow(loc);
                 float x=e.getX(),y=e.getY();
                 gestureReading=x>=loc[0]&&x<loc[0]+scroll.getWidth()&&y>=loc[1]&&y<loc[1]+scroll.getHeight();
@@ -714,6 +749,7 @@ public class Reader extends Activity {
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
         TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
         font.setTypeface(readingFace(readerFont()));
+        if(n.archive==null)panel.addView(actionButton("Reading layout · "+(bookPages()?"Book pages":"Continuous scroll"),()->{dialog.dismiss();readingLayout();},false),-1,-2);
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
