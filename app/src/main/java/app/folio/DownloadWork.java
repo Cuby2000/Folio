@@ -25,6 +25,11 @@ public final class DownloadWork extends Worker {
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)));
     }
+    static void language(Context c,String from,String to){
+        if(from.equals(to))return;
+        enqueue(c,"language:"+from+":"+to,Reader.tr("Translation languages: ","Idiomas de traducción: ","Limbi pentru traducere: ","Langues de traduction : ")+Ui.language(from)+" → "+Ui.language(to),
+            new Data.Builder().putString("kind","language").putString("from",from).putString("to",to));
+    }
     static String limit(String s,int max){return s==null?"":s.substring(0,Math.min(s.length(),max));}
     private static void enqueue(Context c,String key,String title,Data.Builder data){
         title=limit(title,300);
@@ -33,7 +38,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS).build();
         WorkManager.getInstance(c).enqueueUniqueWork(key,ExistingWorkPolicy.KEEP,work);
@@ -45,6 +50,7 @@ public final class DownloadWork extends Worker {
         try{
             org.json.JSONObject spec=new org.json.JSONObject(raw);
             if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("language".equals(spec.optString("kind"))){language(c,spec.getString("from"),spec.getString("to"));return;}
             if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang")));
         }catch(org.json.JSONException e){Ui.notifyUser("Could not restore download. Search for it again.");}
     }
@@ -92,6 +98,14 @@ public final class DownloadWork extends Worker {
                 if(id<0)return Result.failure();
                 VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
                 result="voice";
+            }else if("language".equals(kind)){
+                String from=input.getString("from"),to=input.getString("to");
+                if(from==null||to==null||from.equals(to))return Result.failure();
+                com.google.mlkit.nl.translate.TranslatorOptions options=new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build();
+                try(com.google.mlkit.nl.translate.Translator translator=com.google.mlkit.nl.translate.Translation.getClient(options)){
+                    com.google.android.gms.tasks.Tasks.await(translator.downloadModelIfNeeded(new com.google.mlkit.common.model.DownloadConditions.Builder().build()),10,TimeUnit.MINUTES);
+                }
+                result="language";
             }else if("book".equals(kind)){
                 String id=input.getString("id");
                 if(id==null)return Result.failure();
