@@ -31,6 +31,8 @@ final class VoicePicker extends FolioScreen {
     private MediaPlayer sample;
     private Icons active;
     private String activeName="";
+    private Bitmap portraitSheet;
+    private final Map<Integer,Bitmap> portraitCache=new HashMap<>();
 
     private TextView natural,system,use,description,settings;
     private LinearLayout rows;
@@ -159,7 +161,7 @@ final class VoicePicker extends FolioScreen {
         // Kokoro v1 speaker IDs are documented upstream; do not infer gender for other models.
         switch(id){
             case 101:case 2:case 3:case 21:case 22:return tr("Female","Femenina","Feminină","Féminine");
-            case 100:case 14:case 16:case 24:case 26:return tr("Male","Masculina","Masculină","Masculine");
+            case 102:case 103:case 100:case 14:case 16:case 24:case 26:return tr("Male","Masculina","Masculină","Masculine");
             default:return "";
         }
     }
@@ -265,6 +267,32 @@ final class VoicePicker extends FolioScreen {
         chooser.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
+    private ImageView portrait(int id){
+        int[] ids={3,16,2,14,21,26,22,24,100,101,102,103};
+        int index=-1;for(int i=0;i<ids.length;i++)if(ids[i]==id){index=i;break;}
+        if(index<0)return null; // Unverified voices do not receive a gendered portrait.
+        try{
+            if(portraitSheet==null){
+                try(java.io.InputStream in=r.getAssets().open("voice-portraits.jpg.b64")){
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                    byte[] buffer=new byte[4096];for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                    byte[] image=android.util.Base64.decode(out.toByteArray(),android.util.Base64.DEFAULT);
+                    portraitSheet=BitmapFactory.decodeByteArray(image,0,image.length);
+                }
+            }
+            if(portraitSheet==null)return null;
+            Bitmap crop=portraitCache.get(id);
+            if(crop==null){
+                int w=portraitSheet.getWidth()/4,h=portraitSheet.getHeight()/3;
+                crop=Bitmap.createBitmap(portraitSheet,index%4*w,index/4*h,w,h);
+                portraitCache.put(id,crop);
+            }
+            ImageView view=new ImageView(r);view.setImageBitmap(crop);view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            view.setBackground(r.round(MINT,24));view.setClipToOutline(true);
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return view;
+        }catch(Exception ignored){return null;}
+    }
     private void row(String name,String detail,int id,Voice v){
         boolean ready=local(id);
         Catalog pack=Catalog.of(id);
@@ -272,13 +300,15 @@ final class VoicePicker extends FolioScreen {
         rows.addView(line,-1,-2);
         View rule=new View(r);rule.setBackgroundColor(0xffdfe2e4);rows.addView(rule,-1,r.dp(1));
         options.put(line,v==null?"#"+id:v.getName());
+        ImageView face=v==null?portrait(id):null;
+        if(face!=null){line.addView(face,r.dp(40),r.dp(40));line.addView(new Space(r),r.dp(6),1);}
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
         TextView heading=r.label(name,19,INK,true);words.addView(heading);
         String source=pack==null?"GitHub":"Hugging Face";
         words.addView(r.label(detail,15,MUTED,false));
         if(ready && pack!=null && pack.count>1)words.addView(r.label(tr("Tap to choose speaker ›","Toca para elegir voz ›","Atinge pentru a alege vocea ›","Toucher pour choisir une voix ›"),14,ORANGE,true));
         if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
-        TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
+        TextView check=r.label("✓",18,INK,true);check.setTag("selected-check");r.pad(check,3,0);line.addView(check);
         String key=favoriteKey(id,v);
         TextView star=r.label(favorites.contains(key)?"★":"☆",24,ORANGE,true);star.setGravity(Gravity.CENTER);line.addView(star,r.dp(48),r.dp(48));
         star.setContentDescription(tr("Toggle favorite: ","Cambiar favorita: ","Schimbă favorita: ","Modifier le favori : ")+name);
@@ -324,7 +354,7 @@ final class VoicePicker extends FolioScreen {
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
             row.setBackgroundColor(picked?0xffffe7d7:PAPER);
-            row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
+            View check=row.findViewWithTag("selected-check");if(check!=null)check.setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
         use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
