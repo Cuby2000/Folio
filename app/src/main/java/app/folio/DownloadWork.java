@@ -90,9 +90,11 @@ public final class DownloadWork extends Worker {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Cancel",WorkManager.getInstance(getApplicationContext()).createCancelPendingIntent(getId())).build();
         return Build.VERSION.SDK_INT>=29?new ForegroundInfo(notificationId(),n,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC):new ForegroundInfo(notificationId(),n);
     }
+    private int lastReported=-1;
     private void progress(String title,int p){
         if(isStopped()||Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-        if(p%5!=0&&p!=99)return;
+        if(p!=99&&lastReported>=0&&p-lastReported<5)return;
+        if(p==lastReported)return;lastReported=p;
         try{
             setProgressAsync(new Data.Builder().putInt("percent",p).build()).get(10,TimeUnit.SECONDS);
             setForegroundAsync(foreground(title,p)).get(10,TimeUnit.SECONDS);
