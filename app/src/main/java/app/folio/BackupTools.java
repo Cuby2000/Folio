@@ -78,7 +78,7 @@ final class BackupTools {
             SharedPreferences.Editor settings=prefs.edit();
             for(String id:added){
                 putIfMissing(settings,prefs,state,id);
-                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family."})putIfMissing(settings,prefs,state,prefix+id);
+                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage."})putIfMissing(settings,prefs,state,prefix+id);
             }
             settings.commit();
             NoteStore live=new NoteStore(c.getFilesDir());
@@ -102,7 +102,8 @@ final class BackupTools {
         // Require known types and bounded values; malformed archives cannot poison preferences.
         if(key.startsWith("rate.")){if(value instanceof Number){float rate=((Number)value).floatValue();if(Float.isFinite(rate)&&rate>=0.25f&&rate<=4f)out.putFloat(key,rate);}}
         else if(key.startsWith("recent.")){if(value instanceof Number)out.putLong(key,Math.max(0,((Number)value).longValue()));}
-        else if(key.startsWith("count.")||key.matches("[0-9a-fA-F-]{36}")){if(value instanceof Number){int n=((Number)value).intValue();if(n>=0&&n<=4000000)out.putInt(key,n);}}
+        else if(key.startsWith("readingHistory.")||key.startsWith("pdfHistory.")){if(value instanceof String)out.putString(key,PositionHistory.encode(PositionHistory.decode((String)value,4000001)));}
+        else if(key.startsWith("pdfPage.")||key.startsWith("count.")||key.matches("[0-9a-fA-F-]{36}")){if(value instanceof Number){int n=((Number)value).intValue();if(n>=0&&n<=4000000)out.putInt(key,n);}}
         else if(key.startsWith("star.")||key.startsWith("done.")){if(value instanceof Boolean)out.putBoolean(key,(Boolean)value);}
         else if(key.startsWith("marks.")){if(value instanceof JSONArray){Set<String> set=new HashSet<>();JSONArray a=(JSONArray)value;for(int i=0;i<Math.min(a.length(),10000);i++){String mark=a.optString(i);if(mark.matches("[0-9]{1,7}"))set.add(mark);}out.putStringSet(key,set);}}
         else if(key.startsWith("family.")){if(value instanceof String&&(((String)value).matches("[0-9a-fA-F-]{36}")||Narrator.SAMPLE.equals(value)))out.putString(key,(String)value);}

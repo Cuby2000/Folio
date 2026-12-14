@@ -35,7 +35,7 @@ public class Reader extends Activity {
     FrameLayout navigationRoot;
     LinearLayout readerScreen;
     boolean showingHome;
-    TextView playLabel;
+    TextView playLabel,returnPosition;
     LinearLayout readerTop,readerShortcuts,readerPanel;
     InkTools ink;
     boolean focusedReading;
@@ -157,6 +157,8 @@ public class Reader extends Activity {
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);Controls.slider(this,bar);
         bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(48));
+        returnPosition=actionButton("↶ Return to previous place",this::undoReadingJump,false);
+        returnPosition.setMinHeight(dp(38));pad(returnPosition,8,5);returnPosition.setTextSize(14);panel.addView(returnPosition,-1,-2);returnPosition.setVisibility(View.GONE);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){dragging=false;jump(b.getProgress());}
@@ -236,7 +238,53 @@ public class Reader extends Activity {
         if(index!=n.pos)n.seek(index);
     }
     void track(){manualReadingScroll=false;if(scroll!=null)scroll.removeCallbacks(readingCheckpoint);tracking=true;follow.setVisibility(View.GONE);}
-    void jump(int i){if(n!=null){track();n.seek(i);center();}}
+    String historyKey(){return "readingHistory."+n.id;}
+    List<Integer> readingHistory(){
+        if(n==null||n.id==null||n.lines.isEmpty())return Collections.emptyList();
+        return PositionHistory.decode(n.prefs.getString(historyKey(),""),n.lines.size());
+    }
+    void updateReturnPosition(){
+        if(returnPosition==null)return;
+        List<Integer> history=readingHistory();
+        boolean available=n!=null&&!n.loading&&!n.making&&!history.isEmpty();
+        returnPosition.setVisibility(available?View.VISIBLE:View.GONE);
+        if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
+    }
+    void jump(int i){
+        if(n==null||n.loading||n.making||n.lines.isEmpty())return;
+        saveVisibleReading();
+        int next=Math.max(0,Math.min(i,n.lines.size()-1));
+        if(next!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
+        track();n.seek(next);center();updateReturnPosition();
+    }
+    void undoReadingJump(){
+        List<Integer> history=readingHistory();if(!history.isEmpty())restoreHistory(history.get(0));
+    }
+    void restoreHistory(int at){
+        if(n==null||n.loading||n.making||at<0||at>=n.lines.size())return;
+        saveVisibleReading();
+        List<Integer> history=readingHistory();
+        if(!history.contains(at))return;
+        n.prefs.edit().putString(historyKey(),PositionHistory.remove(history,at)).apply();
+        track();n.seek(at);
+        if(!n.playing)restoreReadingPosition();else center();
+        updateReturnPosition();
+    }
+    void readingHistoryMenu(){
+        if(n==null||n.loading||n.making)return;
+        saveVisibleReading();
+        List<Integer> history=readingHistory();
+        if(history.isEmpty()){Ui.notifyUser("No previous jumps yet.");return;}
+        final String book=n.id;
+        String[] options=new String[history.size()];
+        for(int k=0;k<history.size();k++){
+            int at=history.get(k);String snippet=n.lines.get(at);
+            options[k]="Section "+(at/PAGE+1)+" · Sentence "+(at+1)+"\n"+snippet.substring(0,Math.min(100,snippet.length()));
+        }
+        new FolioSheet.Builder(this).setTitle("Reading history").setItems(options,(d,k)->{
+            if(n!=null&&book.equals(n.id))restoreHistory(history.get(k));
+        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
     void progress(int i){
         int count=n.lines.size();
         counter.setText(Ui.s(R.string.ui_sentence)+(i+1)+Ui.s(R.string.ui_of)+count);
@@ -253,6 +301,7 @@ public class Reader extends Activity {
         speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
         night=PaperPatterns.dark(pageTheme());
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
+        updateReturnPosition();
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
@@ -436,6 +485,7 @@ public class Reader extends Activity {
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         labels.add("Chapters / sections");actions.add(this::sections);
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
+        labels.add("Reading history");actions.add(this::readingHistoryMenu);
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
         if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
