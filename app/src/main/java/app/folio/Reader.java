@@ -257,7 +257,7 @@ public class Reader extends Activity {
         TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(16);
         t.setMinHeight(dp(54));pad(t,10,10);
         t.setBackground(GlassUI.ripple(this,round(primary?INK:MINT,22)));t.setTextColor(primary?Color.WHITE:INK);
-        t.setFocusable(true);return t;
+        t.setFocusable(true);GlassUI.pressMotion(t);return t;
     }
     void homeMenu(){
         if(n==null||n.loading||busy||n.making||n.id==null)return;
@@ -452,7 +452,7 @@ public class Reader extends Activity {
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
                 close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;case 3:notes.open(Notebook.LIST);break;case 4:moreMenu();break;default:break;}
             });
-            flex(bar,item);
+            GlassUI.pressMotion(item);flex(bar,item);
         }
         return outer;
     }
