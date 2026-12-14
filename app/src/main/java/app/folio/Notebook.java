@@ -173,7 +173,7 @@ final class Notebook extends FolioScreen {
             button.setSingleLine(false);r.pad(button,4,8);r.flex(bottom,button);
         }
         TextView export=r.chip(s(R.string.ui_export),this::exportNotes);export.setBackgroundColor(PAPER);bottom.addView(export);
-        LinearLayout nav=r.mainNavigation(3,this::dismiss);root.addView(nav,-1,-2);LiquidSurface.mount(r,root,scroll,nav);
+        LinearLayout nav=r.mainNavigation(3,this::dismiss);root.addView(nav,-1,-2);if(GlassUI.blur()){root.removeView(bottom);root.removeView(nav);LinearLayout footer=r.box(true);root.addView(footer,-1,-2);GlassUI.floatBar(r,bottom);footer.addView(bottom,-1,-2);footer.addView(nav,-1,-2);LiquidSurface.mount(r,root,scroll,footer);}
         Runnable filter=()->{
             query=search.getText().toString();results.removeAllViews();scroll.scrollTo(0,0);
             for(Entry e:entries){
