@@ -168,6 +168,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
         if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
@@ -280,6 +281,21 @@ public class Reader extends Activity {
             discover.articles=true;discover.updateFilters();discover.submit();
         }
     }
+    DictionaryScreen dictionaryScreen;
+    void dictionary(String word){
+        if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
+        dictionaryScreen=new DictionaryScreen(this,word);dictionaryScreen.show();
+    }
+    void sentenceTools(int index,String word){
+        new FolioSheet.Builder(this).setTitle(tr("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"))
+            .setItems(new String[]{tr("Add or edit note","Añadir o editar nota","Adaugă sau editează notița","Ajouter ou modifier une note"),tr("Dictionary","Diccionario","Dicționar","Dictionnaire")+(word.isEmpty()?"":" · "+word)},(d,i)->{if(i==0)notes.open(index);else dictionary(word);})
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    static String wordAt(String text,int offset){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)*").matcher(text);
+        while(m.find())if(offset>=m.start()&&offset<=m.end())return m.group();
+        return "";
+    }
     void allTools(){
         if(n==null||busy||n.loading||n.making)return;
         String[] labels={
@@ -375,6 +391,10 @@ public class Reader extends Activity {
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
         TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
         pad(notebook,8,8);options.addView(notebook,-1,-2);
+        LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
+        flex(lookup,actionButton(tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->new ReadingTools(this).find(),false));
+        lookup.addView(new Space(this),dp(8),1);
+        flex(lookup,actionButton(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->dictionary(""),false));
         if(n.archive==null){
             // Translation and appearance remain visible in the reader header.
             LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
@@ -390,7 +410,9 @@ public class Reader extends Activity {
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
             t.setTypeface(readingFace(readerFont()));
-            t.setOnLongClickListener(v->{notes.open(index);return true;});
+            final int[] offset={0};
+            t.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_DOWN)offset[0]=t.getOffsetForPosition(event.getX(),event.getY());return false;});
+            t.setOnLongClickListener(v->{sentenceTools(index,wordAt(n.lines.get(index),offset[0]));return true;});
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
             body.addView(t,-1,-2);rows.add(t);
