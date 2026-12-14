@@ -436,9 +436,20 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle("Home shortcuts").setView(sc).setPositiveButton("Save",(d,i)->{Ui.prefs().edit().putStringSet("homeShortcuts",selected).apply();if(home!=null){navigationRoot.removeView(home);home=null;}showHomeNow();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void backup(){BackupTools.export(this);}
+    void bookTrash(){
+        if(n==null)return;SharedPreferences trash=getSharedPreferences("bookTrash",0);ArrayList<String> keys=new ArrayList<>(trash.getAll().keySet());Collections.sort(keys);
+        if(keys.isEmpty()){Ui.notifyUser("No recently removed books.");return;}
+        String[] labels=new String[keys.size()];for(int i=0;i<labels.length;i++)labels[i]=trash.getString(keys.get(i),"Book");
+        new FolioSheet.Builder(this).setTitle("Recently removed books").setItems(labels,(d,i)->{
+            String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
+                if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
+                else new FolioSheet.Builder(this).setTitle("Permanently delete this book?").setMessage("The local text will be removed. Notes are kept.").setPositiveButton("Delete",(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Export backup","Settings","All reading tools"};
-        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::backup,this::tools,this::allTools};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Recently removed books","Export backup","Settings","All reading tools"};
+        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::bookTrash,this::backup,this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
