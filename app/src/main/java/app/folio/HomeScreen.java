@@ -27,6 +27,11 @@ final class HomeScreen extends LinearLayout {
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
         TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
         welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
+        space(content,12);
+        LinearLayout search=r.box(false);r.pad(search,10,3);search.setBackground(GlassUI.ripple(r,r.round(Color.WHITE,28)));search.setMinimumHeight(r.dp(52));
+        Icons magnifier=new Icons(r,"Search",GlassUI.enabled()?GlassUI.GREEN:INK);magnifier.setFocusable(false);magnifier.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);search.addView(magnifier,r.dp(32),r.dp(32));
+        String searchText=tr("Search books, features or help","Buscar libros, funciones o ayuda","Caută cărți, funcții sau ajutor","Chercher livres, fonctions ou aide");
+        TextView hint=r.label(searchText,16,MUTED,false);hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.flex(search,hint);search.setContentDescription(searchText);search.setFocusable(true);search.setOnClickListener(v->r.help());content.addView(search,-1,-2);
         space(content,14);
         LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,28));resume.setElevation(GlassUI.enabled()?r.dp(4):0);r.pad(resume,18,16);content.addView(resume,-1,-2);
         TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
