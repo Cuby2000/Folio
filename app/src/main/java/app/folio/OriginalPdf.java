@@ -13,7 +13,7 @@ import static app.folio.Reader.*;
 final class OriginalPdf extends FolioScreen {
     final Reader r; final File file;final String id;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
-    TextView counter,prev,next;ImageView image;int page,count,revision;
+    TextView counter,prev,next;ImageView image;FrameLayout pageFrame;InkTools ink;int page,count,revision;
     volatile boolean closed;
     OriginalPdf(Reader r,String id){super(r);this.r=r;this.id=id;file=new File(r.getFilesDir(),"original-"+id+".pdf");}
     static boolean available(Reader r,String id){return id!=null&&new File(r.getFilesDir(),"original-"+id+".pdf").isFile();}
@@ -22,7 +22,8 @@ final class OriginalPdf extends FolioScreen {
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(i.left+r.dp(12),i.top+r.dp(10),i.right+r.dp(12),i.bottom+r.dp(10));return in;});
         LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Original PDF",24,INK,true));head.addView(r.actionButton("Back to reader",this::dismiss,false));
         counter=r.label("Opening…",16,MUTED,true);counter.setGravity(Gravity.CENTER);root.addView(counter,-1,-2);
-        ScrollView scroll=new ScrollView(r);image=new ImageView(r);image.setAdjustViewBounds(true);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Original PDF page");scroll.addView(image,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        ink=new InkTools(r,()->{if(r.n!=null)r.n.pause();});root.addView(ink.bar,-1,-2);
+        ScrollView scroll=new ScrollView(r);pageFrame=new FrameLayout(r);image=new ImageView(r);image.setAdjustViewBounds(true);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Original PDF page");pageFrame.addView(image,new FrameLayout.LayoutParams(-1,-2));scroll.addView(pageFrame,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout row=r.box(false);root.addView(row,-1,-2);prev=r.actionButton("Previous page",()->open(page-1),false);next=r.actionButton("Next page",()->open(page+1),false);r.flex(row,prev);r.flex(row,next);
         root.addView(r.actionButton("Go to page",()->{
             EditText field=Controls.input(r);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -31,7 +32,7 @@ final class OriginalPdf extends FolioScreen {
         setContentView(root);open(Ui.prefs().getInt("pdfPage."+id,0));
     }
     void open(int requested){
-        if(closed)return;int ticket=++revision;prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int ticket=++revision;prev.setEnabled(false);next.setEnabled(false);ink.setDrawing(false);ink.reset();if(pageFrame.getChildCount()>1)pageFrame.removeViewAt(1);
         worker.execute(()->{
             try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);PdfRenderer renderer=new PdfRenderer(fd)){
                 int total=renderer.getPageCount();if(total<1)throw new IOException("Empty PDF");int p=Math.max(0,Math.min(requested,total-1));
@@ -41,7 +42,7 @@ final class OriginalPdf extends FolioScreen {
                     bitmap=Bitmap.createBitmap(Math.max(1,(int)(source.getWidth()*scale)),Math.max(1,(int)(source.getHeight()*scale)),Bitmap.Config.ARGB_8888);
                     bitmap.eraseColor(Color.WHITE);source.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                 }
-                r.runOnUiThread(()->{if(closed||ticket!=revision){bitmap.recycle();return;}page=p;count=total;image.setImageBitmap(bitmap);counter.setText("Page "+(p+1)+" / "+total);prev.setEnabled(p>0);next.setEnabled(p<total-1);Ui.prefs().edit().putInt("pdfPage."+id,p).apply();});
+                r.runOnUiThread(()->{if(closed||ticket!=revision){bitmap.recycle();return;}page=p;count=total;image.setImageBitmap(bitmap);pageFrame.addView(ink.layer(InkStore.key(id,"pdf",p,"")),new FrameLayout.LayoutParams(-1,-1));counter.setText("Page "+(p+1)+" / "+total);prev.setEnabled(p>0);next.setEnabled(p<total-1);Ui.prefs().edit().putInt("pdfPage."+id,p).apply();});
             }catch(Exception e){r.runOnUiThread(()->{if(!closed&&ticket==revision)counter.setText("Could not display this PDF.");});}
         });
     }
