@@ -26,7 +26,8 @@ final class ReadingTools {
         button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
         button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
         if(n.archive==null)button(panel,Ui.s(R.string.ui_translate_listen),()->{dialog.dismiss();r.translate();});
-        button(panel,Ui.s(R.string.ui_find_in_this_book),()->{dialog.dismiss();find();});
+        button(panel,Reader.tr("Search book and notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->{dialog.dismiss();find();});
+        button(panel,Reader.tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->{dialog.dismiss();r.dictionary("");});
         button(panel,Ui.s(R.string.ui_bookmarks)+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
         String timer=n.afterSentence?Ui.s(R.string.ui_after_sentence):n.sleepAt==0?Ui.s(R.string.ui_off):Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+Ui.s(R.string.ui_min_left);
         button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
