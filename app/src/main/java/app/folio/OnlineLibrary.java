@@ -1,0 +1,78 @@
+package app.folio;
+
+import android.os.Bundle;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static app.folio.Reader.*;
+
+/** Browse complete available result pages, without loading a whole remote catalog at once. */
+final class OnlineLibrary extends FolioScreen {
+    final Reader r;final ExecutorService executor=Executors.newSingleThreadExecutor();
+    int source=0,revision;String language="",query="",cursor="";boolean loading,closed;
+    Future<?> task;EditText search;TextView sourceButton,languageButton,status,more;LinearLayout rows;ScrollView scroll;
+    final Set<String> seen=new HashSet<>();
+    OnlineLibrary(Reader r){super(r);this.r=r;}
+    @Override protected void onCreate(Bundle b){
+        super.onCreate(b);LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
+        if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(16),i.top+r.dp(12),i.right+r.dp(16),i.bottom+r.dp(12));return in;});
+        LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Online library",26,INK,true));head.addView(r.actionButton("Back",this::dismiss,false));
+        sourceButton=r.actionButton(OnlineCatalog.NAMES[0]+" ▾",this::chooseSource,false);root.addView(sourceButton,-1,-2);
+        LinearLayout input=r.box(false);root.addView(input,-1,-2);search=Controls.input(r);search.setSingleLine(true);search.setHint("Title, author or topic");search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);r.flex(input,search);
+        input.addView(r.actionButton("Search",this::restart,true));search.setOnEditorActionListener((v,i,event)->{restart();return true;});
+        languageButton=r.actionButton("All languages ▾",this::chooseLanguage,false);root.addView(languageButton,-1,-2);
+        status=r.label("",14,MUTED,false);r.pad(status,0,7);root.addView(status,-1,-2);
+        scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        more=r.actionButton("Load more",()->load(false),false);root.addView(more,-1,-2);more.setVisibility(View.GONE);
+        setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();restart();
+    }
+    void chooseSource(){new FolioSheet.Builder(r).setTitle("Book catalog").setSingleChoiceItems(OnlineCatalog.NAMES,source,(d,i)->{source=i;language=i==1?"en":"";sourceButton.setText(OnlineCatalog.NAMES[i]+" ▾");languageButton.setVisibility(i<2?View.VISIBLE:View.GONE);languageButton.setText(language.isEmpty()?"All languages ▾":Languages.label(language)+" ▾");restart();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
+    void chooseLanguage(){
+        ArrayList<String> codes=new ArrayList<>(Arrays.asList(OnlineCatalog.WIKI_LANGS));if(source==0)codes.add(0,"");
+        String[] labels=new String[codes.size()];for(int i=0;i<codes.size();i++)labels[i]=codes.get(i).isEmpty()?"All languages":Languages.label(codes.get(i));
+        new FolioSheet.Builder(r).setTitle("Book language").setSingleChoiceItems(labels,Math.max(0,codes.indexOf(language)),(d,i)->{language=codes.get(i);languageButton.setText(labels[i]+" ▾");restart();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void restart(){
+        String value=search.getText().toString().trim();if(value.length()>180){status.setText("Use a shorter search.");return;}
+        if(task!=null)task.cancel(true);revision++;loading=false;query=value;cursor="";seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
+        search.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
+        if(source==3&&query.isEmpty()){status.setText("Enter a title or author. Open Library lists editions; availability depends on the provider.");more.setVisibility(View.GONE);return;}load(true);
+    }
+    void load(boolean initial){
+        if(closed||loading)return;loading=true;int ticket=++revision,provider=source;String q=query,lang=language,start=cursor;
+        status.setText("Loading "+OnlineCatalog.NAMES[source]+"…");more.setEnabled(false);more.setVisibility(View.GONE);
+        task=executor.submit(()->{
+            OnlineCatalog.Page page=null;try{page=OnlineCatalog.load(provider,q,lang,start);}catch(Exception ignored){}
+            final OnlineCatalog.Page found=page;
+            r.runOnUiThread(()->{
+                if(closed||ticket!=revision||r.isDestroyed())return;loading=false;more.setEnabled(true);
+                if(found==null){status.setText("Could not load catalog. Check your connection.");more.setText("Retry");more.setVisibility(View.VISIBLE);return;}
+                for(BookSource b:found.books)if(seen.add(b.id))card(b);
+                cursor=found.next.equals(start)?"":found.next;
+                status.setText(seen.size()+" results loaded"+(source==1?" · Wikisource texts":source==3?" · Edition listings":""));
+                more.setText("Load more");more.setVisibility(cursor.isEmpty()?View.GONE:View.VISIBLE);
+                if(seen.isEmpty()&&cursor.isEmpty())status.setText("No matching results. Try a different search.");
+            });
+        });
+    }
+    void card(BookSource b){
+        LinearLayout card=r.box(true);r.pad(card,12,10);GlassUI.raised(r,card,20);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(8);rows.addView(card,lp);
+        card.addView(r.label(b.title,19,INK,true));if(!b.author.isEmpty())card.addView(r.label(b.author,14,MUTED,false));
+        if(!b.lang.isEmpty())card.addView(r.label(Languages.label(b.lang),13,MUTED,false));
+        if(b.id.startsWith("ol:")){
+            card.addView(r.actionButton("Find downloadable editions",()->{source=0;language="";sourceButton.setText(OnlineCatalog.NAMES[0]+" ▾");languageButton.setVisibility(View.VISIBLE);languageButton.setText("All languages ▾");search.setText(b.title);restart();},true),-1,-2);
+            card.addView(r.actionButton("Check availability",()->Discover.openExternal(r,"https://openlibrary.org"+b.id.substring(3)),false),-1,-2);return;
+        }
+        String id=Ui.prefs().getString("catalog."+b.id,null);
+        boolean saved=id!=null&&r.getSharedPreferences("books",0).contains(id)&&new File(r.getFilesDir(),id).isFile();
+        card.addView(r.actionButton(saved?"Read":"Download",()->{
+            if(saved){dismiss();r.openReader();r.n.open(id);}
+            else{DownloadWork.book(r,b);Ui.notifyUser("Added to downloads");r.downloads();}
+        },true),-1,-2);
+    }
+    @Override public void dismiss(){closed=true;revision++;if(task!=null)task.cancel(true);executor.shutdownNow();super.dismiss();}
+}
