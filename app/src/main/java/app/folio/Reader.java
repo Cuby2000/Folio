@@ -113,14 +113,16 @@ public class Reader extends Activity {
         });
         navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
         LinearLayout top=box(false);readerTop=top;pad(top,15,8);root.addView(top,-1,-2);
-        TextView name=label("Folio",26,INK,true);name.setTypeface(display);flex(top,name);
         TextView menu=actionButton(tr("Home","Inicio","Acasă","Accueil"),this::homeMenu,false);top.addView(menu);
         top.addView(new Space(this),dp(8),1);
-        TextView lib=actionButton(tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),this::library,false);top.addView(lib);
+        TextView name=label("Folio",26,INK,true);name.setTypeface(display);name.setGravity(Gravity.CENTER);flex(top,name);
+        top.addView(actionButton(tr("Tools","Herramientas","Instrumente","Outils"),this::allTools,false));
         LinearLayout shortcuts=box(false);readerShortcuts=shortcuts;pad(shortcuts,15,3);root.addView(shortcuts,-1,-2);
         translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
         shortcuts.addView(new Space(this),dp(8),1);
-        flex(shortcuts,actionButton(tr("Text size","Tamaño","Mărime text","Taille du texte"),this::appearance,false));
+        flex(shortcuts,actionButton(tr("Notes","Notas","Notițe","Notes"),()->notes.open(Notebook.LIST),false));
+        shortcuts.addView(new Space(this),dp(8),1);
+        flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
         ink.onMode=on->{int visibility=on||focusedReading?View.GONE:View.VISIBLE;readerTop.setVisibility(visibility);readerShortcuts.setVisibility(visibility);readerPanel.setVisibility(visibility);showControls.setVisibility(!on&&focusedReading?View.VISIBLE:View.GONE);};root.addView(ink.bar,-1,-2);
         showControls=actionButton(tr("Show controls","Mostrar controles","Arată comenzile","Afficher les commandes"),this::focusReading,false);root.addView(showControls,-1,-2);showControls.setVisibility(View.GONE);
@@ -377,25 +379,25 @@ public class Reader extends Activity {
         return "";
     }
     void allTools(){
-        if(n==null||busy||n.loading||n.making)return;
-        String[] labels={
-            tr("Import a folder or several files","Importar varios archivos","Importă mai multe fișiere","Importer plusieurs fichiers"),
-            Ui.s(R.string.ui_paste_text),
-            tr("Find this book in another language","Buscar este libro en otro idioma","Caută cartea în altă limbă","Chercher ce livre dans une autre langue"),
-            Ui.s(R.string.notes),tr("Search book and notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),tr("Bookmarks","Marcadores","Semne de carte","Signets"),
-            tr("Sleep timer","Temporizador","Temporizator","Minuterie"),tr("Go to sentence","Ir a una frase","Mergi la propoziție","Aller à une phrase"),
-            Ui.s(R.string.settings),tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio")};
-        new FolioSheet.Builder(this).setTitle(tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"))
-            .setItems(labels,(d,i)->{
-                switch(i){case 0:Imports.prompt(this);break;case 1:pasteText();break;
-                    case 2:Discover.editions(this,n.books.getString(n.family(n.id),n.title));break;
-                    case 3:notes.open(Notebook.LIST);break;
-                    case 4:openReader();new ReadingTools(this).find();break;
-                    case 5:openReader();new ReadingTools(this).bookmarks();break;
-                    case 6:new ReadingTools(this).timer();break;
-                    case 7:openReader();new ReadingTools(this).go();break;
-                    case 8:tools();break;case 9:help();break;}
-            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        if(n==null||busy||n.loading||n.making)return;openReader();
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        labels.add("Chapters / sections");actions.add(this::sections);
+        labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
+        labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
+        labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
+        labels.add("Drawings");actions.add(this::drawings);
+        labels.add("Dictionary");actions.add(()->dictionary(""));
+        labels.add("Vocabulary");actions.add(this::vocabulary);
+        if(n.archive==null){labels.add("Translate book");actions.add(this::translate);
+            labels.add("Compare translations");actions.add(this::compareTranslation);
+            labels.add("Other language editions");actions.add(()->Discover.editions(this,n.books.getString(n.family(n.id),n.title)));}
+        labels.add("Study this book");actions.add(()->new StudyScreen(this).show());
+        if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book)){labels.add("Original PDF");actions.add(this::originalPdf);}
+        labels.add("Sleep timer");actions.add(()->new ReadingTools(this).timer());
+        labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
+        labels.add("Focus reading");actions.add(this::focusReading);
+        labels.add("Reading settings");actions.add(this::tools);
+        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -404,13 +406,6 @@ public class Reader extends Activity {
     void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
     ThemeStudio themeStudio;
     void interfaceStyle(){if(themeStudio!=null&&themeStudio.isShowing())return;themeStudio=new ThemeStudio(this);themeStudio.show();}
-    void interfaceMode(){
-        boolean simple=Ui.prefs().getBoolean("simpleHome",false);
-        new FolioSheet.Builder(this).setTitle("Interface mode").setSingleChoiceItems(new String[]{"Simple — larger buttons","Full — all shortcuts"},simple?0:1,(d,i)->{
-            Ui.prefs().edit().putBoolean("simpleHome",i==0).apply();
-            if(home!=null){navigationRoot.removeView(home);home=null;}showHomeNow();
-        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-    }
     void focusReading(){
         if(n==null||n.loading)return;openReader();focusedReading=!focusedReading;
         readerTop.setVisibility(focusedReading?View.GONE:View.VISIBLE);readerShortcuts.setVisibility(focusedReading?View.GONE:View.VISIBLE);
@@ -465,8 +460,8 @@ public class Reader extends Activity {
         if(active!=0)outer.addView(new NavigationMini(this),-1,-2);
         LinearLayout bar=box(false);pad(bar,4,4);GlassUI.floatBar(this,bar);
         outer.addView(bar,-1,-2);
-        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir"),tr("Notes","Notas","Notițe","Notes"),tr("More","Más","Mai multe","Plus")};
-        String[] symbols={"Home","Library","Search","Note","More"};
+        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir")};
+        String[] symbols={"Home","Library","Search"};
         for(int i=0;i<names.length;i++){
             final int dest=i;boolean chosen=i==active;
             LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(54));
@@ -477,19 +472,13 @@ public class Reader extends Activity {
             TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;case 3:notes.open(Notebook.LIST);break;case 4:moreMenu();break;default:break;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
         return outer;
     }
     void findVoices(String query){voices();if(picker!=null&&picker.isShowing())picker.searchFor(query);}
-    void customizeShortcuts(){
-        List<FeatureGuide.Feature> features=FeatureGuide.features(this);LinearLayout panel=box(true);ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);
-        Set<String> selected=new HashSet<>(Ui.prefs().getStringSet("homeShortcuts",Collections.emptySet()));
-        for(FeatureGuide.Feature f:features){CheckBox cb=new CheckBox(this);cb.setText(f.title);cb.setMinHeight(dp(48));cb.setChecked(selected.contains(f.id));cb.setOnCheckedChangeListener((v,on)->{if(on)selected.add(f.id);else selected.remove(f.id);});panel.addView(cb,-1,-2);}
-        new FolioSheet.Builder(this).setTitle("Home shortcuts").setView(sc).setPositiveButton("Save",(d,i)->{Ui.prefs().edit().putStringSet("homeShortcuts",selected).apply();if(home!=null){navigationRoot.removeView(home);home=null;}showHomeNow();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-    }
     void backup(){new FolioSheet.Builder(this).setTitle("Backup and restore").setItems(new String[]{"Export backup","Restore backup"},(d,i)->{if(i==0)BackupTools.export(this);else BackupTools.chooseRestore(this);}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
     void bookTrash(){
         if(n==null)return;SharedPreferences trash=getSharedPreferences("bookTrash",0);ArrayList<String> keys=new ArrayList<>(trash.getAll().keySet());Collections.sort(keys);
@@ -503,9 +492,10 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Theme studio\nPersonalize colors and glass","Settings","Explore all features / Ask Folio","Choose a voice","Dictionary","Vocabulary notebook","Study this book","Downloads","Language resources","Saved audiobooks","Art & textures","Simple / full mode","Customize shortcuts","Backup and restore","Storage","Recently removed books","Diagnostics","Check for updates","All reading tools"};
-        Runnable[] actions={this::interfaceStyle,this::tools,this::help,this::voices,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::downloads,this::languageResources,this::audioLibrary,this::visuals,this::interfaceMode,this::customizeShortcuts,this::backup,this::storageSummary,this::bookTrash,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::allTools};
-        new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        String[] items={"Appearance / Theme studio","App language","Downloads","Offline language resources","Art & textures","Backup and restore","Storage","Recently removed books","Help and tutorial","Diagnostics","Check for updates"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::languageResources,this::visuals,this::backup,this::storageSummary,this::bookTrash,this::help,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases")};
+        // A single Settings destination; book-specific actions stay in Reading tools.
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
     Typeface readingFace(int i){
@@ -684,8 +674,8 @@ public class Reader extends Activity {
     void add(){
         if(n==null || busy || n.making)return;
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
-            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books)},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else discover("");
+            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Import multiple files"},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)discover("");else Imports.prompt(this);
             }).show();
     }
     void pickFile(){
