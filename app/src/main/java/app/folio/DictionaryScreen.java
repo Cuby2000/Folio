@@ -22,7 +22,7 @@ final class DictionaryScreen extends FolioScreen {
     Spinner language;
     java.util.List<String> codes;
     TextView download;
-    TextView answer,status,source;
+    TextView answer,status,source,saveWord;
     int generation;
     DictionaryScreen(Reader r,String initial){super(r);this.r=r;this.initial=initial;}
     @Override protected void onCreate(Bundle b){
@@ -52,6 +52,7 @@ final class DictionaryScreen extends FolioScreen {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         answer=r.label("",18,INK,false);answer.setTextIsSelectable(true);answer.setLineSpacing(r.dp(4),1.1f);content.addView(answer,-1,-2);
         source=r.actionButton("Wiktionary · CC BY-SA",()->{},false);source.setVisibility(View.GONE);content.addView(source,-1,-2);
+        saveWord=r.actionButton("Save to vocabulary",()->{},false);saveWord.setVisibility(View.GONE);content.addView(saveWord,-1,-2);
         setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();
         if(initial!=null&&!initial.trim().isEmpty())lookup();
     }
@@ -66,7 +67,7 @@ final class DictionaryScreen extends FolioScreen {
         String url="https://"+lang+".wiktionary.org/wiki/"+android.net.Uri.encode(word);
         int token=++generation;
         r.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);
-        status.setText(tr("Searching…","Buscando…","Se caută…","Recherche…"));answer.setText("");source.setVisibility(View.GONE);
+        status.setText(tr("Searching…","Buscando…","Se caută…","Recherche…"));answer.setText("");source.setVisibility(View.GONE);saveWord.setVisibility(View.GONE);
         worker.execute(()->{
             String result=null;boolean offline=false;String error=null;
             File dir=new File(r.getApplicationContext().getFilesDir(),"dictionary");
@@ -85,7 +86,7 @@ final class DictionaryScreen extends FolioScreen {
                 if(!isShowing()||token!=generation||r.isDestroyed())return;
                 if(text==null){status.setText(problem!=null?problem:tr("No entry found in this language. Try the base form or another language.","No se encontró una entrada. Prueba la forma básica u otro idioma.","Nu s-a găsit cuvântul.","Aucune entrée. Essayez une autre forme."));return;}
                 status.setText(cached?tr("Offline entry","Entrada sin conexión","Intrare offline","Entrée hors ligne"):"Wiktionary · "+lang.toUpperCase(Locale.ROOT));refreshDownload();
-                answer.setText(text);source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,url));
+                answer.setText(text);saveWord.setVisibility(View.VISIBLE);saveWord.setOnClickListener(v->VocabularyScreen.save(r,lang,word,text));source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,url));
             });
         });
     }
