@@ -40,8 +40,7 @@ final class Bookshelf extends FolioScreen {
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
         TextView heading=r.label(Ui.s(R.string.ui_my_library),29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
-        TextView close=r.label(Ui.s(R.string.ui_reader),15,INK,true);r.pad(close,8,15);
-        close.setOnClickListener(v->dismiss());top.addView(close);
+        TextView close=r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(close);
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
@@ -115,7 +114,7 @@ final class Bookshelf extends FolioScreen {
     private void feature(){
         String id=n.id;
         LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
-        list.addView(card,-1,-2);card.setOnClickListener(v->dismiss());
+        list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.openReader();});
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
         TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
         actions(tools,id,true);
@@ -125,7 +124,7 @@ final class Bookshelf extends FolioScreen {
         TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         playingStatus=r.label("",13,0xffd9dfed,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
-        playingIcon=r.icon(core,"Play",54,0xffffca96,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();}});
+        playingIcon=r.icon(core,"Play",54,0xffffca96,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
         FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff495873,4));card.addView(meter,-1,r.dp(5));
         gauge=new View(r);gauge.setBackground(r.round(0xffffca96,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
@@ -159,8 +158,8 @@ final class Bookshelf extends FolioScreen {
         LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
         TextView name=r.label(title,17,INK,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
-        card.setOnClickListener(v->{dismiss();if(!key.equals(n.id))n.open(key);});
-        r.icon(core,"Play",48,MINT,INK,()->{dismiss();if(key.equals(n.id))n.play();else n.open(key,true);});
+        card.setOnClickListener(v->{dismiss();r.openReader();if(!key.equals(n.id))n.open(key);});
+        r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.openReader();if(key.equals(n.id))n.play();else n.open(key,true);});
         LinearLayout footer=r.box(false);card.addView(footer,-1,-2);
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
@@ -181,7 +180,7 @@ final class Bookshelf extends FolioScreen {
         new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
             .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list)+" "+Ui.s(R.string.note_retained))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_remove_81),(d,i)->{
-                if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}
+                if(key.equals(n.id)){dismiss();r.openReader();n.open(Narrator.SAMPLE);}
                 n.books.edit().remove(key).apply();
                 android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);
                 for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done.","marks."})e.remove(prefix+key);
