@@ -59,7 +59,7 @@ final class Discover extends FolioScreen {
         TextView title=r.label(s(R.string.ui_discover),30,INK,true);title.setTypeface(r.display);r.flex(head,title);
         title.setSingleLine();title.setAutoSizeTextTypeUniformWithConfiguration(16,30,1,2);
         TextView more=r.chip(s(R.string.ui_sources),this::sources);more.setBackgroundColor(PAPER);head.addView(more);
-        r.icon(head,"Close",48,0,INK,this::dismiss);
+        head.addView(r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         LinearLayout search=r.box(false);search.setBackground(r.round(Color.WHITE,16));r.pad(search,4,4);
         root.addView(search,-1,-2);
         root.setFocusableInTouchMode(true);root.requestFocus();
@@ -96,7 +96,7 @@ final class Discover extends FolioScreen {
         LinearLayout status=r.box(false);transfer.addView(status,-1,-2);
         notice=r.label("",14,Color.WHITE,true);notice.setMaxLines(3);notice.setEllipsize(TextUtils.TruncateAt.END);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);r.flex(status,notice);
-        open=r.chip(s(R.string.ui_open),()->{if(lastSaved!=null){dismiss();n.open(lastSaved);}});
+        open=r.chip(s(R.string.ui_open),()->{if(lastSaved!=null){dismiss();r.openReader();n.open(lastSaved);}});
         status.addView(open);
         meter=new Controls.Meter(r,true);transfer.addView(meter,-1,r.dp(12));meter.setIndeterminate(true);
         submit();
@@ -358,7 +358,7 @@ final class Discover extends FolioScreen {
         if(field.hasFocus()){field.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);status();}
         if(fetching){n.message(Ui.s(R.string.ui_a_book_is_already_downloading));return;}
         String known=saved(b);
-        if(known!=null){dismiss();n.open(known);return;}
+        if(known!=null){dismiss();r.openReader();n.open(known);return;}
         fetching=true;action.setEnabled(false);field.setEnabled(false);
         transfer.setVisibility(View.VISIBLE);open.setVisibility(View.GONE);meter.setVisibility(View.VISIBLE);
         notice.setText((b.id.startsWith("pmc:")?Reader.tr("Downloading full article: ","Descargando artículo: ","Se descarcă articolul: ","Téléchargement de l’article : "):b.included()?Ui.s(R.string.ui_opening_261):b.wiki()?Ui.s(R.string.ui_getting_wikisource_edition_of):Ui.s(R.string.ui_checking_both_download_servers_for))+b.title+"…");
@@ -373,7 +373,7 @@ final class Discover extends FolioScreen {
                 n.prefs.edit().putLong("acquired."+b.id,System.currentTimeMillis()).putString("catalog."+b.id,key).putString("lang."+key,b.lang.split(",")[0]).apply();
                 n.main.post(()->{
                     if(!isShowing())return;
-                    if(b.included()){dismiss();n.open(key);return;}
+                    if(b.included()){dismiss();r.openReader();n.open(key);return;}
                     fetching=false;field.setEnabled(true);action.setEnabled(true);status();
                     lastSaved=key;meter.setVisibility(View.GONE);open.setVisibility(View.VISIBLE);
                     notice.setText(s(R.string.book_saved)+"\n"+b.title);
