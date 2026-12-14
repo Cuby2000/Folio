@@ -132,14 +132,67 @@ final class Discover extends FolioScreen {
         catch(android.content.ActivityNotFoundException e){r.n.message(Ui.s(R.string.ui_no_browser_available_242));}
     }
     static void editions(Reader r,String title){
-        String[] codes={"","eng","spa","ron","fra","deu","ita","por","ara","rus","zho","jpn","hin"};
+        String[] codes={"","eng","spa","rum","fre","ger","ita","por","ara","rus","chi","jpn","hin"};
         String[] labels=new String[codes.length];labels[0]=Reader.tr("All languages","Todos los idiomas","Toate limbile","Toutes les langues");
         String[] display={"","en","es","ro","fr","de","it","pt","ar","ru","zh","ja","hi"};
         for(int i=1;i<codes.length;i++)labels[i]=Ui.language(display[i]);
         new FolioSheet.Builder(r).setTitle(Reader.tr("Find editions in another language","Buscar ediciones en otro idioma","Caută ediții în altă limbă","Chercher des éditions dans une autre langue"))
-            .setMessage(Reader.tr("Opens Open Library. Some editions can only be borrowed.","Abre Open Library. Algunas ediciones solo se pueden pedir prestadas.","Deschide Open Library. Unele ediții se pot doar împrumuta.","Ouvre Open Library. Certaines éditions sont uniquement empruntables."))
-            .setItems(labels,(d,i)->openExternal(r,"https://openlibrary.org/search?q="+android.net.Uri.encode(title+(i==0?"":" language:"+codes[i]))))
+            .setItems(labels,(d,i)->findEditions(r,title,codes[i],display[i]))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    static void findEditions(Reader r,String title,String code,String language){
+        String query=title+(code.isEmpty()?"":" language:"+code);
+        String browser="https://openlibrary.org/search?q="+android.net.Uri.encode(query);
+        FolioSheet waiting=new FolioSheet.Builder(r).setTitle("Open Library")
+            .setMessage(Reader.tr("Finding editions…","Buscando ediciones…","Se caută ediții…","Recherche d’éditions…"))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new Thread(()->{
+            ArrayList<String> names=new ArrayList<>(),keys=new ArrayList<>(),titles=new ArrayList<>();
+            try{
+                String url="https://openlibrary.org/search.json?limit=10&q="+BookSource.encode(query)+
+                    "&fields=key,title,author_name,editions,editions.key,editions.title,editions.language,editions.ebook_access";
+                org.json.JSONArray docs=new org.json.JSONObject(BookSource.get(url,2000000,15000)).getJSONArray("docs");
+                for(int i=0;i<docs.length();i++){
+                    org.json.JSONObject work=docs.getJSONObject(i),ed=work.optJSONObject("editions");
+                    if(ed==null)continue;
+                    org.json.JSONArray list=ed.optJSONArray("docs");
+                    if(list==null)continue;
+                    for(int j=0;j<list.length();j++){
+                        org.json.JSONObject item=list.getJSONObject(j);String key=item.optString("key"),name=item.optString("title");
+                        if(!key.matches("/books/OL[0-9]+M")||name.isEmpty()||keys.contains(key))continue;
+                        org.json.JSONArray langs=item.optJSONArray("language");
+                        boolean match=code.isEmpty();
+                        if(langs!=null)for(int k=0;k<langs.length();k++)if(code.equals(langs.optString(k)))match=true;
+                        if(!match)continue;
+                        String access=item.optString("ebook_access");
+                        String note="public".equals(access)?Reader.tr("Public ebook","Libro público","Carte publică","Livre public"):
+                            "borrowable".equals(access)?Reader.tr("Borrow from library","Préstamo de biblioteca","Împrumut","Emprunt"):Reader.tr("Check availability","Ver disponibilidad","Verifică disponibilitatea","Vérifier la disponibilité");
+                        org.json.JSONArray authors=work.optJSONArray("author_name");
+                        names.add(name+"\n"+(authors==null?"":authors.optString(0)+" · ")+note);
+                        keys.add(key);titles.add(name);
+                    }
+                }
+            }catch(Exception ignored){}
+            r.runOnUiThread(()->{
+                if(r.isDestroyed()||r.isFinishing()||!waiting.isShowing())return;
+                waiting.dismiss();
+                if(names.isEmpty()){
+                    new FolioSheet.Builder(r).setTitle("Open Library")
+                        .setMessage(Reader.tr("No matching editions returned. Try the full catalog in your browser.","No se encontraron ediciones. Prueba el catálogo en el navegador.","Nu s-au găsit ediții. Încearcă în browser.","Aucune édition trouvée. Essayez le catalogue dans le navigateur."))
+                        .setPositiveButton("Open Library",(d,i)->openExternal(r,browser)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();return;
+                }
+                new FolioSheet.Builder(r).setTitle(Reader.tr("Matching editions","Ediciones encontradas","Ediții găsite","Éditions trouvées"))
+                    .setItems(names.toArray(new String[0]),(d,i)->{
+                        new FolioSheet.Builder(r).setTitle(titles.get(i))
+                            .setItems(new String[]{Reader.tr("Search free downloads in Folio","Buscar descargas libres en Folio","Caută descărcări libere în Folio","Chercher des téléchargements libres dans Folio"),"Open Library"},(dialog,j)->{
+                                if(j==1){openExternal(r,"https://openlibrary.org"+keys.get(i));return;}
+                                if(r.discover!=null&&r.discover.isShowing())r.discover.dismiss();
+                                r.discover(titles.get(i));
+                                if(r.discover!=null&&r.discover.isShowing()){r.discover.languageFilter=language;r.discover.updateFilters();r.discover.submit();}
+                            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                    }).setNeutralButton("Open Library",(d,i)->openExternal(r,browser)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            });
+        },"Open Library editions").start();
     }
     void sources(){
         if(fetching)return;
