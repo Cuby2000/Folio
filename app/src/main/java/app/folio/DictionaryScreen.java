@@ -74,9 +74,10 @@ final class DictionaryScreen extends FolioScreen {
             File file=new File(dir,java.util.UUID.nameUUIDFromBytes((lang+"\n"+word).getBytes(StandardCharsets.UTF_8))+".txt");
             try{
                 result=DictionaryPack.lookup(r,lang,word);offline=result!=null;
+                if(result==null&&file.isFile()&&file.length()<=100000){try{result=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);if(result.trim().isEmpty())result=null;else offline=true;}catch(IOException ignored){}}
                 if(result==null)result=fetch(lang,word);
                 if(result==null&&!word.equals(word.toLowerCase(Locale.ROOT)))result=fetch(lang,word.toLowerCase(Locale.ROOT));
-                if(result!=null){try{dir.mkdirs();Files.write(file.toPath(),result.getBytes(StandardCharsets.UTF_8));}catch(IOException ignored){}}
+                if(result!=null&&!offline){try{dir.mkdirs();File temp=File.createTempFile("entry-",".tmp",dir);try{Files.write(temp.toPath(),result.getBytes(StandardCharsets.UTF_8));Files.move(temp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}finally{temp.delete();}}catch(IOException ignored){}}
             }catch(Exception e){
                 try{if(file.isFile()){result=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);offline=true;}}catch(IOException ignored){}
                 if(result==null)error=tr("Could not connect. Check your internet.","No se pudo conectar. Comprueba internet.","Verifică internetul.","Vérifiez votre connexion.");
