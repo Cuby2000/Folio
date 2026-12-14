@@ -32,7 +32,7 @@ final class OriginalPdf extends FolioScreen {
         setContentView(root);open(Ui.prefs().getInt("pdfPage."+id,0));
     }
     void open(int requested){
-        if(closed)return;int ticket=++revision;prev.setEnabled(false);next.setEnabled(false);ink.setDrawing(false);ink.reset();if(pageFrame.getChildCount()>1)pageFrame.removeViewAt(1);
+        if(closed)return;int ticket=++revision;prev.setEnabled(false);next.setEnabled(false);ink.setDrawing(false);ink.mode.setEnabled(false);ink.reset();if(pageFrame.getChildCount()>1)pageFrame.removeViewAt(1);
         worker.execute(()->{
             try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);PdfRenderer renderer=new PdfRenderer(fd)){
                 int total=renderer.getPageCount();if(total<1)throw new IOException("Empty PDF");int p=Math.max(0,Math.min(requested,total-1));
@@ -42,7 +42,7 @@ final class OriginalPdf extends FolioScreen {
                     bitmap=Bitmap.createBitmap(Math.max(1,(int)(source.getWidth()*scale)),Math.max(1,(int)(source.getHeight()*scale)),Bitmap.Config.ARGB_8888);
                     bitmap.eraseColor(Color.WHITE);source.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                 }
-                r.runOnUiThread(()->{if(closed||ticket!=revision){bitmap.recycle();return;}page=p;count=total;image.setImageBitmap(bitmap);pageFrame.addView(ink.layer(InkStore.key(id,"pdf",p,"")),new FrameLayout.LayoutParams(-1,-1));counter.setText("Page "+(p+1)+" / "+total);prev.setEnabled(p>0);next.setEnabled(p<total-1);Ui.prefs().edit().putInt("pdfPage."+id,p).apply();});
+                r.runOnUiThread(()->{if(closed||ticket!=revision){bitmap.recycle();return;}page=p;count=total;image.setImageBitmap(bitmap);pageFrame.addView(ink.layer(InkStore.key(id,"pdf",p,"")),new FrameLayout.LayoutParams(-1,-1));ink.mode.setEnabled(true);counter.setText("Page "+(p+1)+" / "+total);prev.setEnabled(p>0);next.setEnabled(p<total-1);Ui.prefs().edit().putInt("pdfPage."+id,p).apply();});
             }catch(Exception e){r.runOnUiThread(()->{if(!closed&&ticket==revision)counter.setText("Could not display this PDF.");});}
         });
     }
