@@ -45,6 +45,9 @@ final class Bookshelf extends Dialog {
         search=new EditText(r);search.setTypeface(r.regular);search.setHint("Search your library");search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
+        TextView discover=r.chip("Discover books  ›",()->{String q=search.getText().toString().trim();dismiss();r.discover(q);});
+        discover.setBackgroundColor(PAPER);discover.setTextColor(ORANGE);
+        discover.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);root.addView(discover,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,"Recent",0);stars=filter(tabs,"★ Saved",1);az=filter(tabs,"A–Z",2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
@@ -95,7 +98,7 @@ final class Bookshelf extends Dialog {
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
             for(String id:ids)book(id);
         }else{
-            String hint=!query.isEmpty()?"No matching titles. Try a shorter search.":mode==1?
+            String hint=!query.isEmpty()?"No local match. Tap Discover books to search the catalogs.":mode==1?
                 "Tap the star on a book to save it here.":"Open a PDF, EPUB or text document, or paste something to listen to.";
             TextView t=r.label(hint,16,MUTED,false);r.pad(t,12,26);t.setGravity(Gravity.CENTER);list.addView(t);
         }

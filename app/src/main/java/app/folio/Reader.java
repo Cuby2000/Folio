@@ -151,6 +151,7 @@ public class Reader extends Activity {
     protected void onDestroy(){
         if(translator!=null && translator.isShowing())translator.dismiss();
         if(recordings!=null && recordings.isShowing())recordings.dismiss();
+        if(discover!=null && discover.isShowing())discover.dismiss();
         if(shelf!=null && shelf.isShowing())shelf.dismiss();
         if(n!=null)n.update=null;
         unbindService(connection);super.onDestroy();
@@ -274,6 +275,13 @@ public class Reader extends Activity {
         if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
         super.onStop();
     }
+    Discover discover;
+    void discover(String query){
+        if(n==null || busy || n.loading || n.making)return;
+        discover=new Discover(this);
+        discover.show();
+        if(!query.isEmpty()){discover.field.setText(query);discover.submit();}
+    }
     Bookshelf shelf;
     void library(){
         if(n==null || busy || n.id==null || n.loading || n.making)return;
@@ -283,8 +291,8 @@ public class Reader extends Activity {
     void add(){
         if(n==null || busy || n.making)return;
         new AlertDialog.Builder(this).setTitle("Add to library")
-            .setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text"},(d,i)->{
-                if(i==0)pickFile();else pasteText();
+            .setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text","Discover books"},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else discover("");
             }).show();
     }
     void pickFile(){

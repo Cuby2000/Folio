@@ -1,8 +1,24 @@
 # Folio for Android
 
-[Download Folio 1.5 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.5/downloads/Folio-1.5.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.4)
+[Download Folio 1.6 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.6/downloads/Folio-1.6.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.5)
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.5 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.6 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+
+## Discover books in Folio 1.6
+
+Open **Library → Discover books** or **+ → Discover books**. Browse 55 picks across self-help, memoirs, stories and ideas. Three complete books are included for offline reading. Listening requires a previously downloaded voice or an installed Android voice.
+
+- [As a Man Thinketh](https://www.gutenberg.org/ebooks/4507) by James Allen
+- [Narrative of the Life of Frederick Douglass, an American Slave](https://www.gutenberg.org/ebooks/23) by Frederick Douglass
+- [The Adventures of Sherlock Holmes](https://www.gutenberg.org/ebooks/1661) by Arthur Conan Doyle
+
+Enter a title or author and tap **Search**. Discover searches a bundled [Project Gutenberg catalog](https://www.gutenberg.org/ebooks/offline_catalogs.html) with 78,518 text entries and sends the query to [Gutendex](https://gutendex.com/) and [English Wikisource](https://en.wikisource.org/). The local library search stays private until you choose Discover. Gutenberg and Gutendex share edition IDs, so duplicates appear once. Wikisource searches by title. Results arrive independently and may include index pages or editions without downloadable text. Tap an availability warning to search again.
+
+Tap one edition to save it to your library and open it. For Gutenberg editions, Folio requests the same text from www.gutenberg.org and gutenberg.pglaf.org in parallel. Both can use mobile data. The first complete response with matching book number and text markers wins. Wikisource uses its own [EPUB export service](https://ws-export.wmcloud.org/). If the download fails, tap **Retry** or pick another edition. Saved copies work offline and can be translated, narrated and removed like imported files. Removing a starter book from the library leaves its bundled copy available in Discover.
+
+WeLib disallows automated search and downloads in its [site guidance](https://welib.org/robots.txt). **Discover → Sources** offers a browser shortcut and **Open file** for manual imports. Check copyright in your location before downloading or sharing. The three bundled Project Gutenberg texts retain the complete original files and licenses in compressed form. The reader skips their distribution notices during narration.
+
+The index and starter books are already in the repository. To rebuild them, run `python3 tools/books.py /tmp/folio-books` with a fresh cache. The catalog changes over time. `tests/BooksTest.java` checks featured IDs, complete starter texts, malformed downloads, search, fallback and failure. The optional live test takes a directory with Gutendex and Wikisource sample JSON files named gut and ws3 and uses a desktop org.json implementation.
 
 ## New in Folio 1.5
 
