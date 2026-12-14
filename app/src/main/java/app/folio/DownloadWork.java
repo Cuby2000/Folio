@@ -139,7 +139,7 @@ public final class DownloadWork extends Worker {
                 if(saved!=null&&c.getSharedPreferences("books",0).contains(saved)&&new File(c.getFilesDir(),saved).isFile())result=saved;
                 else{
                     String text=b.included()?b.body(Documents.read(new GZIPInputStream(c.getAssets().open("books/"+id+".pack")),2000000)):
-                        id.startsWith("pmc:")?ResearchSource.text(b):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();
+                        id.startsWith("pmc:")?ResearchSource.text(b):id.startsWith("se:")?StandardCatalog.text(b,c.getCacheDir()):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();
                     if(isStopped()||Thread.currentThread().isInterrupted())return Result.retry();
                     if(c.getFilesDir().getUsableSpace()<text.length()*4L+1000000L)throw new IOException("Not enough free storage");
                     result=Documents.save(c,title,text);
