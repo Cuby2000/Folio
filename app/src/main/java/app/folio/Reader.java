@@ -124,7 +124,7 @@ public class Reader extends Activity {
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
-        ink.onMode=on->{int visibility=on||focusedReading?View.GONE:View.VISIBLE;readerTop.setVisibility(visibility);readerShortcuts.setVisibility(visibility);readerPanel.setVisibility(visibility);showControls.setVisibility(!on&&focusedReading?View.VISIBLE:View.GONE);};root.addView(ink.bar,-1,-2);
+        ink.onMode=on->{ink.bar.setVisibility(on?View.VISIBLE:View.GONE);int visibility=on||focusedReading?View.GONE:View.VISIBLE;readerTop.setVisibility(visibility);readerShortcuts.setVisibility(visibility);readerPanel.setVisibility(visibility);showControls.setVisibility(!on&&focusedReading?View.VISIBLE:View.GONE);};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         showControls=actionButton(tr("Show controls","Mostrar controles","Arată comenzile","Afficher les commandes"),this::focusReading,false);root.addView(showControls,-1,-2);showControls.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -385,7 +385,7 @@ public class Reader extends Activity {
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
-        labels.add("Drawings");actions.add(this::drawings);
+        if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
         labels.add("Dictionary");actions.add(()->dictionary(""));
         labels.add("Vocabulary");actions.add(this::vocabulary);
         if(n.archive==null){labels.add("Translate book");actions.add(this::translate);
@@ -492,10 +492,17 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance / Theme studio","App language","Downloads","Offline language resources","Art & textures","Backup and restore","Storage","Recently removed books","Help and tutorial","Diagnostics","Check for updates"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::languageResources,this::visuals,this::backup,this::storageSummary,this::bookTrash,this::help,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases")};
+        String[] items={"Appearance / Theme studio","App language","Downloads","Download & backup preferences","Offline language resources","Art & textures","Backup and restore","Storage","Recently removed books","Help and tutorial","Diagnostics","Check for updates"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::appPreferences,this::languageResources,this::visuals,this::backup,this::storageSummary,this::bookTrash,this::help,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases")};
         // A single Settings destination; book-specific actions stay in Reading tools.
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void appPreferences(){
+        LinearLayout panel=box(true);
+        for(String[] item:new String[][]{{"wifiDownloads","New downloads on Wi-Fi only","false"},{"localBackup","Automatic local backups","true"}}){
+            Switch sw=Controls.toggle(this);sw.setText(item[1]);sw.setTextColor(INK);sw.setTextSize(16);sw.setMinHeight(dp(56));sw.setChecked(Ui.prefs().getBoolean(item[0],Boolean.parseBoolean(item[2])));sw.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(item[0],on).apply());panel.addView(sw,-1,-2);
+        }
+        new FolioSheet.Builder(this).setTitle("Download & backup preferences").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
     Typeface readingFace(int i){
@@ -564,7 +571,7 @@ public class Reader extends Activity {
         if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
         else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
         if(wordSelection!=null)wordSelection.finish();
-        body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
+        body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null&&ink.drawing?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
