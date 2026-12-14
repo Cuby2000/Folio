@@ -41,7 +41,17 @@ final class NoteStore {
         }
     }
     private File file(Entry e){return new File(root,e.key()+".note");}
-    void delete(Entry e)throws IOException{Files.deleteIfExists(file(e).toPath());}
+    void delete(Entry e)throws IOException{
+        File active=file(e);if(!active.isFile())return;
+        File trash=new File(root,"trash");if(!trash.isDirectory()&&!trash.mkdirs())throw new IOException("Storage unavailable");
+        Files.move(active.toPath(),new File(trash,active.getName()).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
+    List<Entry> removed(){List<Entry> entries=new ArrayList<>();File[] files=new File(root,"trash").listFiles((d,n)->n.endsWith(".note"));if(files!=null)for(File f:files)try{entries.add(read(f));}catch(IOException ignored){}return entries;}
+    void restore(Entry e)throws IOException{
+        File active=file(e),old=new File(new File(root,"trash"),active.getName());
+        if(active.exists())throw new IOException("A newer note already exists");
+        Files.move(old.toPath(),active.toPath(),StandardCopyOption.ATOMIC_MOVE);
+    }
     void save(Entry e)throws IOException{
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Storage unavailable");
         File temp=File.createTempFile("edit",".tmp",root);
@@ -66,7 +76,7 @@ final class NoteStore {
             if(length<0||length>200000||color<0||color>2||pos<BOOK)throw new IOException("Invalid note");
             byte[] bytes=new byte[length];in.readFully(bytes);
             Entry e=new Entry(book,title,pos,quote,new String(bytes,StandardCharsets.UTF_8),color,time);
-            if(!file(e).equals(f))throw new IOException("Mismatched note");
+            if(!file(e).getName().equals(f.getName()))throw new IOException("Mismatched note");
             return e;
         }
     }
