@@ -12,8 +12,6 @@ public final class Ui extends Application {
     private static Ui app;
     private static volatile Context strings;
     private static final String[] codes={"","en","es","ro","fr"};
-    private static final ExecutorService downloads=Executors.newSingleThreadExecutor();
-    private static volatile int downloading=-1,percent;
     static String s(int id){return strings.getString(id);}
     static String format(int id,Object... args){return strings.getString(id,args);}
     public void onCreate(){super.onCreate();app=this;refresh();}
@@ -73,7 +71,7 @@ public final class Ui extends Application {
     static String voiceStatus(){
         int id=preferredVoice();
         if(id<0)return s(R.string.voice_missing);
-        String state=downloading==id?percent+"%":VoicePacks.installed(app.getNoBackupFilesDir(),id)?
+        String state=VoicePacks.installed(app.getNoBackupFilesDir(),id)?
             s(R.string.voice_ready):s(R.string.ui_download)+" · "+(VoicePacks.size(id)+999999)/1000000+" MB";
         return Neural.name(id)+" · "+state;
     }
