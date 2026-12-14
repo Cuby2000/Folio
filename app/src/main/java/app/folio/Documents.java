@@ -43,8 +43,12 @@ final class Documents {
         if(text.isEmpty()) throw new IOException(Ui.s(R.string.ui_no_readable_text_scanned_pages_need));
         if(text.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
         String id=UUID.randomUUID().toString();
-        Files.write(new File(c.getFilesDir(),id).toPath(),text.getBytes(StandardCharsets.UTF_8));
-        c.getSharedPreferences("books",0).edit().putString(id,title).commit();
+        File dest=new File(c.getFilesDir(),id),temp=File.createTempFile("book-",".tmp",c.getFilesDir());
+        try{
+            try(FileOutputStream out=new FileOutputStream(temp)){out.write(text.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+            Files.move(temp.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            if(!c.getSharedPreferences("books",0).edit().putString(id,title).commit()){dest.delete();throw new IOException("Could not save book");}
+        }finally{temp.delete();}
         return id;
     }
     static String load(Context c,Uri uri) throws Exception {
@@ -104,7 +108,12 @@ final class Documents {
                 s=read(new FileInputStream(tmp),MAX*4);
                 if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s);
             }
-            return save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            if(ext.endsWith(".pdf")||"application/pdf".equals(mime)){
+                try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+                catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
+            }
+            return id;
         } finally { tmp.delete(); }
     }
     static String html(String s){

@@ -47,7 +47,11 @@ final class FolioSheet extends Dialog {
         Window w=getWindow();
         w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        w.setBackgroundDrawable(new InsetDrawable(r.round(PAPER,24),0,0,0,r.dp(12)));
+        w.setBackgroundDrawable(new InsetDrawable(GlassUI.menu(r),0,0,0,r.dp(12)));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        w.setDimAmount(.38f);
+        // Opaque content is intentional. Device-dependent blur must not determine text readability.
+        if(android.os.Build.VERSION.SDK_INT>=31){w.setBackgroundBlurRadius(0);w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);}
         LinearLayout root=r.box(true);r.pad(root,18,16);
         if(spec.title!=null){
             TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
@@ -59,7 +63,7 @@ final class FolioSheet extends Dialog {
         else if(!(content instanceof ScrollView)){
             ScrollView scroll=new ScrollView(r);LinearLayout group=r.box(true);scroll.addView(group);
             if(spec.message!=null){
-                message=r.label(spec.message,15,MUTED,false);message.setLineSpacing(r.dp(3),1);
+                message=r.label(spec.message,17,MUTED,false);message.setLineSpacing(r.dp(3),1);
                 r.pad(message,4,12);group.addView(message,-1,-2);
             }
             if(content!=null)group.addView(content,-1,-2);
@@ -91,16 +95,16 @@ final class FolioSheet extends Dialog {
             dismiss();
             if(spec.callbacks[index]!=null)spec.callbacks[index].onClick(this,-1-index);
         });
-        b.setSingleLine(false);b.setTextSize(15);r.pad(b,8,12);
+        b.setSingleLine(false);b.setTextSize(17);b.setMinHeight(r.dp(54));r.pad(b,8,12);
         if(index==0){
             boolean delete=label.equals(Ui.s(R.string.ui_delete_137))||label.equals(Ui.s(R.string.ui_remove_81));
-            b.setBackground(r.round(delete?ORANGE:INK,14));b.setTextColor(Color.WHITE);
+            b.setBackground(r.round(delete?ORANGE:INK,22));b.setTextColor(Color.WHITE);
         }
         if(index==2)parent.addView(b,-1,-2);else r.flex(parent,b);
     }
     private View choices(){
         ListView list=new ListView(r);
-        list.setDivider(new ColorDrawable(MINT));list.setDividerHeight(r.dp(1));
+        list.setDivider(new ColorDrawable(0xffd6dee5));list.setDividerHeight(r.dp(1));
         list.setSelector(r.round(0x16be4326,10));
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return spec.items.length;}
@@ -108,12 +112,12 @@ final class FolioSheet extends Dialog {
             public long getItemId(int i){return i;}
             public View getView(int i,View recycled,ViewGroup parent){
                 boolean selected=i==spec.checked;
-                LinearLayout row=r.box(false);r.pad(row,10,12);row.setMinimumHeight(r.dp(54));
+                LinearLayout row=r.box(false);r.pad(row,10,12);row.setMinimumHeight(r.dp(60));
                 String[] parts=getItem(i).split("\n",2);
                 LinearLayout words=r.box(true);r.flex(row,words);
-                words.addView(r.label(parts[0],16,selected?ORANGE:INK,selected||parts.length>1));
-                if(parts.length>1)words.addView(r.label(parts[1],13,MUTED,false));
-                if(selected){row.setBackground(r.round(0xffffe8d5,12));row.addView(r.label("✓",18,ORANGE,true));}
+                words.addView(r.label(parts[0],18,selected?GlassUI.deep():INK,selected||parts.length>1));
+                if(parts.length>1)words.addView(r.label(parts[1],15,MUTED,false));
+                if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,GlassUI.deep(),true));}
                 else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));
                 row.setSelected(selected);
                 return row;

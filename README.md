@@ -4,6 +4,123 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Online Library and simpler settings (unreleased)
+
+Home → Settings is reduced to Appearance, App language, Downloads, Offline languages and Backup and restore. Book tools stay in the reader. Library → Online library provides searchable source selection, in-app results, language filtering where supported, and paginated browsing. Gutenberg, Wikisource (22 language options), Europe PMC open-access papers, and arXiv preprints support direct individual download/import where a readable file is available. Standard Ebooks uses its public new-release feed and publicly offered EPUB links; the complete subscriber feed is not bypassed. Open Library returns metadata listings and searches for downloadable editions in Gutenberg; borrowing and access checks remain with the provider. ManyBooks and WeLib do not have verified authorized direct-download integrations. These are not bulk downloads or guarantees that every title is available.
+
+Aa → Font offers 11 offline typeface/style choices: the bundled Source Serif 4 and DM Sans, plus Android-installed serif/sans/monospace families and variants. No font downloads are required; Android system typefaces may vary by device. Preview and select a typeface while reading. Basic paper textures and page colors remain available offline; optional external artwork may require downloads. Reading text layout changes may shift handwritten ink. Live provider responses, EPUB/PDF import and font appearance still require device testing.
+
+## Dictionary integrated into the reader (unreleased)
+
+Press and hold a word in the book text, adjust the native Android selection handles, and choose Dictionary. A readable bottom sheet opens without navigating away from the book, pauses narration and retains the reading position. Definitions use the book's recorded language when supported, with a language selector for corrections. Pronounce, Save word, Full definition and offline dictionary download options are available. The full dictionary and inline sheet share a local-first lookup path: downloaded dictionary, cached entries (including lowercase variants), then Wiktionary. Native selection also supports translation, sentence notes/highlights and copy. This applies to reflowed reader text, not the bitmap-based original PDF viewer. Device selection behavior and remote lookups still need verification.
+
+## Live glass navigation (unreleased)
+
+The earlier glass theme used mostly gradients and solid tints. The new Android-native LiquidSurface material samples only the scrolling sibling behind floating navigation and playback controls, downscales and blurs the sampled pixels, adds a subtle magnified rim and directional specular highlight, and leaves text/icons sharp. Home, Library, Discover, Notes and the reading playback bar overlay their scrolling content; bottom padding keeps the last item reachable. Capture is local, bounded, rate-limited and discarded, never recorded or uploaded. Press animations honor Android's animation setting. The default glass palette is cooler and more translucent, and Home includes a larger current book cover, side-by-side actions and fewer prominent help buttons. Theme Studio retains the option to disable live blur or use Classic.
+
+This approximates Apple's Liquid Glass design principles using Android views, not Apple's proprietary rendering technology. The renderer uses software view sampling and a low-resolution blur; unsupported views fall back to a tinted glass surface. No device screenshots or performance/contrast tests have yet verified the visual result.
+
+## Write and draw directly on books (unreleased)
+
+Tap **Draw on page** while reading, or in **Original PDF**. Choose a pen color, fine/medium/bold width, translucent marker, or stroke eraser; draw with a finger or stylus. Undo and Clear operate on the most recently touched area. Tap Done / scroll to resume normal reading. Reader playback pauses while entering drawing mode, and the text reader hides its regular toolbars for more writing space.
+
+Vector ink saves automatically after each completed stroke, erasure or undo. Reopen the book to see saved marks. Notes → Saved drawings in current book navigates to annotated sentences or PDF pages. Text ink is keyed to the exact sentence and normalized within its displayed bounds; strokes do not span multiple sentence areas and can move relative to individual words if fonts, margins or screen layout change. Original PDF ink uses page-relative coordinates and is independent of text reflow. Original book/PDF files are never modified. ZIP export and additive restore include drawing records, without overwriting existing ink. InkTest covers location isolation, data round-trip, ordered writes, invalid data and deletion. Android UI and stylus interactions still require device testing.
+
+## Integration and reliability review (unreleased)
+
+The Android CI was previously failing during SDK setup because an obsolete setup action requested the retired tools package. The workflow now uses the runner's SDK manager. The standalone notes and translation regression tests passed in run 98; the next build exposed the missing local sherpa.aar. CI now retrieves the documented 1.12.29 native speech dependency from a pinned upstream Hugging Face revision and verifies its published SHA-256 before compiling. Run 106 passed SDK setup, regression tests and dependency retrieval; compilation was still running at the last check. Debug artifacts, if successfully compiled, are separate preview installations, not signed production updates.
+
+Other integration fixes: dictionary cache-first offline lookup and atomic cache writes; active-download filter, retained scroll position and language-resource shortcuts; progress reporting even when transfer percentages skip multiples of five; direct installed-voice selection, phone-language recommendation and playback restoration on explicit cancellation; improved contrast on the Home resume card. Manual ZIP backup now includes existing original PDFs and restores them for newly imported books; archive metadata is bounded. These changes still need full Android and device testing.
+
+Known remaining gaps: portrait atlas is only 128×96 pixels (32×32 per narrator), many speakers use neutral avatars, remote visual downloads and dictionary packs require live testing, full-book translation still uses its existing screen-bound workflow, and dark interface styling, OCR, native ebook pagination and advanced audio features are incomplete.
+
+## Art & textures (unreleased)
+
+Theme Studio → Art & textures (also in More and the reader's Text and paper settings) offers nine curated CC0/public-domain Wikimedia Commons images: Paolo Neo paper, leonardoai vintage paper, ambientCG fabric, ORIGAMEDIGITAL marble, Bango Textures wood, L. Block's book still life, Jan Vermeulen's open book, Jan van der Heyden's library interior and the Met's Still Life with Books attributed to William Notman. Each entry links to its original source and license.
+
+The images are opt-in downloads, not bundled in the APK. WorkManager requests a 640px Commons thumbnail, limits transfer size, downsamples and stores a JPEG for offline reuse. The user may select a reading texture (contrast-limited and tinted), a Home artwork banner or a subtle application background, independently of the active theme. Reset and remove options are available. Built-in procedural paper and gradients remain the fallback. Remote image fetch and Android display tests have not been run; the current development environment could not resolve the image host.
+
+## Theme Studio (unreleased)
+
+Open More → Theme studio, Settings → Theme studio, or the Home shortcut. Ten built-in designs are available: Liquid glass, Classic, Old library, Ocean glass, Rose quartz, Forest, Minimal, Lavender, Sunset and High contrast. Each has a preview. Start from a preset or current design, choose four colors using swatches or hexadecimal values, change corner roundness and glass opacity, toggle shadows, glass gradients, optional Android dialog blur, and compact home tiles. Save up to 40 named custom designs, edit or remove inactive designs, and reset to Liquid glass.
+
+Custom colors are constrained to light backgrounds/surfaces and readable dark accents. The editor previews changes without applying them until explicitly saved/applied. Theme selection persists locally; paper reading styles and user content are independent. Shared surfaces, home tiles, navigation, voice cards, inputs and controls follow the selected theme. This is not a full dark-interface theme system, nor does it replace every hard-coded content/semantic color. The preview approximates the main interface; actual blur depends on Android support. Android compilation and device verification are still pending.
+
+## Glass interface (unreleased)
+
+Folio now defaults to a glass-inspired Android interface: softly tinted translucent surfaces, emerald primary controls, rounded search and book cards, icon-and-label bottom navigation, raised voice portraits and reading/playback controls. Shared dialog surfaces optionally use Android 12+ cross-window background blur where supported. This is an Android-native interpretation, not Apple's proprietary Liquid Glass renderer; gradients remain the fallback, and reading text retains its own paper/sepia/dark backgrounds. More → Interface appearance (also in Settings) switches to solid Classic colors and disables optional glass blur. The preference is saved locally. Existing books, voices and notes are not changed by the appearance switch.
+
+Device testing is required for visual contrast, Android blur support, large font sizes, small screens, and switching appearances. No newly signed APK has been released.
+
+## Folio 2.0 development (unreleased)
+
+This branch moves the app toward a tested, maintainable reading and study platform. Version 2.0 / code 11 is configured; debug builds use the separate `app.folio.preview` application ID, so they do not replace the installed signed app. GitHub Actions is configured to compile the debug APK, run lint and standalone note/translation regression checks. A successful build has not been observed yet.
+
+### Reliability and backups
+- Settings → Diagnostics stores the latest uncaught Java exception class and stack frames locally, without exception messages or book contents; users can copy or clear the report.
+- Backup and restore imports missing books, active notes and vocabulary from a Folio ZIP. Existing records are not replaced. Only bounded, typed, per-book preferences are restored for newly imported books. Original PDFs, recordings, optional models and deleted records are not restored. Restoration is additive, not a whole-library transaction; completed imports remain if a later item fails.
+- Book text is written atomically before committing library metadata. Voice transfers retain checksum-specific partial files, attempt HTTP range resumption, and verify SHA-256 before installing. If the server ignores Range, downloads restart. Other resource types do not yet resume at byte level.
+- Wi-Fi-only new downloads and local automatic note backups are optional settings. Check for updates opens the repository release page, not an automatic installer.
+
+### Reading and studying
+- Newly imported readable PDFs retain their original pages for a separate PDF viewer, preserving diagrams and visual formatting, with a remembered PDF page. Existing text-only imports need to be imported again. Scanned-only PDF OCR and reflowable EPUB formatting are still pending.
+- Reading margins and inter-word justification are adjustable. Existing paper/sepia/dark themes remain.
+- Vocabulary practice adds offline flashcards and increasing review intervals for remembered words.
+- Study this book provides local keyword-ranked source passages, extractive highlights from the current section and fill-in-the-word recall exercises. It is not a generative AI or semantic search model.
+
+### Validation and next work
+Android compilation and instrumentation, device compatibility, actual download resumption, restore and PDF viewer behavior require testing. The stable signed release is unchanged. Remaining roadmap: full reading-engine replacement, OCR, audiobook generation/playback/export improvements, exact bilingual alignment, advanced language practice, optional grounded generative AI, citations, sync/Windows, full localization and encrypted external backup.
+
+## Navigation, feature discovery and reading improvements (source branch)
+
+- Home, Library, Discover, Notes and More share bottom navigation. Home has separate Read/Listen actions, optional shortcuts and a simple large-button layout. The library and discovery destinations display a mini playback panel when audio is active.
+- Explore all features / Ask Folio is an offline, searchable catalog of instructions with direct actions, read-aloud guidance, a skippable getting-started tutorial, What's new, and troubleshooting. It also searches saved book titles and notes and offers routes to dictionary, voice and catalog searches. The newly added detailed help text is English.
+- Discover offers 26 genre/topic choices, language and catalog filters, popularity or Gutenberg-ID order, and groups records with matching normalized title, author and language while retaining alternate editions. Subject coverage depends on Gutenberg metadata. Publication-date and length ordering are not provided.
+- Reader offers white, paper-grain, sepia and dark backgrounds; focus mode; detected chapter headings or fixed reading sections; section numbers and short transition animations. These are sentence-based sections, not typography-dependent physical pages. Long-press a word for definitions, offline translation (models required), sentence note/highlight, phone-voice pronunciation and copy. Language-version comparison displays approximately aligned sections; it does not guarantee sentence-level alignment.
+- Library collections, recent titles, vocabulary saving, and recoverable book/note removal are available. Storage reports approximate usage. Automatic private metadata/note snapshots and manual ZIP export of book text, notes and settings are included; ZIP import/automatic restoration and external/cloud backup are not implemented. The ZIP excludes audio and downloaded language resources.
+- Source checks and additional NotesTest assertions were added; tests have not been executed in this session. Device UI, accessibility, language-provider behavior, upgrades and release signing remain unverified.
+
+## Optional language resources (source branch)
+
+Home → Language resources recommends the device's main language, with other languages available in a selector. No new narrator, dictionary, handwriting or translation models are queued automatically at launch. Existing installed resources and books are preserved. Users can choose dictionaries, handwriting recognition models, translation language pairs and voice packs independently. Downloads use the persistent download queue.
+
+- Dictionaries: online lookups across the listed Wiktionary editions. Optional native-language offline indexes for English, Spanish, French, German, Russian, Chinese, Polish, Japanese, Dutch, Korean, Portuguese, Italian, Thai, Kurdish, Greek, Turkish, Indonesian, Malay, Vietnamese and Czech using [Kaikki/Wiktextract](https://kaikki.org/) data, subject to the provider's coverage and archive availability. They are streamed into a local SQLite index, and can be very large. Confirmation is required before starting. Definitions from other editions may be incomplete. For languages without a compatible offline pack, use online lookup or cached individual definitions.
+- Handwriting: discover compatible text-recognition model identifiers from the installed [ML Kit SDK](https://developers.google.com/ml-kit/vision/digital-ink-recognition/base-models), with the phone's language first. Users must download the model before recognition.
+- Translation: list every language supported by the installed ML Kit translator even if no narrator is available. Optional pre-downloads are independent from narrator downloads. Explicit Translate & read / Translate & listen may fetch the needed models.
+- App interface: existing localized UI is English, Spanish, Romanian and French; language resources do not imply the entire interface is localized in every language.
+
+Android build, dictionary archive compatibility, actual model catalog availability and offline behavior require testing before release.
+
+## Handwriting, combined search and dictionary (source branch)
+
+Open a note and choose **Write by hand**. Write a short line with your finger or stylus, select English or Spanish, convert it to text, correct the transcription and add it to the existing autosaving note. The original strokes are a temporary input surface and only the accepted text is stored. The [ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition/android) language models are downloaded once and then recognize strokes offline. Optional model downloads use the existing background download queue.
+
+**Search book & notes** searches the active book and saved note text, quoted text and book titles. It ignores capitalization and accents, distinguishes note results from book passages, and optionally includes notes from all books. Tap a note result to edit it or a book result to jump to that sentence. Existing note records are unchanged.
+
+**Dictionary** is available in Home, reader and note editor. Long-press a word in the reader and choose Dictionary; the word under the finger is prefilled. English and Spanish definitions are obtained from the respective Wiktionary editions via the MediaWiki API, with attribution and a link to the source. The first lookup of a word requires internet; successfully retrieved entries are stored locally for later offline access. Only the lookup word, not the full book or note, is sent to Wiktionary. This is not a complete predownloaded dictionary.
+
+Android compilation and device testing are still required, particularly handwriting accuracy, first model downloads, long-press behavior, Spanish dictionary heading parsing, offline cache and note-search navigation. No new signed APK has been produced.
+
+## Background downloads and launch navigation (source branch)
+
+On a fresh launch, Folio displays Home immediately, while the reading service loads. Home is not a pop-up, and ongoing audiobook playback does not prevent it from appearing. Continue reading returns to the saved position. The Downloads button opens the download queue; book, article and voice downloads also open it.
+
+Folio uses [Android WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running) with persistent unique jobs, network constraints, a foreground data-sync notification and retry backoff. The queue shows status, voice download percentage, cancel, retry and completed books. Leaving the app, turning off the screen or removing it from recent apps does not explicitly cancel these jobs. Android can suspend or reschedule work; a force stop prevents execution until the app is opened again. An interrupted file may be downloaded again from the beginning. Full-text downloads and language-model downloads show indeterminate progress because those providers do not expose byte progress through the current integrations.
+
+In Translate, **Download languages for offline use** queues the selected translation models and available narrator pack. Actual full-book translation is still a separate resumable operation that needs its translation screen open. A downloaded voice can be selected in My voices. Android 13+ asks for notification permission on opening Downloads; the in-app queue remains available without permission.
+
+Device validation still required: queue several items; switch apps; lock screen; swipe away the app; reopen from the launcher or notification; disconnect/reconnect network; cancel and retry; check existing library and audio; test on Android 8, 14, 15 and 16. Android 16 background-job quotas and Android 15 foreground-service time limits apply. No release APK has been generated.
+
+## Accessibility update (source branch; not yet a published APK)
+
+Folio opens a dedicated full-screen Home destination when a reading session is ready (ongoing playback is not interrupted). A current-book card shows reading progress and a large Continue reading button. Task cards group library, discovery, file opening, scientific articles, voice selection, translation, appearance, audiobooks, notes and tools. Narrow screens or larger system fonts switch to a one-column layout. Home and Library remain visible in the reader, as do Translate, Text size, Previous, Play/Pause, Next, Voice and Speed. Back from a browsing screen returns to its origin; opening a book or recording shows the reader. All tools contains direct import, paste, translated-edition search, bookmarks, find text, sleep timer, go to sentence, settings and short help. The new layout follows the [2023 systematic review of mobile app design guidelines for older adults](https://mhealth.jmir.org/2023/1/e43186/) and [Android's accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps), with labeled controls, scalable text and larger touch targets. The voice list uses spacious cards with separate labeled Favorite, Preview and Select voice controls. **Choose a voice** opens the downloaded list when the current narrator is installed. Filter by language, search words without accents, star favorites, and browse or preview individual speakers in large downloaded collections. Previews do not change the selected narrator; **Use** confirms it. Preview text is in the selected language where available. Favorites for multi-speaker collections are stored by pack.
+
+The Spanish Sharvard voices now display **Sol** (male, speaker 0, Folio ID 100) and **Luna** (female, speaker 1, Folio ID 101), as specified in the [upstream model card](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/sharvard/medium/MODEL_CARD). Existing recording keys and speaker IDs are intentionally unchanged. The twelve original narrators also have bundled, fictional AI-generated thumbnail portraits, mapped to their existing speaker IDs; these are not images of the original speakers. Unknown speaker genders are not guessed.
+
+**Text and paper** offers the bundled Source Serif 4 and DM Sans fonts plus built-in Android serif, sans and monospace, text size and an optional offline paper texture. **Translate & read** opens the translated version in the reader while preserving the source, and **Original text** returns to the source. **Discover** can filter books by language or switch to scientific articles. Europe PMC search and direct full-text XML import use the official open-access API; the text includes author, source and license information. **Other languages** retrieves matching edition titles from Open Library, then searches Folio for downloadable editions by translated title or opens the library's edition page. Standard Ebooks, ManyBooks and arXiv remain browser shortcuts, since availability and access terms vary. External authorized files can be imported with Folio's document picker.
+
+This branch needs an Android build and device testing before release. Existing signed APK downloads below are unchanged.
+
 ## Discover and settings in Folio 1.9
 
 Folio opens directly in the reader. To import a folder or multiple documents, tap the **sliders → Import documents**. The **+** menu still lets you open a single file, paste text or discover books.

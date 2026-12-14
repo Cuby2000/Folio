@@ -53,7 +53,7 @@ final class Recording {
     int[] indices(){
         String[] names=dir.list();
         if(names==null)return new int[0];
-        return Arrays.stream(names).filter(s->s.endsWith(".pcm")).mapToInt(s->Integer.parseInt(s.substring(0,s.length()-4))).sorted().toArray();
+        return Arrays.stream(names).filter(s->s.matches("[0-9]{1,9}\\.pcm")).mapToInt(s->Integer.parseInt(s.substring(0,s.length()-4))).filter(i->i>=0&&i<total).sorted().toArray();
     }
     long bytes(int[] order){
         long size=0;

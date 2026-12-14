@@ -5,6 +5,12 @@ import java.util.*;
 import com.k2fsa.sherpa.onnx.*;
 public class PacksTest {
     public static void main(String[] args)throws Exception{
+        // Upstream Sharvard speaker 0 is male; speaker 1 is female.
+        if(VoicePacks.speaker(100)!=0 || VoicePacks.speaker(101)!=1 ||
+           !"Sol".equals(Neural.name(100)) || !"Luna".equals(Neural.name(101)) ||
+           !"Luna".equals(Neural.storageName(100)) || !"Sol".equals(Neural.storageName(101)) ||
+           !"Sol".equals(Neural.displayRecordingName("Luna")) || !"Luna".equals(Neural.displayRecordingName("Sol")))
+            throw new AssertionError("Sharvard speaker labels or stable recording keys changed");
         File data=new File(args[0]),dir=Files.createTempDirectory("voices").toFile();
         try{
             VoicePacks.store(dir,100,new ByteArrayInputStream(new byte[2]),p->{});

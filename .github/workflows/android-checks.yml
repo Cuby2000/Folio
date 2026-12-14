@@ -1,0 +1,94 @@
+name: Folio Android checks
+on:
+  push:
+    branches: [main, folio-accessible-voice-reader]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify runner Android SDK
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Standalone storage and translation tests
+        run: |
+          mkdir -p /tmp/folio-tests
+          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/InkStore.java app/src/main/java/app/folio/PaperPatterns.java tests/PaperTest.java tests/InkTest.java tests/NotesTest.java tests/TranslationTest.java
+          java -cp /tmp/folio-tests app.folio.NotesTest
+          java -cp /tmp/folio-tests app.folio.TranslationTest
+          java -cp /tmp/folio-tests app.folio.InkTest
+          java -cp /tmp/folio-tests app.folio.PaperTest
+          python3 - <<'PY'
+          import gzip
+          with gzip.open('app/src/main/assets/books/index.pack', 'rt', encoding='utf-8') as f:
+              rows = [line.rstrip('\n').split('\t') for line in f]
+          valid = [r for r in rows if len(r) >= 4 and r[0].isdigit() and r[1]]
+          assert len(valid) > 1000, 'Bundled catalog missing or too small'
+          assert {'4507','23','1661'}.issubset({r[0] for r in valid}), 'Included books missing from catalog'
+          print('Bundled Gutenberg metadata:', len(valid), 'valid rows')
+          PY
+      - name: Fetch pinned native speech library
+        run: |
+          mkdir -p app/libs
+          curl --fail --location --retry 3 --output app/libs/sherpa.aar.tmp 'https://huggingface.co/csukuangfj2/sherpa-onnx-libs/resolve/e7bab38b7711b42a46122dab3f1bd50face8d3c5/android/aar/sherpa-onnx-1.12.29.aar'
+          echo '0eccfc130908235678c44f02a7099d68e656bc28733b00d03afb722bc68b7738  app/libs/sherpa.aar.tmp' | sha256sum --check
+          mv app/libs/sherpa.aar.tmp app/libs/sherpa.aar
+      - name: Load persistent preview signing key
+        if: github.event_name != 'pull_request'
+        env:
+          FOLIO_SIGNING_SECRET: ${{ secrets.FOLIO_PREVIEW_SIGNING }}
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, pathlib
+          raw = os.environ.get("FOLIO_SIGNING_SECRET", "")
+          if not raw:
+              print("No persistent signing secret; this build is temporary and cannot reliably update another preview.")
+              raise SystemExit(0)
+          config = json.loads(raw)
+          password = config["password"]
+          if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+              raise ValueError("Invalid signing password")
+          print("::add-mask::" + password)
+          key = pathlib.Path(os.environ["RUNNER_TEMP"]) / "folio-preview.p12"
+          key.write_bytes(base64.b64decode(config["keystore"], validate=True))
+          key.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("FOLIO_PREVIEW_KEYSTORE=" + str(key) + "\n")
+              f.write("FOLIO_PREVIEW_PASSWORD=" + password + "\n")
+              f.write("FOLIO_PERSISTENT_PREVIEW=yes\n")
+          PY
+      - name: Compile Android APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify actual Android installer
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK" | tail -5
+          cp "$APK" "app/build/outputs/apk/debug/Folio-Glass-${GITHUB_RUN_ID}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FOLIO_PERSISTENT_PREVIEW == 'yes' && 'folio-preview-stable-signature' || 'folio-temporary-preview-not-updateable' }}
+          path: app/build/outputs/apk/debug/Folio-Glass-*.apk
+          if-no-files-found: error
+      - name: Android lint
+        run: gradle --no-daemon :app:lintDebug
+      - name: Remove private signing file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/folio-preview.p12"
