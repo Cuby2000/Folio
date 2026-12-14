@@ -26,7 +26,7 @@ final class Handwriting extends FolioScreen {
         return DigitalInkRecognitionModel.builder(id).build();
     }
     @Override protected void onCreate(Bundle b){
-        super.onCreate(b);
+        super.onCreate(b);setCanceledOnTouchOutside(false);
         LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
             android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -38,6 +38,7 @@ final class Handwriting extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::confirmClose,false));
         language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,new String[]{"English","Español"}));
         language.setSelection("es".equals(Ui.locale().getLanguage())?1:0);root.addView(language,-1,r.dp(54));
+        root.addView(r.actionButton(tr("Download handwriting model","Descargar modelo de escritura","Descarcă modelul de scriere","Télécharger le modèle manuscrit"),()->{DownloadWork.handwriting(r,language.getSelectedItemPosition()==1?"es-ES":"en-US");r.downloads();},false),-1,-2);
         TextView tip=r.label(tr("Write a short line with your finger or pen. Convert it, check the text, then add it to your note.","Escribe una línea con el dedo o lápiz. Convierte, revisa y añade el texto.","Scrie un rând, convertește și verifică textul.","Écrivez une ligne, convertissez et vérifiez le texte."),16,MUTED,false);
         r.pad(tip,0,8);root.addView(tip,-1,-2);
         pad=new Pad(r);root.addView(pad,-1,r.dp(180));
