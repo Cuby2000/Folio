@@ -22,7 +22,9 @@ final class Languages {
     }
     static String[] labels(List<String> codes){String[] labels=new String[codes.size()];for(int i=0;i<labels.length;i++)labels[i]=label(codes.get(i));return labels;}
     static int preferredIndex(List<String> codes,String desired){int i=codes.indexOf(desired);if(i<0)i=codes.indexOf(Ui.phone().getLanguage());return Math.max(0,i);}
-    static List<String> handwriting(){
+    private static List<String> inkCache;
+    static synchronized List<String> handwriting(){
+        if(inkCache!=null)return new ArrayList<>(inkCache);
         Set<String> tags=new LinkedHashSet<>();
         // Enumerate Android locale languages, then ask the installed ML Kit SDK for supported models.
         Set<String> candidates=new HashSet<>(Arrays.asList(Locale.getISOLanguages()));
@@ -41,7 +43,7 @@ final class Languages {
         String phone=Ui.phone().toLanguageTag();
         List<String> ordered=ordered(tags,phone);
         if(!ordered.contains(phone))for(String tag:new ArrayList<>(ordered))if(Locale.forLanguageTag(tag).getLanguage().equals(Ui.phone().getLanguage())){ordered.remove(tag);ordered.add(0,tag);break;}
-        return ordered;
+        inkCache=new ArrayList<>(ordered);return ordered;
     }
     static boolean dictionarySupported(String code){return Arrays.asList(DICTIONARIES.split(" ")).contains(code);}
     static String defaultDictionary(String preferred){return dictionarySupported(preferred)?preferred:dictionarySupported(Ui.phone().getLanguage())?Ui.phone().getLanguage():"en";}
