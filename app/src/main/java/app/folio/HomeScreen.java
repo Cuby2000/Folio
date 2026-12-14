@@ -137,6 +137,6 @@ final class HomeScreen extends LinearLayout {
         TextView desc=r.label(detail,14,MUTED,false);card.addView(desc,-1,-2);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);desc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         card.setContentDescription(title+". "+detail);card.setFocusable(true);card.setOnClickListener(v->{if(r.n==null||r.n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}action.run();});
-        return card;
+        GlassUI.pressMotion(card);return card;
     }
 }
