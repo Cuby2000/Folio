@@ -121,7 +121,8 @@ public class Reader extends Activity {
         translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton(tr("Text size","Tamaño","Mărime text","Taille du texte"),this::appearance,false));
-        ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});root.addView(ink.bar,-1,-2);
+        ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
+        ink.onMode=on->{int visibility=on||focusedReading?View.GONE:View.VISIBLE;readerTop.setVisibility(visibility);readerShortcuts.setVisibility(visibility);readerPanel.setVisibility(visibility);showControls.setVisibility(!on&&focusedReading?View.VISIBLE:View.GONE);};root.addView(ink.bar,-1,-2);
         showControls=actionButton(tr("Show controls","Mostrar controles","Arată comenzile","Afficher les commandes"),this::focusReading,false);root.addView(showControls,-1,-2);showControls.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -486,7 +487,7 @@ public class Reader extends Activity {
     }
     void drawings(){if(n==null||n.loading||n.archive!=null)return;String book=n.id;List<String> files=InkStore.locations(getFilesDir(),book);if(files.isEmpty()){Ui.notifyUser("No drawings yet. Tap Draw on page while reading.");return;}
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
-        new FolioSheet.Builder(this).setTitle("Saved page drawings").setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);center();}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle("Saved page drawings").setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);scroll.post(()->{if(n!=null&&book.equals(n.id)&&at/PAGE==page&&at%PAGE<rows.size()){View row=rows.get(at%PAGE);View parent=(View)row.getParent();scroll.scrollTo(0,parent instanceof FrameLayout?parent.getTop():row.getTop());}});}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
     void appearance(){
