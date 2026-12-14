@@ -142,7 +142,9 @@ final class BookSource {
             ()->body(get("https://gutenberg.pglaf.org"+path,12000000,16000))));
     }
     String wikiText(File cache)throws Exception{
-        String url="https://ws-export.wmcloud.org/?lang=en&page="+encode(id.substring(3))+"&format=epub&images=false";
+        String key=id.substring(3),language="en";int colon=key.indexOf(':');if(colon>0){language=key.substring(0,colon);key=key.substring(colon+1);}
+        if(!Arrays.asList(OnlineCatalog.WIKI_LANGS).contains(language)||key.isEmpty()||key.contains(":")||key.contains("#"))throw new IOException("Unsupported Wikisource title");
+        String url="https://ws-export.wmcloud.org/?lang="+encode(language)+"&page="+encode(key)+"&format=epub&images=false";
         File file=File.createTempFile("wiki",".epub",cache);
         try{
             HttpURLConnection c=open(url,40000);
@@ -156,7 +158,7 @@ final class BookSource {
             }finally{c.disconnect();}
             try(ZipFile z=new ZipFile(file)){
                 String text=Documents.epub(z).trim();
-                if(text.length()<5000 || text.length()>Documents.MAX)throw new IOException("Short, incomplete or oversized export");
+                if(text.length()<100 || text.length()>Documents.MAX)throw new IOException("Short, incomplete or oversized export");
                 return text;
             }
         }finally{file.delete();}
