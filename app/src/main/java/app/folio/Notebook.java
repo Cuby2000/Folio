@@ -160,6 +160,7 @@ final class Notebook extends FolioScreen {
         }
         EditText search=input(R.string.note_search,15);search.setSingleLine();search.setText(query);
         root.addView(search,-1,-2);
+        root.addView(r.actionButton("Recently removed notes",this::removed,false),-1,-2);
         ScrollView scroll=new ScrollView(r);LinearLayout results=r.box(true);scroll.addView(results,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bottom=r.box(false);root.addView(bottom,-1,-2);
@@ -193,6 +194,16 @@ final class Notebook extends FolioScreen {
             }
         };
         watch(search,filter);filter.run();
+    }
+    void removed(){
+        IO.execute(()->{List<Entry> gone=store.removed();main.post(()->{
+            if(!isShowing()||r.isDestroyed())return;
+            if(gone.isEmpty()){Ui.notifyUser("No recently removed notes");return;}
+            String[] titles=new String[gone.size()];for(int i=0;i<titles.length;i++){Entry e=gone.get(i);titles[i]=title(e)+" · "+locator(e)+"\n"+e.text.substring(0,Math.min(100,e.text.length()));}
+            new FolioSheet.Builder(r).setTitle("Restore a removed note").setItems(titles,(d,i)->{
+                Entry e=gone.get(i);IO.execute(()->{try{store.restore(e);main.post(()->{entries.add(0,e);refresh();if(isShowing()&&editor==null)list();Ui.notifyUser("Note restored");});}catch(IOException ex){Ui.notifyUser("Could not restore; a newer note may already exist.");}});
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        });});
     }
     void edit(Entry e,boolean backToList){
         fromList=backToList;editor=new Editor(e);
