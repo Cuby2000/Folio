@@ -14,6 +14,7 @@ class FolioScreen extends Dialog {
     FolioScreen(Reader reader){
         super(reader,R.style.Folio);owner=reader;
     }
+    @Override public void setContentView(View view){GlassUI.screen(owner,view);super.setContentView(view);}
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(focused)focus(owner,getWindow());
