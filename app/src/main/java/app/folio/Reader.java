@@ -37,6 +37,7 @@ public class Reader extends Activity {
     boolean showingHome;
     TextView playLabel;
     LinearLayout readerTop,readerShortcuts,readerPanel;
+    InkTools ink;
     TextView showControls;
     boolean focusedReading;
     FeatureGuide guide;
@@ -120,6 +121,7 @@ public class Reader extends Activity {
         translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton(tr("Text size","Tamaño","Mărime text","Taille du texte"),this::appearance,false));
+        ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});root.addView(ink.bar,-1,-2);
         showControls=actionButton(tr("Show controls","Mostrar controles","Arată comenzile","Afficher les commandes"),this::focusReading,false);root.addView(showControls,-1,-2);showControls.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -239,7 +241,7 @@ public class Reader extends Activity {
     void center(){
         scroll.post(()->{
             if(current==null || n==null || current.getLayout()==null || !tracking)return;
-            int y=current.getTop()+current.getPaddingTop()+current.getLayout().getLineTop(
+            int y=current.getTop()+(current.getParent() instanceof FrameLayout?((View)current.getParent()).getTop():0)+current.getPaddingTop()+current.getLayout().getLineTop(
                 current.getLayout().getLineForOffset(Math.min(current.length(),Math.max(0,n.start))));
             int local=y-scroll.getScrollY(),height=scroll.getHeight();
             if(selected==0 && n.start==0 && y<height-40)scroll.scrollTo(0,0);
@@ -261,6 +263,7 @@ public class Reader extends Activity {
     }
     private void showHomeNow(){
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
+        if(ink!=null&&ink.drawing)ink.setDrawing(false);
         showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
@@ -272,6 +275,7 @@ public class Reader extends Activity {
         readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     @Override public void onBackPressed(){
+        if(!showingHome&&ink!=null&&ink.drawing){ink.setDrawing(false);return;}
         if(focusedReading&&!showingHome){focusReading();return;}
         if(showingHome){super.onBackPressed();return;}
         if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
@@ -480,10 +484,14 @@ public class Reader extends Activity {
             case 3:return Typeface.create("sans-serif",Typeface.NORMAL);
             case 4:return Typeface.MONOSPACE;default:return prose;}
     }
+    void drawings(){if(n==null||n.loading||n.archive!=null)return;String book=n.id;List<String> files=InkStore.locations(getFilesDir(),book);if(files.isEmpty()){Ui.notifyUser("No drawings yet. Tap Draw on page while reading.");return;}
+        String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
+        new FolioSheet.Builder(this).setTitle("Saved page drawings").setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);center();}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
     void appearance(){
         if(n==null || n.loading || n.making)return;
-        openReader();LinearLayout panel=box(true);pad(panel,4,8);
+        openReader();if(!InkStore.locations(getFilesDir(),n.id).isEmpty())Ui.notifyUser("Changing text layout may shift handwritten ink. Original PDF markings retain page coordinates.");LinearLayout panel=box(true);pad(panel,4,8);
         String[] names={"Source Serif 4","DM Sans","Android Serif","Android Sans","Monospace"};
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
@@ -536,7 +544,7 @@ public class Reader extends Activity {
     void render(){
         if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
         else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
-        body.removeAllViews();rows.clear();pad(body,n.prefs.getInt("readerMargin",16),6);
+        body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
@@ -582,7 +590,9 @@ public class Reader extends Activity {
             t.setOnLongClickListener(v->{sentenceTools(index,wordAt(n.lines.get(index),offset[0]));return true;});
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
-            body.addView(t,-1,-2);rows.add(t);
+            if(n.archive==null){FrameLayout layer=new FrameLayout(this);layer.addView(t,new FrameLayout.LayoutParams(-1,-2));
+                layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));body.addView(layer,-1,-2);
+            }else body.addView(t,-1,-2);rows.add(t);
         }
         if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->turnSection(last,1)));
         TextView pageNumber=label("Section "+(page+1)+" / "+((n.lines.size()+PAGE-1)/PAGE),14,night?0xffc0d6cf:MUTED,false);pageNumber.setGravity(Gravity.CENTER);body.addView(pageNumber,-1,-2);
