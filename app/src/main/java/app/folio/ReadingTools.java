@@ -47,7 +47,7 @@ final class ReadingTools {
         LinearLayout font=r.box(false);panel.addView(font,-1,-2);
         font.addView(r.chip("A −",()->resize(-2,size)));r.flex(font,size);font.addView(r.chip("A +",()->resize(2,size)));
         size.setText(p.getInt("font",20)+" sp");
-        toggle(panel,Ui.s(R.string.ui_serif_text),"serif",true);
+        button(panel,Reader.tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),()->{dialog.dismiss();r.appearance();});
         toggle(panel,Ui.s(R.string.ui_extra_line_spacing),"spacing",false);
         toggle(panel,Ui.s(R.string.ui_dark_reading_page),"night",false);
         dialog.show();
@@ -60,7 +60,7 @@ final class ReadingTools {
         LinearLayout line=r.box(false);r.flex(line,t);line.addView(r.label("›",21,MUTED,false));line.setOnClickListener(v->action.run());box.addView(line,-1,-2);View rule=new View(r);rule.setBackgroundColor(MINT);box.addView(rule,-1,r.dp(1));
     }
     void resize(int delta,TextView size){
-        int value=Math.min(34,Math.max(14,p.getInt("font",20)+delta));
+        int value=Math.min(40,Math.max(14,p.getInt("font",20)+delta));
         p.edit().putInt("font",value).apply();size.setText(value+" sp");redraw();
     }
     void toggle(LinearLayout box,String title,String key,boolean initial){
