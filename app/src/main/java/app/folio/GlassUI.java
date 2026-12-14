@@ -42,7 +42,10 @@ final class GlassUI {
         if(primary){
             return solid(r,t.accent,radius);
         }
-        if(Themes.neutral(t))return solid(r,t.surface,radius);
+        if(Themes.neutral(t)){
+            GradientDrawable d=t.glass?gradient(r,radius,0xffffffff,0xfff5f5f7,0xffededf0):solid(r,t.surface,radius);
+            d.setStroke(Math.max(1,r.dp(1)),0xffe2e2e5);return d;
+        }
         GradientDrawable d=t.glass?gradient(r,radius,alpha(Themes.mix(t.surface,Color.WHITE,.6f),Math.max(95,Math.min(100,t.opacity+10))),alpha(t.surface,Math.max(88,t.opacity)),alpha(Themes.mix(t.surface,t.end,.25f),Math.max(88,t.opacity))):solid(r,t.surface,radius);
         d.setStroke(Math.max(1,r.dp(1)),Themes.mix(t.surface,Reader.INK,.09f));return d;
     }
@@ -56,7 +59,7 @@ final class GlassUI {
     /** Menus must never reveal readable text from the window below, even when blur is unavailable. */
     static GradientDrawable menu(Reader r){
         Themes.Theme t=Themes.current();
-        if(Themes.neutral(t))return solid(r,0xfffcfcfc,18);
+        if(Themes.neutral(t))return solid(r,0xfffcfcfc,24);
         if(!t.glass)return solid(r,t.surface,24);
         GradientDrawable d=gradient(r,28,0xffffffff,Themes.mix(t.surface,Color.WHITE,.58f),Themes.mix(t.end,Color.WHITE,.7f));
         d.setStroke(r.dp(1),0xffffffff);return d;
@@ -69,7 +72,7 @@ final class GlassUI {
         GradientDrawable d=gradient(r,radius(t,24),alpha(Themes.mix(t.surface,Color.WHITE,.65f),Math.max(95,Math.min(100,t.opacity+10))),alpha(tint,Math.max(88,t.opacity)),alpha(t.surface,Math.max(88,t.opacity)));
         d.setStroke(r.dp(1),0xfaffffff);return d;
     }
-    static void raised(Reader r,View v,int radius){v.setBackground(surface(r,Color.WHITE,radius));v.setElevation(shadows()?r.dp(1):0);}
+    static void raised(Reader r,View v,int radius){v.setBackground(surface(r,Color.WHITE,radius));v.setElevation(shadows()?r.dp(3):0);}
     static void screen(Reader r,View root){
         if(root.getBackground() instanceof ColorDrawable){
             int color=((ColorDrawable)root.getBackground()).getColor();
@@ -77,7 +80,7 @@ final class GlassUI {
         }
     }
     static void floatBar(Reader r,View view){
-        if(Themes.neutral(Themes.current())){GradientDrawable d=solid(r,0xfffafafa,14);d.setStroke(Math.max(1,r.dp(1)),0xffe4e4e7);view.setBackground(d);view.setElevation(shadows()?r.dp(2):0);}
+        if(Themes.neutral(Themes.current())){GradientDrawable d=themed(r,Themes.current(),false,30);d.setStroke(Math.max(1,r.dp(1)),0xffe4e4e7);view.setBackground(d);view.setElevation(shadows()?r.dp(5):0);}
         else{raised(r,view,30);view.setElevation(shadows()?r.dp(5):0);}
         view.setTag(LiquidSurface.TAG);
     }

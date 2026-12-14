@@ -15,7 +15,6 @@ final class HomeScreen extends LinearLayout {
     final LinearLayout content;
     ScrollView scroll;
     TextView book,position,continueButton,listenButton,downloadButton,downloadSummary;
-    View progressFill;
     FrameLayout cover;
     String coverId="";
     LinearLayout mini;
@@ -25,34 +24,30 @@ final class HomeScreen extends LinearLayout {
         super(r);this.r=r;setOrientation(VERTICAL);setBackground(GlassUI.backdrop(r));
         LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
         TextView brand=r.label("Folio",38,INK,true);brand.setTypeface(r.display);r.flex(header,brand);
-        TextView settings=Editorial.quiet(r,tr("Settings","Ajustes","Setări","Réglages"),r::moreMenu);header.addView(settings);
+        TextView settings=r.actionButton(tr("Settings","Ajustes","Setări","Réglages"),r::moreMenu,false);header.addView(settings);
         scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
         space(content,12);
-        LinearLayout resume=r.box(true);r.pad(resume,0,6);content.addView(resume,-1,-2);
-        TextView recent=Editorial.section(r,tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"));resume.addView(recent);
+        LinearLayout resume=r.box(true);GlassUI.raised(r,resume,30);r.pad(resume,16,16);content.addView(resume,-1,-2);
+        TextView recent=r.label(tr("CONTINUE READING","SEGUIR LEYENDO","CONTINUĂ LECTURA","CONTINUER LA LECTURE"),12,GlassUI.deep(),true);recent.setLetterSpacing(.09f);resume.addView(recent);
         space(resume,12);LinearLayout hero=r.box(false);resume.addView(hero,-1,-2);
-        cover=new FrameLayout(r);cover.setBackground(GlassUI.solid(r,GlassUI.tint(),12));cover.setClipToOutline(true);hero.addView(cover,r.dp(108),r.dp(156));hero.addView(new Space(r),r.dp(14),1);
-        LinearLayout info=r.box(true);r.flex(hero,info);book=r.label("",25,INK,true);book.setTypeface(r.display);r.pad(book,0,4);info.addView(book,-1,-2);
-        position=r.label("",14,MUTED,false);info.addView(position,-1,-2);
-        space(info,12);FrameLayout meter=new FrameLayout(r);meter.setBackground(GlassUI.solid(r,GlassUI.tint(),3));info.addView(meter,-1,r.dp(4));progressFill=new View(r);progressFill.setBackground(GlassUI.solid(r,GlassUI.accent(),3));progressFill.setPivotX(0);progressFill.setScaleX(0);meter.addView(progressFill,-1,-1);
+        cover=new FrameLayout(r);cover.setBackground(GlassUI.solid(r,GlassUI.tint(),12));cover.setClipToOutline(true);hero.addView(cover,r.dp(74),r.dp(104));hero.addView(new Space(r),r.dp(14),1);
+        LinearLayout info=r.box(true);r.flex(hero,info);book=r.label("",23,INK,true);book.setTypeface(r.display);r.pad(book,0,4);info.addView(book,-1,-2);
+        position=r.label("",15,MUTED,false);info.addView(position,-1,-2);
         space(resume,12);
-        continueButton=r.actionButton(tr("Read","Leer","Citește","Lire"),r::openReader,true);
+        continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
         LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
-        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));listenButton.setTextColor(GlassUI.accent());r.flex(resumeActions,listenButton);
-        space(content,22);Editorial.rule(r,content);space(content,10);
-        content.addView(Editorial.section(r,tr("Find your next book","Encuentra tu próximo libro","Găsește următoarea carte","Trouvez votre prochain livre")));
-        content.addView(Editorial.row(r,"Search",tr("Explore free books","Explorar libros gratis","Descoperă cărți gratuite","Explorer les livres gratuits"),"Popular titles and all catalogs",r::catalog),-1,-2);
-        Editorial.rule(r,content);
-        content.addView(Editorial.row(r,"Add document",tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),"Import a file or paste text",r::add),-1,-2);
-        space(content,20);content.addView(Editorial.section(r,"Listening & downloads"));
-        LinearLayout demo=Editorial.row(r,"Saved audio","Character voices","Try a narrated conversation",r::castMenu);content.addView(demo,-1,-2);
-        Editorial.rule(r,content);
-        LinearLayout downloadRow=Editorial.row(r,"Download",r.downloadsLabel(),"",r::downloads);content.addView(downloadRow,-1,-2);
-        LinearLayout words=(LinearLayout)downloadRow.getChildAt(2);downloadButton=(TextView)words.getChildAt(0);
-        downloadSummary=r.label("",13,MUTED,false);words.addView(downloadSummary,-1,-2);refreshDownloads();
-        space(content,14);
+        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
+        space(content,16);
+        content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
+        space(content,12);
+        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
+        space(content,12);
+        LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
+        downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
+        downloadSummary=r.label("",14,MUTED,false);r.pad(downloadSummary,6,6);downloads.addView(downloadSummary,-1,-2);refreshDownloads();
+        space(content,12);
         // Optional artwork is decorative, never another navigation entry.
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
         if(decoration!=null&&!decoration.paper){
@@ -82,7 +77,6 @@ final class HomeScreen extends LinearLayout {
         if(r.n.playing)progress+=" · "+tr("Playing","Reproduciendo","Redare","Lecture en cours");
         if(!title.equals(previousTitle)){book.setText(title);previousTitle=title;}
         if(!progress.equals(previousProgress)){position.setText(progress);previousProgress=progress;}
-        if(progressFill!=null)progressFill.setScaleX(Math.max(0,Math.min(1,pct/100f)));
     }
     private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
 }

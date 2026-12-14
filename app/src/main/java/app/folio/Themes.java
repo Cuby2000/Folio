@@ -26,7 +26,7 @@ final class Themes {
         return new Theme(id,name,accent,a,b,card,radius,opacity,shadow,blur,glass,compact);
     }
     static List<Theme> presets(){return Arrays.asList(
-        preset("glass","System light · Liquid glass",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,12,96,true,true,true,false),
+        preset("glass","System light · Liquid glass",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,16,92,true,true,true,false),
         preset("editorial","Editorial · paper and ink",0xff29564c,0xfff8f5ee,0xfff8f5ee,0xfffffcf6,10,100,false,false,false,false),
         preset("classic","System light · Flat",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,12,100,false,false,false,false),
         preset("library","Old library",0xff69442d,0xfff4e9d4,0xffe9d8b6,0xfffff5e5,15,100,true,false,false,false),

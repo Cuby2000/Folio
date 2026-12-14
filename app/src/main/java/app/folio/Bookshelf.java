@@ -43,14 +43,14 @@ final class Bookshelf extends FolioScreen {
         TextView heading=r.label(Ui.s(R.string.ui_my_library),29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
         TextView close=r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(close);
-        root.addView(Editorial.row(r,"Search","Discover free books","Browse the online collection",r::catalog),-1,-2);
+        root.addView(r.actionButton("Online library",r::catalog,true),-1,-2);
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
-        LinearLayout filters=r.box(false);root.addView(filters,-1,-2);collectionButton=Editorial.quiet(r,"All books ▾",this::chooseCollection);r.flex(filters,collectionButton);
-        r.flex(filters,Editorial.quiet(r,"Audiobooks",()->{dismiss();r.audioLibrary();}));
+        collectionButton=r.actionButton("Collections: All books",this::chooseCollection,false);root.addView(collectionButton,-1,-2);
+        root.addView(r.actionButton("Saved audiobooks",()->{dismiss();r.audioLibrary();},false),-1,-2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
@@ -84,7 +84,7 @@ final class Bookshelf extends FolioScreen {
         int i=0;
         for(TextView t:new TextView[]{recent,stars,az}){
             boolean on=i++==mode;
-            Editorial.select(r,t,on);
+            t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:MUTED);t.setSelected(on);
         }
         playingIcon=null;playingStatus=null;gauge=null;
         list.removeAllViews();scroll.scrollTo(0,0);
@@ -115,20 +115,20 @@ final class Bookshelf extends FolioScreen {
     }
     private void feature(){
         String id=n.id;
-        LinearLayout card=r.box(true);card.setBackground(GlassUI.solid(r,GlassUI.tint(),12));r.pad(card,14,12);
+        LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
         list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.openReader();});
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
-        TextView label=r.label(Ui.s(R.string.ui_current_book),11,MUTED,true);label.setLetterSpacing(.14f);r.flex(tools,label);
-        actions(tools,id,false);
+        TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffd9e6fa,true);label.setLetterSpacing(.14f);r.flex(tools,label);
+        actions(tools,id,true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         core.addView(CoverArt.saved(r,id),r.dp(52),r.dp(72));
         LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
-        TextView name=r.label(n.title,23,INK,true);name.setTypeface(r.display);
+        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
-        playingStatus=r.label("",13,MUTED,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
-        playingIcon=r.icon(core,"Play",54,GlassUI.accent(),Color.WHITE,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
-        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xffdedee2,4));card.addView(meter,-1,r.dp(5));
-        gauge=new View(r);gauge.setBackground(r.round(GlassUI.accent(),4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
+        playingStatus=r.label("",13,0xffe8edf4,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
+        playingIcon=r.icon(core,"Play",54,0xffe4edff,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
+        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff7399c6,4));card.addView(meter,-1,r.dp(5));
+        gauge=new View(r);gauge.setBackground(r.round(0xffe4edff,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
     }
     private List<String> collections(){
@@ -137,14 +137,14 @@ final class Bookshelf extends FolioScreen {
     }
     private void chooseCollection(){
         List<String> names=collections();names.add(0,"All books");
-        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText(names.get(i)+" ▾");render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void newCollection(String book){
         EditText name=Controls.input(r);name.setSingleLine(true);name.setHint("Collection name");
         new FolioSheet.Builder(r).setTitle("New collection").setView(name).setPositiveButton("Create",(d,i)->{
             String value=name.getText().toString().trim();if(value.isEmpty()||value.length()>80)return;
             Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+value,Collections.emptySet()));if(book!=null)ids.add(book);
-            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText(value+" ▾");render();
+            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);render();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void assignCollection(String key){
@@ -156,7 +156,7 @@ final class Bookshelf extends FolioScreen {
         }).setNeutralButton("New collection",(d,i)->newCollection(key)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void actions(LinearLayout l,String key,boolean dark){
-        TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffffca96:INK,false);
+        TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffe4edff:INK,false);
         star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));
         l.addView(star,r.dp(48),r.dp(48));
         star.setOnClickListener(v->{
@@ -175,14 +175,14 @@ final class Bookshelf extends FolioScreen {
     }
     private void book(String key){
         LinearLayout card=r.box(true);r.pad(card,10,6);
-        
+        GlassUI.raised(r,card,24);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=r.dp(9);list.addView(card,params);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         String title=title(key);
         View cover=CoverArt.saved(r,key);
-        core.addView(cover,r.dp(62),r.dp(88));
+        core.addView(cover,r.dp(46),r.dp(62));
         LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
-        TextView name=r.label(title,19,INK,true);name.setTypeface(r.display);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+        TextView name=r.label(title,17,INK,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
         card.setOnClickListener(v->{dismiss();r.openReader();if(!key.equals(n.id))n.open(key);});
         r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.openReader();if(key.equals(n.id))n.play();else n.open(key,true);});
@@ -190,7 +190,7 @@ final class Bookshelf extends FolioScreen {
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
         String lang=n.language(key);
-        r.flex(footer,r.label((lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);Editorial.rule(r,list);
+        r.flex(footer,r.label((lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
     }
     private void rename(String key){
         EditText input=Controls.input(r);input.setSingleLine();input.setText(title(key));input.selectAll();
