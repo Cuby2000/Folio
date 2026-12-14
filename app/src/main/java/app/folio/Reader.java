@@ -300,6 +300,7 @@ public class Reader extends Activity {
         dictionaryScreen=new DictionaryScreen(this,word);dictionaryScreen.show();
     }
     void sentenceTools(int index,String word){
+        Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();
         String[] labels=word.isEmpty()?new String[]{"Add note / highlight","Dictionary"}:new String[]{"Define · "+word,"Translate word","Highlight / add note","Pronounce","Copy word"};
         new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels,(d,i)->{
             if(word.isEmpty()){if(i==0)notes.open(index);else dictionary("");return;}
@@ -426,7 +427,8 @@ public class Reader extends Activity {
             if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}close.run();showHomeNow();
             switch(dest){case 1:library();break;case 2:discover("");break;case 3:notes.open(Notebook.LIST);break;case 4:moreMenu();break;default:break;}
         },i==active);item.setTextSize(12);pad(item,2,8);flex(bar,item);}
-        return bar;
+        if(active==0)return bar;
+        LinearLayout nav=box(true);nav.addView(new NavigationMini(this),-1,-2);nav.addView(bar,-1,-2);return nav;
     }
     void findVoices(String query){voices();if(picker!=null&&picker.isShowing())picker.searchFor(query);}
     void customizeShortcuts(){
@@ -487,6 +489,7 @@ public class Reader extends Activity {
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");shown=null;show();
     }
+    void turnSection(int index,int direction){jump(index);body.setTranslationX(direction*dp(18));body.setAlpha(.82f);body.animate().translationX(0).alpha(1).setDuration(170).start();}
     int pageTheme(){return Math.max(0,Math.min(3,n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0)));}
     Drawable paper(){
         if(paperTile==null){
@@ -520,6 +523,7 @@ public class Reader extends Activity {
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+Neural.displayRecordingName(n.archive.voice)+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
+        if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word to define, translate, highlight or copy it.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
         TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
         pad(notebook,8,8);options.addView(notebook,-1,-2);
         LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
@@ -538,7 +542,7 @@ public class Reader extends Activity {
         }
         if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
         else{if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
-        if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
+        if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->turnSection(first-1,-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
@@ -550,7 +554,7 @@ public class Reader extends Activity {
             t.setOnClickListener(v->{if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
             body.addView(t,-1,-2);rows.add(t);
         }
-        if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->jump(last)));
+        if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->turnSection(last,1)));
         TextView pageNumber=label("Section "+(page+1)+" / "+((n.lines.size()+PAGE-1)/PAGE),14,night?0xffc0d6cf:MUTED,false);pageNumber.setGravity(Gravity.CENTER);body.addView(pageNumber,-1,-2);
         body.addView(new Space(this),1,dp(40));scroll.scrollTo(0,0);
     }
