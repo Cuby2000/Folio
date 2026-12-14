@@ -12,8 +12,9 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.zip.GZIPInputStream;
 import static app.folio.Reader.*;
+import static app.folio.Ui.s;
 
-final class Discover extends Dialog {
+final class Discover extends FolioScreen {
     final Reader r;
     final Narrator n;
     final ExecutorService local=Executors.newSingleThreadExecutor(),network=Executors.newFixedThreadPool(4);
@@ -22,16 +23,22 @@ final class Discover extends Dialog {
     final List<String> failed=new ArrayList<>();
     List<BookSource> index;
     EditText field;
-    TextView info,action;
+    TextView info,action,notice,open,clear;
+    Controls.Meter meter;
+    LinearLayout transfer;
+    HorizontalScrollView strip;
+    final Map<String,Runnable> repaint=new HashMap<>();
+    static final int DOWNLOADS=-1;
+    String lastSaved;
     LinearLayout tabs,rows;
     ScrollView scroll;
     int revision,pending,shelf;
     String query="";
     boolean fetching;
-    AlertDialog problem;
+    FolioSheet problem;
 
     Discover(Reader r){
-        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        super(r);
         this.r=r;n=r.n;
     }
     protected void onCreate(Bundle saved){
@@ -47,36 +54,57 @@ final class Discover extends Dialog {
         });
         setContentView(root);
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
-        TextView title=r.label(Ui.s(R.string.ui_discover),30,INK,true);title.setTypeface(r.display);r.flex(head,title);
-        TextView more=r.chip(Ui.s(R.string.ui_sources),this::sources);more.setBackgroundColor(PAPER);head.addView(more);
-        TextView close=r.chip(Ui.s(R.string.ui_done),this::dismiss);close.setBackgroundColor(PAPER);head.addView(close);
-        LinearLayout search=r.box(false);root.addView(search,-1,-2);
-        field=new EditText(r);field.setSingleLine();field.setHint(Ui.s(R.string.ui_title_or_author));field.setTextColor(INK);
-        field.setTextSize(16);field.setHintTextColor(MUTED);field.setTypeface(r.regular);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);field.setBackground(r.round(MINT,12));r.pad(field,12,13);
-        r.flex(search,field);search.addView(new Space(r),r.dp(8),1);
-        action=r.chip(Ui.s(R.string.ui_search),this::submit);action.setBackground(r.round(INK,12));action.setTextColor(Color.WHITE);search.addView(action);
+        TextView title=r.label(s(R.string.ui_discover),30,INK,true);title.setTypeface(r.display);r.flex(head,title);
+        title.setSingleLine();title.setAutoSizeTextTypeUniformWithConfiguration(16,30,1,2);
+        TextView more=r.chip(s(R.string.ui_sources),this::sources);more.setBackgroundColor(PAPER);head.addView(more);
+        r.icon(head,"Close",48,0,INK,this::dismiss);
+        LinearLayout search=r.box(false);search.setBackground(r.round(Color.WHITE,16));r.pad(search,4,4);
+        root.addView(search,-1,-2);
+        root.setFocusableInTouchMode(true);root.requestFocus();
+        field=Controls.input(r);field.setSingleLine();field.setHint(s(R.string.catalog_search));
+        field.setBackgroundColor(Color.TRANSPARENT);field.setTextSize(15);r.pad(field,9,10);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);r.flex(search,field);
+        clear=r.chip("×",()->{if(!fetching){field.setText("");submit();}});clear.setBackgroundColor(Color.TRANSPARENT);
+        clear.setTextSize(21);clear.setContentDescription(s(R.string.clear_search));clear.setVisibility(View.GONE);
+        search.addView(clear,r.dp(48),r.dp(48));
+        Notebook.watch(field,()->clear.setVisibility(field.length()>0?View.VISIBLE:View.GONE));
+        action=r.chip(s(R.string.ui_search),this::submit);action.setBackground(r.round(INK,12));action.setTextColor(Color.WHITE);
+        search.addView(action);
+        field.setOnFocusChangeListener((v,focus)->{
+            if(focus && !fetching){
+                info.setText(s(R.string.ui_search_sends_your_query_to_gutendex));info.setVisibility(View.VISIBLE);
+            }
+        });
         field.setOnEditorActionListener((v,i,e)->{submit();return true;});
-        HorizontalScrollView strip=new HorizontalScrollView(r);strip.setHorizontalScrollBarEnabled(false);
-        tabs=r.box(false);strip.addView(tabs);r.pad(strip,0,10);root.addView(strip,-1,-2);
-        for(int i=0;i<Ui.shelves.length;i++){
-            int which=i;
-            tabs.addView(r.chip(Ui.s(Ui.shelves[i]),()->{
-                if(!fetching){shelf=which;field.setText("");submit();}
-            }));
-        }
-        info=r.label("",13,MUTED,false);r.pad(info,3,6);root.addView(info,-1,-2);
+        strip=new HorizontalScrollView(r);strip.setHorizontalScrollBarEnabled(false);
+        tabs=r.box(false);strip.addView(tabs);r.pad(strip,0,8);root.addView(strip,-1,-2);
+        tab(0,R.string.browse);tab(DOWNLOADS,R.string.downloaded_books);
+        for(int i=1;i<Ui.shelves.length;i++)tab(i,Ui.shelves[i]);
+        info=r.label("",14,MUTED,true);r.pad(info,3,8);root.addView(info,-1,-2);
+        info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         info.setOnClickListener(v->{if(!failed.isEmpty())submit();});
         scroll=new ScrollView(r);rows=r.box(true);scroll.addView(rows,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView note=r.label(Ui.s(R.string.ui_search_sends_your_query_to_gutendex),12,MUTED,false);
-        r.pad(note,2,6);root.addView(note,-1,-2);
+        transfer=r.box(true);transfer.setBackground(r.round(INK,16));r.pad(transfer,14,10);
+        root.addView(transfer,-1,-2);transfer.setVisibility(View.GONE);
+        LinearLayout status=r.box(false);transfer.addView(status,-1,-2);
+        notice=r.label("",14,Color.WHITE,true);notice.setMaxLines(3);notice.setEllipsize(TextUtils.TruncateAt.END);
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);r.flex(status,notice);
+        open=r.chip(s(R.string.ui_open),()->{if(lastSaved!=null){dismiss();n.open(lastSaved);}});
+        status.addView(open);
+        meter=new Controls.Meter(r,true);transfer.addView(meter,-1,r.dp(12));meter.setIndeterminate(true);
         submit();
+    }
+    void tab(int id,int label){
+        TextView t=r.chip(s(label),()->{
+            if(!fetching){shelf=id;field.setText("");submit();}
+        });
+        t.setTag(id);tabs.addView(t);r.pad(t,13,8);
     }
     void sources(){
         if(fetching)return;
-        problem=new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_book_sources))
-            .setMessage(Ui.s(R.string.ui_search_checks_a_local_project_gutenb))
+        problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_book_sources))
+            .setMessage(s(R.string.ui_search_checks_a_local_project_gutenb)+"\n\n"+s(R.string.ui_search_sends_your_query_to_gutendex))
             .setNegativeButton(Ui.s(R.string.ui_close),null)
             .setNeutralButton(Ui.s(R.string.ui_open_file_239),(d,i)->{dismiss();r.pickFile();})
             .setPositiveButton(Ui.s(R.string.ui_visit_welib),(d,i)->{
@@ -93,16 +121,20 @@ final class Discover extends Dialog {
         query=q;
         int token=++revision,section=shelf;
         for(Future<?> f:requests)f.cancel(true);
-        requests.clear();failed.clear();seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
+        requests.clear();repaint.clear();transfer.setVisibility(View.GONE);info.setVisibility(View.VISIBLE);failed.clear();seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         for(int i=0;i<tabs.getChildCount();i++){
             TextView tab=(TextView)tabs.getChildAt(i);
-            boolean selected=q.isEmpty()&&section==i;
-            tab.setBackground(r.round(selected?MINT:PAPER,10));tab.setSelected(selected);
+            boolean selected=q.isEmpty()&&section==(Integer)tab.getTag();
+            tab.setBackground(r.round(selected?INK:PAPER,12));tab.setSelected(selected);
+            tab.setTextColor(selected?Color.WHITE:MUTED);
+            if(selected)strip.post(()->strip.smoothScrollTo(Math.max(0,tab.getLeft()-r.dp(12)),0));
         }
         pending=q.isEmpty()?1:3;
         info.setText(q.isEmpty()?Ui.s(R.string.ui_opening_collection):Ui.s(R.string.ui_searching_three_catalogs));
         request(token,"Project Gutenberg",local,()->{
             if(index==null)index=BookSource.catalog(r.getAssets().open("books/index.pack"));
+            if(q.isEmpty()&&section==DOWNLOADS)return downloaded();
+            if(q.isEmpty()&&section==0)return BookSource.featured(index);
             return BookSource.find(index,q,section);
         });
         if(!q.isEmpty()){
@@ -119,49 +151,106 @@ final class Discover extends Dialog {
             n.main.post(()->{
                 if(token!=revision || !isShowing())return;
                 if(!success)failed.add(source);
-                for(BookSource b:found)if(seen.add(b.id))row(b);
+                for(BookSource b:found)if(seen.add(b.id)){
+                    if(query.isEmpty()&&shelf==0){
+                        if(b.id.equals("2680")){feature(b);continue;}
+                        if(b.id.equals("4507"))heading(s(R.string.offline_books));
+                        if(b.id.equals("35"))heading(s(R.string.more_books));
+                    }
+                    row(b);
+                }
                 pending--;
                 if(!fetching)status();
             });
         }));
     }
+    List<BookSource> downloaded(){
+        Map<String,String> keys=new HashMap<>();
+        for(Map.Entry<String,?> pair:n.prefs.getAll().entrySet()){
+            if(!pair.getKey().startsWith("catalog.")||!(pair.getValue() instanceof String))continue;
+            String key=(String)pair.getValue();
+            if(n.books.contains(key)&&new File(r.getFilesDir(),key).isFile())keys.put(pair.getKey().substring(8),key);
+        }
+        Map<String,String> authors=new HashMap<>();
+        for(BookSource book:index)if(keys.containsKey(book.id))authors.put(book.id,book.author);
+        List<BookSource> books=new ArrayList<>();
+        for(String id:keys.keySet()){
+            String key=keys.get(id);
+            books.add(new BookSource(id,n.books.getString(key,""),authors.getOrDefault(id,""),n.language(key)));
+        }
+        books.sort(Comparator.comparingLong((BookSource b)->n.prefs.getLong("acquired."+b.id,0)).reversed());
+        return books;
+    }
     void status(){
-        String msg=query.isEmpty()&&shelf==0&&!seen.isEmpty()?Ui.s(R.string.ui_three_full_books_included_available):
-            seen.isEmpty()&&pending==0?Ui.s(R.string.ui_no_downloadable_edition_found_try_an):
-            seen.size()+Ui.s(R.string.ui_editions_shown_tap_a_title_to_open_o);
-        if(pending>0)msg=seen.size()+Ui.s(R.string.ui_found_still_searching);
-        if(!failed.isEmpty())msg+="\n"+TextUtils.join(", ",failed)+Ui.s(R.string.ui_unavailable_tap_here_to_retry);
-        info.setText(msg);
+        String msg="";
+        if(pending>0)msg=seen.size()+s(R.string.ui_found_still_searching);
+        else if(seen.isEmpty())msg=s(query.isEmpty()&&shelf==DOWNLOADS?R.string.download_hint:R.string.ui_no_downloadable_edition_found_try_an);
+        else if(!query.isEmpty())msg=Ui.format(R.string.search_count,seen.size());
+        else if(shelf!=0)msg=Ui.format(R.string.book_count,seen.size());
+        if(field.hasFocus()&&query.isEmpty())msg=s(R.string.ui_search_sends_your_query_to_gutendex);
+        if(!failed.isEmpty())msg+="\n"+TextUtils.join(", ",failed)+s(R.string.ui_unavailable_tap_here_to_retry);
+        info.setVisibility(msg.isEmpty()?View.GONE:View.VISIBLE);
+        info.setText(msg);info.setTextColor(failed.isEmpty()?MUTED:ORANGE);
+    }
+    void heading(String name){
+        TextView h=r.label(name,22,INK,true);h.setTypeface(r.display);
+        h.setPadding(0,r.dp(19),0,r.dp(5));rows.addView(h,-1,-2);
+    }
+    void feature(BookSource b){
+        LinearLayout card=r.box(false);card.setBackground(r.round(INK,20));r.pad(card,17,19);rows.addView(card,-1,-2);
+        LinearLayout text=r.box(true);r.flex(card,text);
+        TextView badge=r.label(s(R.string.pick),11,0xffffbd91,true);badge.setLetterSpacing(.10f);text.addView(badge);
+        TextView title=r.label(b.title,25,Color.WHITE,true);title.setTypeface(r.display);
+        title.setSingleLine();title.setAutoSizeTextTypeUniformWithConfiguration(14,25,1,2);text.addView(title,-1,r.dp(40));
+        TextView desc=r.label(s(R.string.pick_copy),14,0xffe1e7f0,false);r.pad(desc,0,9);text.addView(desc);
+        TextView button=r.chip("",()->get(b));button.setBackground(r.round(0xffffc49b,13));button.setSingleLine(false);text.addView(button);
+        card.addView(new Space(r),r.dp(14),1);
+        FeaturedCover cover=new FeaturedCover(r);
+        int wide=r.getResources().getConfiguration().screenWidthDp>365?94:68;
+        card.addView(cover,r.dp(wide),r.dp(wide*144/100));
+        card.setOnClickListener(v->get(b));
+        repaint.put(b.id,()->button.setText(s(saved(b)!=null?R.string.ui_open:R.string.ui_download)));
+        repaint.get(b.id).run();
     }
     String saved(BookSource b){
         String key=n.prefs.getString("catalog."+b.id,null);
         return key!=null && n.books.contains(key) && new File(r.getFilesDir(),key).isFile()?key:null;
     }
     void row(BookSource b){
-        LinearLayout line=r.box(false);r.pad(line,2,12);rows.addView(line,-1,-2);
-        line.addView(new Artwork(r,"book"+b.id),r.dp(49),r.dp(68));
-        LinearLayout text=r.box(true);r.pad(text,12,0);r.flex(line,text);
+        LinearLayout line=r.box(false);r.pad(line,1,14);rows.addView(line,-1,-2);
+        line.addView(new Artwork(r,"book"+b.id),r.dp(64),r.dp(89));
+        LinearLayout text=r.box(true);r.pad(text,13,0);r.flex(line,text);
         String lang=Locale.forLanguageTag(b.lang.split(",")[0]).getDisplayLanguage(Ui.locale());
-        TextView title=r.label(b.title,18,INK,true);title.setTypeface(r.display);
+        TextView title=r.label(b.title,19,INK,true);title.setTypeface(r.display);
         title.setMaxLines(3);title.setEllipsize(TextUtils.TruncateAt.END);text.addView(title);
         if(!b.author.isEmpty()){
-            TextView author=r.label(b.author,13,MUTED,false);author.setMaxLines(2);author.setEllipsize(TextUtils.TruncateAt.END);text.addView(author);
+            TextView author=r.label(b.author,14,MUTED,false);author.setMaxLines(2);author.setEllipsize(TextUtils.TruncateAt.END);
+            text.addView(author);
         }
-        boolean available=saved(b)!=null||b.included();
-        String tag=saved(b)!=null?Ui.s(R.string.ui_in_library):b.included()?Ui.s(R.string.ui_included):b.wiki()?"Wikisource":"Gutenberg #"+b.id;
-        text.addView(r.label(tag+"  ·  "+lang,12,available?ORANGE:MUTED,true));
-        Runnable open=()->get(b);
-        if(available)line.addView(r.chip(Ui.s(R.string.ui_open),open));
-        else r.icon(line,"Download",48,MINT,INK,open).setContentDescription(Ui.s(R.string.ui_download_216)+b.title);
-        line.setOnClickListener(v->open.run());
-        View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
+        LinearLayout footer=r.box(false);text.addView(footer,-1,-2);
+        TextView meta=r.label("",12,MUTED,true);r.flex(footer,meta);
+        TextView button=r.chip("",()->get(b));r.pad(button,9,6);button.setSingleLine(false);button.setMaxLines(2);
+        button.setMaxWidth(r.dp(118));footer.addView(button);
+        repaint.put(b.id,()->{
+            boolean inLibrary=saved(b)!=null,available=inLibrary||b.included();
+            String tag=inLibrary?s(R.string.ui_in_library):b.included()?s(R.string.ui_included):b.wiki()?"Wikisource":"Gutenberg #"+b.id;
+            meta.setMaxLines(3);meta.setEllipsize(TextUtils.TruncateAt.END);meta.setText(tag+(lang.isEmpty()?"":"\n"+lang));meta.setTextColor(available?ORANGE:MUTED);
+            button.setText(available?s(R.string.ui_open):"↓  "+s(R.string.ui_download));
+            button.setBackground(r.round(available?MINT:INK,12));button.setTextColor(available?INK:Color.WHITE);
+            button.setContentDescription(button.getText()+" · "+b.title);
+        });
+        repaint.get(b.id).run();
+        line.setOnClickListener(v->get(b));
+        View rule=new View(r);rule.setBackgroundColor(0xffdcdedc);rows.addView(rule,-1,r.dp(1));
     }
     void get(BookSource b){
+        if(field.hasFocus()){field.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);status();}
         if(fetching){n.message(Ui.s(R.string.ui_a_book_is_already_downloading));return;}
         String known=saved(b);
         if(known!=null){dismiss();n.open(known);return;}
         fetching=true;action.setEnabled(false);field.setEnabled(false);
-        info.setText((b.included()?Ui.s(R.string.ui_opening_261):b.wiki()?Ui.s(R.string.ui_getting_wikisource_edition_of):Ui.s(R.string.ui_checking_both_download_servers_for))+b.title+"…");
+        transfer.setVisibility(View.VISIBLE);open.setVisibility(View.GONE);meter.setVisibility(View.VISIBLE);
+        notice.setText((b.included()?Ui.s(R.string.ui_opening_261):b.wiki()?Ui.s(R.string.ui_getting_wikisource_edition_of):Ui.s(R.string.ui_checking_both_download_servers_for))+b.title+"…");
         network.submit(()->{
             try{
                 String text;
@@ -170,16 +259,23 @@ final class Discover extends Dialog {
                 if(Thread.currentThread().isInterrupted())return;
                 if(r.getFilesDir().getUsableSpace()<text.length()*4L+1000000L)throw new IOException("No storage");
                 String key=Documents.save(r,b.title,text);
-                n.prefs.edit().putString("catalog."+b.id,key).putString("lang."+key,b.lang.split(",")[0]).apply();
-                n.main.post(()->{if(isShowing()){dismiss();n.open(key);}});
+                n.prefs.edit().putLong("acquired."+b.id,System.currentTimeMillis()).putString("catalog."+b.id,key).putString("lang."+key,b.lang.split(",")[0]).apply();
+                n.main.post(()->{
+                    if(!isShowing())return;
+                    if(b.included()){dismiss();n.open(key);return;}
+                    fetching=false;field.setEnabled(true);action.setEnabled(true);status();
+                    lastSaved=key;meter.setVisibility(View.GONE);open.setVisibility(View.VISIBLE);
+                    notice.setText(s(R.string.book_saved)+"\n"+b.title);
+                    Runnable update=repaint.get(b.id);if(update!=null)update.run();
+                });
             }catch(Exception e){
                 boolean storage="No storage".equals(e.getMessage());
                 n.main.post(()->{
                     if(!isShowing())return;
-                    fetching=false;action.setEnabled(true);field.setEnabled(true);status();
+                    fetching=false;action.setEnabled(true);field.setEnabled(true);transfer.setVisibility(View.GONE);status();
                     String why=b.wiki()?Ui.s(R.string.ui_wikisource_could_not_supply_a_readab):
                         b.included()?Ui.s(R.string.ui_could_not_save_this_included_book):Ui.s(R.string.ui_neither_server_supplied_a_complete_r);
-                    problem=new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_couldn_t_open)+b.title)
+                    problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_couldn_t_open)+b.title)
                         .setMessage(storage?Ui.s(R.string.ui_free_some_storage_then_retry):why+Ui.s(R.string.ui_check_your_connection_and_free_space))
                         .setNegativeButton(Ui.s(R.string.ui_close),null).setPositiveButton(Ui.s(R.string.ui_retry),(d,i)->get(b)).show();
                 });

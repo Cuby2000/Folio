@@ -1,0 +1,126 @@
+package app.folio;
+
+import android.app.Dialog;
+import android.content.DialogInterface.OnClickListener;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import static app.folio.Reader.*;
+
+/** Shared title, scrolling content and actions for prompts, menus and settings. */
+final class FolioSheet extends Dialog {
+    static final class Builder {
+        final Reader r;
+        String title,message;
+        String[] items;
+        int checked=-1;
+        View content;
+        boolean cancelable=true;
+        OnClickListener select;
+        final String[] actions=new String[3];
+        final OnClickListener[] callbacks=new OnClickListener[3];
+        Builder(Reader r){this.r=r;}
+        Builder setTitle(String s){title=s;return this;}
+        Builder setMessage(String s){message=s;return this;}
+        Builder setView(View v){content=v;return this;}
+        Builder setCancelable(boolean b){cancelable=b;return this;}
+        Builder setItems(String[] a,OnClickListener f){items=a;select=f;return this;}
+        Builder setSingleChoiceItems(String[] a,int i,OnClickListener f){checked=i;return setItems(a,f);}
+        Builder setPositiveButton(String label,OnClickListener f){actions[0]=label;callbacks[0]=f;return this;}
+        Builder setNegativeButton(String label,OnClickListener f){actions[1]=label;callbacks[1]=f;return this;}
+        Builder setNeutralButton(String label,OnClickListener f){actions[2]=label;callbacks[2]=f;return this;}
+        FolioSheet create(){return new FolioSheet(this);}
+        FolioSheet show(){FolioSheet dialog=create();dialog.show();return dialog;}
+    }
+    final Reader r;
+    final Builder spec;
+    TextView message;
+    FolioSheet(Builder spec){
+        super(spec.r,R.style.FolioSheet);this.spec=spec;r=spec.r;
+        setCanceledOnTouchOutside(spec.cancelable);setCancelable(spec.cancelable);
+    }
+    void setMessage(String s){spec.message=s;if(message!=null)message.setText(s);}
+    protected void onCreate(Bundle state){
+        super.onCreate(state);
+        Window w=getWindow();
+        w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        w.setBackgroundDrawable(new InsetDrawable(r.round(PAPER,24),0,0,0,r.dp(12)));
+        LinearLayout root=r.box(true);r.pad(root,18,16);
+        if(spec.title!=null){
+            TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
+            title.setMaxLines(3);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            r.pad(title,4,8);root.addView(title,-1,-2);
+        }
+        View content=spec.content;
+        if(spec.items!=null)content=choices();
+        else if(!(content instanceof ScrollView)){
+            ScrollView scroll=new ScrollView(r);LinearLayout group=r.box(true);scroll.addView(group);
+            if(spec.message!=null){
+                message=r.label(spec.message,15,MUTED,false);message.setLineSpacing(r.dp(3),1);
+                r.pad(message,4,12);group.addView(message,-1,-2);
+            }
+            if(content!=null)group.addView(content,-1,-2);
+            content=scroll;
+        }
+        // A weighted wrap-content child shrinks before the footer when the keyboard opens.
+        root.addView(content,new LinearLayout.LayoutParams(-1,-2,1));
+        if(spec.actions[2]!=null)addButton(root,2);
+        LinearLayout footer=r.box(false);
+        if(spec.actions[0]!=null||spec.actions[1]!=null){
+            root.addView(new Space(r),1,r.dp(10));
+            root.addView(footer,-1,-2);
+            if(spec.actions[1]!=null)addButton(footer,1);
+            if(spec.actions[0]!=null){
+                if(spec.actions[1]!=null)footer.addView(new Space(r),r.dp(8),1);
+                addButton(footer,0);
+            }
+        }
+        setContentView(root);
+    }
+    protected void onStart(){
+        super.onStart();
+        int width=r.getResources().getConfiguration().screenWidthDp;
+        getWindow().setLayout(r.dp(Math.min(540,width-24)),WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    private void addButton(LinearLayout parent,int index){
+        String label=spec.actions[index];
+        TextView b=r.chip(label,()->{
+            dismiss();
+            if(spec.callbacks[index]!=null)spec.callbacks[index].onClick(this,-1-index);
+        });
+        b.setSingleLine(false);b.setTextSize(15);r.pad(b,8,12);
+        if(index==0){
+            boolean delete=label.equals(Ui.s(R.string.ui_delete_137))||label.equals(Ui.s(R.string.ui_remove_81));
+            b.setBackground(r.round(delete?ORANGE:INK,14));b.setTextColor(Color.WHITE);
+        }
+        if(index==2)parent.addView(b,-1,-2);else r.flex(parent,b);
+    }
+    private View choices(){
+        ListView list=new ListView(r);
+        list.setDivider(new ColorDrawable(MINT));list.setDividerHeight(r.dp(1));
+        list.setSelector(r.round(0x16be4326,10));
+        list.setAdapter(new BaseAdapter(){
+            public int getCount(){return spec.items.length;}
+            public String getItem(int i){return spec.items[i];}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View recycled,ViewGroup parent){
+                boolean selected=i==spec.checked;
+                LinearLayout row=r.box(false);r.pad(row,10,12);row.setMinimumHeight(r.dp(54));
+                String[] parts=getItem(i).split("\n",2);
+                LinearLayout words=r.box(true);r.flex(row,words);
+                words.addView(r.label(parts[0],16,selected?ORANGE:INK,selected||parts.length>1));
+                if(parts.length>1)words.addView(r.label(parts[1],13,MUTED,false));
+                if(selected){row.setBackground(r.round(0xffffe8d5,12));row.addView(r.label("✓",18,ORANGE,true));}
+                else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));
+                row.setSelected(selected);
+                return row;
+            }
+        });
+        if(spec.checked>=0)list.setSelection(spec.checked);
+        list.setOnItemClickListener((p,v,i,id)->{dismiss();spec.select.onClick(this,i);});
+        return list;
+    }
+}

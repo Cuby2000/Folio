@@ -77,7 +77,7 @@ public class Narrator extends Service {
         public void onReceive(Context c,Intent i){pause();if(previewFinished!=null)previewFinished.run();}
     };
     void refresh(){if(update!=null)update.run();}
-    void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    void message(String s){Ui.notifyUser(s);}
     public void onCreate(){
         super.onCreate();
         prefs=getSharedPreferences("state",0);
@@ -218,14 +218,14 @@ public class Narrator extends Service {
     Notification notification(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
-        return new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
+        return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?Ui.voice(speaker):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_media_previous,Ui.s(R.string.ui_previous),command("previous"))
-            .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
+            .addAction(R.drawable.notification_previous,Ui.s(R.string.ui_previous),command("previous"))
+            .addAction(playing?R.drawable.notification_pause:R.drawable.notification_play,
                 playing?Ui.s(R.string.ui_pause):Ui.s(R.string.ui_play),command(playing?"pause":"play"))
-            .addAction(android.R.drawable.ic_media_next,Ui.s(R.string.ui_next),command("next"))
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Ui.s(R.string.ui_stop),command("stop"))
+            .addAction(R.drawable.notification_next,Ui.s(R.string.ui_next),command("next"))
+            .addAction(R.drawable.notification_stop,Ui.s(R.string.ui_stop),command("stop"))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
             .setOngoing(playing).build();
     }

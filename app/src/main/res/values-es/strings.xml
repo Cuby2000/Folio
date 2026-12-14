@@ -269,8 +269,7 @@
     <string name="import_files">"Importar documentos"</string>
     <string name="folder">"Elegir carpeta"</string>
     <string name="files">"Elegir archivos"</string>
-    <string name="later">"Más tarde"</string>
-    <string name="setup">"Folio puede importar documentos de una carpeta y sus subcarpetas. Android te pide elegir qué puede leer. En Descargas, selecciona varios archivos. Los originales se conservan. También puedes hacerlo después en Ajustes de lectura."</string>
+    <string name="setup">"Elige una carpeta para incluir sus subcarpetas o selecciona varios archivos en Descargas. Los originales se conservan."</string>
     <string name="scan">"Buscando documentos…"</string>
     <string name="summary">"Añadidos %1$d · Ya guardados %2$d · Errores %3$d"</string>
     <string name="empty">"No se encontraron archivos compatibles"</string>
@@ -303,4 +302,17 @@
     <string name="note_discard">"Descartar cambios"</string>
     <string name="note_highlight">"Resaltar"</string>
     <string name="note_retained">"Las notas se conservan en Notas → Todos los libros."</string>
+    <string name="settings">"Ajustes"</string>
+    <string name="browse">"Explorar"</string>
+    <string name="pick">"RECOMENDACIÓN"</string>
+    <string name="pick_copy">"Marco Aurelio reflexiona sobre cómo mantener la calma ante la adversidad."</string>
+    <string name="book_saved">"Guardado en tu biblioteca"</string>
+    <string name="book_count">"%1$d libros"</string>
+    <string name="search_count">"%1$d resultados"</string>
+    <string name="clear_search">"Borrar búsqueda"</string>
+    <string name="downloaded_books">"Mis descargas"</string>
+    <string name="download_hint">"Tus descargas aparecerán aquí y en tu biblioteca."</string>
+    <string name="more_books">"Más libros"</string>
+    <string name="offline_books">"Incluidos en Folio"</string>
+    <string name="catalog_search">"Buscar por título o autor"</string>
 </resources>

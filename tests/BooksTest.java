@@ -9,6 +9,12 @@ public class BooksTest {
         File folder=new File("app/src/main/assets/books");
         List<BookSource> all=BookSource.catalog(new FileInputStream(new File(folder,"index.pack")));
         if(all.size()<70000)throw new AssertionError();
+        List<BookSource> browse=BookSource.featured(all);
+        if(browse.size()!=11 || !browse.get(0).id.equals("2680") || !browse.get(4).id.equals("35"))
+            throw new AssertionError("Missing featured titles");
+        if(browse.stream().map(b->b.id).distinct().count()!=browse.size())throw new AssertionError();
+        for(int i=1;i<=3;i++)if(!browse.get(i).included())throw new AssertionError("Offline shelf");
+        System.out.println("Featured, included and downloadable sections passed.");
         for(int i=0;i<BookSource.picks.length;i++){
             List<BookSource> featured=BookSource.find(all,"",i);
             if(featured.size()!=BookSource.picks[i].split(" ").length)throw new AssertionError();

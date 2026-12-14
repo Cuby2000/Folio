@@ -269,8 +269,7 @@
     <string name="import_files">"Importer des documents"</string>
     <string name="folder">"Choisir un dossier"</string>
     <string name="files">"Choisir des fichiers"</string>
-    <string name="later">"Plus tard"</string>
-    <string name="setup">"Folio peut importer les documents d’un dossier et de ses sous-dossiers. Android vous demande de choisir les fichiers accessibles. Dans Téléchargements, sélectionnez plusieurs fichiers. Les originaux sont conservés. Vous pouvez le faire plus tard dans Réglages de lecture."</string>
+    <string name="setup">"Choisissez un dossier pour inclure ses sous-dossiers ou sélectionnez plusieurs fichiers dans Téléchargements. Les originaux sont conservés."</string>
     <string name="scan">"Recherche de documents…"</string>
     <string name="summary">"Ajouts %1$d · Déjà enregistrés %2$d · Échecs %3$d"</string>
     <string name="empty">"Aucun fichier compatible"</string>
@@ -303,4 +302,17 @@
     <string name="note_discard">"Ignorer les modifications"</string>
     <string name="note_highlight">"Surligner"</string>
     <string name="note_retained">"Les notes restent dans Notes → Tous les livres."</string>
+    <string name="settings">"Réglages"</string>
+    <string name="browse">"Explorer"</string>
+    <string name="pick">"NOTRE SÉLECTION"</string>
+    <string name="pick_copy">"Marc Aurèle sur l’art de garder la tête froide face aux difficultés."</string>
+    <string name="book_saved">"Ajouté à la bibliothèque"</string>
+    <string name="book_count">"%1$d livres"</string>
+    <string name="search_count">"%1$d résultats"</string>
+    <string name="clear_search">"Effacer la recherche"</string>
+    <string name="downloaded_books">"Mes téléchargements"</string>
+    <string name="download_hint">"Vos téléchargements apparaîtront ici et dans votre bibliothèque."</string>
+    <string name="more_books">"Autres découvertes"</string>
+    <string name="offline_books">"Inclus dans Folio"</string>
+    <string name="catalog_search">"Rechercher un titre ou un auteur"</string>
 </resources>

@@ -79,6 +79,7 @@ public class Reader extends Activity {
     TextView chip(String s,Runnable action){
         TextView v=label(s,13,INK,true);v.setGravity(Gravity.CENTER);v.setBackground(round(MINT,12));pad(v,12,10);v.setMinHeight(dp(48));
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22708098),null,round(Color.WHITE,12)));
         v.setOnClickListener(b->action.run());return v;
     }
     protected void attachBaseContext(Context base){super.attachBaseContext(Ui.localized(base));}
@@ -121,9 +122,8 @@ public class Reader extends Activity {
         follow=label(Ui.s(R.string.ui_follow_text),13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
-        bar=new SeekBar(this);bar.setProgressTintList(ColorStateList.valueOf(ORANGE));
-        bar.setThumbTintList(ColorStateList.valueOf(ORANGE));bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xffd9e2dd));
-        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(34));
+        bar=new SeekBar(this);Controls.slider(this,bar);
+        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(42));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){dragging=false;jump(b.getProgress());}
@@ -146,10 +146,6 @@ public class Reader extends Activity {
         voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
         notes=new Notebook(this,b);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
-        if(!Ui.prefs().getBoolean("firstImport",false)){
-            Ui.prefs().edit().putBoolean("firstImport",true).apply();
-            Imports.prompt(this);
-        }
     }
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder link){
@@ -157,7 +153,7 @@ public class Reader extends Activity {
         }
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
-    AlertDialog importProgress;
+    FolioSheet importProgress;
     protected void onDestroy(){
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
@@ -261,9 +257,13 @@ public class Reader extends Activity {
         float[] rates={.6f,.75f,.9f,1,1.1f,1.25f,1.5f,1.75f,2};
         String[] names=new String[rates.length];int sel=0;
         for(int i=0;i<rates.length;i++){names[i]=rate(rates[i]);if(rates[i]==n.speed)sel=i;}
-        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_reading_speed)).setSingleChoiceItems(names,sel,(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_reading_speed)).setSingleChoiceItems(names,sel,(d,i)->{
             n.speed=rates[i];n.saveSettings();n.seek(n.pos);d.dismiss();
         }).show();
+    }
+    public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)FolioScreen.focus(this,getWindow());
     }
     protected void onResume(){
         super.onResume();
@@ -306,9 +306,9 @@ public class Reader extends Activity {
     }
     void add(){
         if(n==null || busy || n.making)return;
-        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
-            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),Ui.s(R.string.import_files)},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)discover("");else Imports.prompt(this);
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
+            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books)},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else discover("");
             }).show();
     }
     void pickFile(){
@@ -316,11 +316,11 @@ public class Reader extends Activity {
         startActivityForResult(pick,7);
     }
     void pasteText(){
-        LinearLayout l=box(true);pad(l,20,0);
-        EditText name=new EditText(this);name.setHint(Ui.s(R.string.ui_title));name.setSingleLine();l.addView(name,-1,-2);
-        EditText text=new EditText(this);text.setHint(Ui.s(R.string.ui_paste_or_type_here));text.setMinLines(4);text.setMaxLines(8);
+        LinearLayout l=box(true);pad(l,0,6);
+        EditText name=Controls.input(this);name.setHint(Ui.s(R.string.ui_title));name.setSingleLine();l.addView(name,-1,-2);l.addView(new Space(this),1,dp(10));
+        EditText text=Controls.input(this);text.setHint(Ui.s(R.string.ui_paste_or_type_here));text.setMinLines(4);text.setMaxLines(8);
         l.addView(text,-1,-2);
-        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_new_text)).setView(l).setPositiveButton(Ui.s(R.string.ui_save),(a,b)->{
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_new_text)).setView(l).setPositiveButton(Ui.s(R.string.ui_save),(a,b)->{
             String title=name.getText().toString().trim(),s=text.getText().toString();
             importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?Ui.s(R.string.ui_untitled):title,s));
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
@@ -342,12 +342,12 @@ public class Reader extends Activity {
         new Thread(()->{
             try{
                 String id=task.call();
-                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Toast.makeText(getApplicationContext(),Ui.s(R.string.ui_saved_to_library),Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
             }catch(Exception e){
                 runOnUiThread(()->{
                     busy=false;show();
-                    Toast.makeText(getApplicationContext(),e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
-                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke),Toast.LENGTH_LONG).show();
+                    Ui.notifyUser(e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
+                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke));
                 });
             }
         }).start();

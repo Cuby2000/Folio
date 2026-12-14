@@ -15,7 +15,7 @@ import static app.folio.Reader.*;
 import static app.folio.Ui.s;
 import static app.folio.NoteStore.*;
 
-final class Notebook extends Dialog {
+final class Notebook extends FolioScreen {
     static final int LIST=-2,EXPORT=63;
     static final int[] light={0xffffedb7,0xffc9eddb,0xffe1d8fb};
     static final int[] ink={0xffc38913,0xff248466,0xff8052c6};
@@ -32,7 +32,7 @@ final class Notebook extends Dialog {
     LinearLayout root;
     Runnable waiting;
     Notebook(Reader r,Bundle state){
-        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        super(r);
         this.r=r;store=new NoteStore(r.getFilesDir());
         if(state!=null){
             exportBook=state.getString("exportBook");exportQuery=state.getString("exportQuery","");
@@ -316,7 +316,7 @@ final class Notebook extends Dialog {
         void leave(Runnable next){
             if(deleting&&!failed)return;
             if(failed){
-                new AlertDialog.Builder(r).setMessage(s(R.string.note_failed))
+                new FolioSheet.Builder(r).setMessage(s(R.string.note_failed))
                     .setPositiveButton(s(R.string.ui_retry),(d,i)->{after=next;write(deleting);})
                     .setNegativeButton(s(R.string.note_discard),(d,i)->next.run()).show();return;
             }
@@ -324,7 +324,7 @@ final class Notebook extends Dialog {
             after=next;if(queued)write(false);
         }
         void confirmDelete(){
-            new AlertDialog.Builder(r).setTitle(s(R.string.note_remove))
+            new FolioSheet.Builder(r).setTitle(s(R.string.note_remove))
                 .setNegativeButton(s(R.string.ui_cancel),null)
                 .setPositiveButton(s(R.string.ui_delete_137),(d,i)->{
                     after=fromList?Notebook.this::list:Notebook.this::dismiss;

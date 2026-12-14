@@ -14,7 +14,7 @@ import android.widget.*;
 import java.util.*;
 import static app.folio.Reader.*;
 
-final class VoicePicker extends Dialog {
+final class VoicePicker extends FolioScreen {
     private final Reader r;
     private final Narrator n;
     private final boolean resume;
@@ -36,7 +36,7 @@ final class VoicePicker extends Dialog {
     private final Map<View,String> options=new LinkedHashMap<>();
 
     VoicePicker(Reader r,Narrator n){
-        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        super(r);
         this.r=r;this.n=n;
         resume=n.playing;
         selected=n.speaker;device=n.voice;
@@ -157,7 +157,7 @@ final class VoicePicker extends Dialog {
     private void speakers(Catalog pack,int id){
         String[] speakers=new String[pack.count];
         for(int i=0;i<speakers.length;i++)speakers[i]=pack.title(pack.base+i);
-        new android.app.AlertDialog.Builder(r).setTitle(pack.name+Ui.s(R.string.ui_speakers))
+        new FolioSheet.Builder(r).setTitle(pack.name+Ui.s(R.string.ui_speakers))
             .setSingleChoiceItems(speakers,id-pack.base,(dialog,index)->{
                 stop();selected=pack.base+index;selection=Neural.name(selected);
                 dialog.dismiss();int y=scroll.getScrollY();list();scroll.post(()->scroll.scrollTo(0,y));
@@ -284,10 +284,10 @@ final class VoicePicker extends Dialog {
                         String title=Ui.s(R.string.ui_couldn_t_download)+Neural.name(id);
                         String reason=VoicePacks.failure(error);
                         if(!isShowing() || r.isDestroyed() || r.isFinishing()){
-                            Toast.makeText(n,title+". "+reason,Toast.LENGTH_LONG).show();return;
+                            Ui.notifyUser(title+". "+reason);return;
                         }
                         paint();
-                        new android.app.AlertDialog.Builder(r).setTitle(title).setMessage(reason)
+                        new FolioSheet.Builder(r).setTitle(title).setMessage(reason)
                             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_retry),(dialog,index)->{
                                 selected=id;selection=Neural.name(id);device=null;tab(false);apply();
                             }).show();

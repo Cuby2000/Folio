@@ -269,8 +269,7 @@
     <string name="import_files">"Importă documente"</string>
     <string name="folder">"Alege dosar"</string>
     <string name="files">"Alege fișiere"</string>
-    <string name="later">"Mai târziu"</string>
-    <string name="setup">"Folio poate importa documente dintr-un dosar și subdosarele sale. Android îți cere să alegi ce poate citi Folio. În Descărcări, selectează mai multe fișiere. Originalele se păstrează. Poți face asta mai târziu din Setări de lectură."</string>
+    <string name="setup">"Alege un dosar pentru a include subdosarele sau selectează mai multe fișiere din Descărcări. Originalele se păstrează."</string>
     <string name="scan">"Se caută documente…"</string>
     <string name="summary">"Adăugate %1$d · Deja salvate %2$d · Erori %3$d"</string>
     <string name="empty">"Nu s-au găsit fișiere compatibile"</string>
@@ -303,4 +302,17 @@
     <string name="note_discard">"Renunță la modificări"</string>
     <string name="note_highlight">"Evidențiază"</string>
     <string name="note_retained">"Notițele rămân în Notițe → Toate cărțile."</string>
+    <string name="settings">"Setări"</string>
+    <string name="browse">"Explorează"</string>
+    <string name="pick">"RECOMANDARE"</string>
+    <string name="pick_copy">"Marcus Aurelius despre cum să îți păstrezi calmul în momente grele."</string>
+    <string name="book_saved">"Salvat în bibliotecă"</string>
+    <string name="book_count">"%1$d cărți"</string>
+    <string name="search_count">"%1$d rezultate"</string>
+    <string name="clear_search">"Șterge căutarea"</string>
+    <string name="downloaded_books">"Descărcările mele"</string>
+    <string name="download_hint">"Descărcările vor apărea aici și în bibliotecă."</string>
+    <string name="more_books">"Mai multe cărți"</string>
+    <string name="offline_books">"Incluse în Folio"</string>
+    <string name="catalog_search">"Caută după titlu sau autor"</string>
 </resources>

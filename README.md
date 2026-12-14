@@ -1,8 +1,16 @@
 # Folio for Android
 
-[Download Folio 1.8 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.8/downloads/Folio-1.8.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.7)
+[Download Folio 1.9 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.9/downloads/Folio-1.9.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.8)
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.8 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+
+## Discover and settings in Folio 1.9
+
+Folio opens directly in the reader. To import a folder or multiple documents, tap the **sliders → Import documents**. The **+** menu still lets you open a single file, paste text or discover books.
+
+Open **Library → Discover books** to browse the featured book, included titles and more recommendations. Swipe the categories sideways for self-help, memoirs, stories and ideas. Search by title or author, then tap **Download** on the edition you want. A progress panel shows which book is being saved. Tap **Open** once it’s ready or stay on the page to save another book. **My downloads** shows catalog books saved to this device, including books acquired in earlier versions.
+
+Settings, prompts, book menus, selection lists and playback controls use Folio’s own styling. Android handles system surfaces such as the document picker, keyboard, permissions and notification layout.
 
 ## Notes and highlights in Folio 1.8
 
@@ -23,7 +31,7 @@ On first launch, Folio follows the phone’s main language. The interface suppor
 
 **Automatic offline voice** starts enabled. Folio checks for a matching narrator when opened or after a language change. It downloads one pack if missing, including over mobile data. English uses Kokoro (87 MB), Spanish uses the Spain pack (22 MB), Romanian uses Mihai (19 MB) and French uses Siwis (64 MB). Other phone languages can use the wider voice catalog when available. Books with a saved voice keep that choice. In the sliders menu, tap the voice status to retry after a failure, or turn automatic downloads off for future selections.
 
-The first time you open 1.7, choose **Choose folder** to search that folder and its subfolders and import the supported files, or **Select files** to pick several documents at once. Android limits access to the root of Downloads on recent devices. In that case use the file picker and long-press a file to begin a multiple selection. You can skip this step and reopen it with **+ → Import documents** or via the sliders. Access is limited to your selection. There is no continuing background scan.
+Use **Settings → Import documents → Choose folder** to search a folder and its subfolders, or **Select files** to pick several documents at once. Android limits access to the root of Downloads on recent devices. In that case, long-press a file in the picker to begin a multiple selection. Folio only reads what you select. It does not prompt or scan at startup.
 
 Folio imports readable PDF, EPUB, DOCX, ODT, plain text, Markdown and HTML files privately on the device. Existing files stay where they are. Repeat batch imports skip the same document ID and size while the library copy exists. A replacement of exactly the same size can be opened separately with **Open file**. Hidden files, locked documents, image-only scans and oversized files may be skipped or fail. The import summary reports saved, repeated and failed items.
 
@@ -37,7 +45,7 @@ Open **Library → Discover books** or **+ → Discover books**. Browse 55 picks
 
 Enter a title or author and tap **Search**. Discover searches a bundled [Project Gutenberg catalog](https://www.gutenberg.org/ebooks/offline_catalogs.html) with 78,518 text entries and sends the query to [Gutendex](https://gutendex.com/) and [English Wikisource](https://en.wikisource.org/). The local library search stays private until you choose Discover. Gutenberg and Gutendex share edition IDs, so duplicates appear once. Wikisource searches by title. Results arrive independently and may include index pages or editions without downloadable text. Tap an availability warning to search again.
 
-Tap one edition to save it to your library and open it. For Gutenberg editions, Folio requests the same text from www.gutenberg.org and gutenberg.pglaf.org in parallel. Both can use mobile data. The first complete response with matching book number and text markers wins. Wikisource uses its own [EPUB export service](https://ws-export.wmcloud.org/). If the download fails, tap **Retry** or pick another edition. Saved copies work offline and can be translated, narrated and removed like imported files. Removing a starter book from the library leaves its bundled copy available in Discover.
+Tap Download to save an edition to your library, then Open to read it. For Gutenberg editions, Folio requests the same text from www.gutenberg.org and gutenberg.pglaf.org in parallel. Both can use mobile data. The first complete response with matching book number and text markers wins. Wikisource uses its own [EPUB export service](https://ws-export.wmcloud.org/). If the download fails, tap **Retry** or pick another edition. Saved copies work offline and can be translated, narrated and removed like imported files. Removing a starter book from the library leaves its bundled copy available in Discover.
 
 WeLib disallows automated search and downloads in its [site guidance](https://welib.org/robots.txt). **Discover → Sources** offers a browser shortcut and **Open file** for manual imports. Check copyright in your location before downloading or sharing. The three bundled Project Gutenberg texts retain the complete original files and licenses in compressed form. The reader skips their distribution notices during narration.
 
@@ -51,7 +59,7 @@ The redesign draws on [visual hierarchy research](https://www.nngroup.com/articl
 
 ## Translate a book
 
-1. Open the source document. Tap **Translate** under its title or **Tools → Translate & listen**.
+1. Open the source document. Tap **Translate** under its title or **Settings → Translate & listen**.
 2. Select the book’s language and the language you want to hear. English, Spanish and Romanian have dedicated narrators. Other destinations appear when Google ML Kit supports the language and Folio has a matching downloadable pack or installed offline phone voice.
 3. Tap **Translate & listen** to save a separate library copy and start narration when translation finishes. **Save translated text** skips the voice download. Keep the translation screen open. **Pause** saves completed sentences. Choose the same languages on the same book to resume. Selecting a completed version opens it again.
 4. Listening saves generated audio. To render the entire translation, open that version and select **Audio → Make full audiobook**.
@@ -72,7 +80,7 @@ There is no automatic eviction. Allow roughly 160–175 MB per hour per version 
 
 ## Listening tools
 
-Open **Tools** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Hold a sentence and tap Bookmarks below the note editor to bookmark it. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
+Open **Settings** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Hold a sentence and tap Bookmarks below the note editor to bookmark it. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
 
 ## Library and playback
 

@@ -37,6 +37,13 @@ final class BookSource {
         }
         return all;
     }
+    static List<BookSource> featured(List<BookSource> all){
+        List<String> order=Arrays.asList("2680","4507","23","1661","35","148","1342","2274","84","2397","1184");
+        List<BookSource> books=new ArrayList<>();
+        for(BookSource b:all)if(order.contains(b.id))books.add(b);
+        books.sort(Comparator.comparingInt(b->order.indexOf(b.id)));
+        return books;
+    }
     static List<BookSource> find(List<BookSource> all,String query,int shelf){
         List<BookSource> out=new ArrayList<>();
         if(query.isEmpty()){
@@ -89,7 +96,7 @@ final class BookSource {
     static HttpURLConnection open(String url,int timeout)throws IOException{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(7000);c.setReadTimeout(timeout);
-        c.setRequestProperty("User-Agent","FolioAndroid/1.6 (https://github.com/Cuby2000/Folio)");
+        c.setRequestProperty("User-Agent","FolioAndroid/1.9 (https://github.com/Cuby2000/Folio)");
         try{
             if(c.getResponseCode()!=200 || !"https".equals(c.getURL().getProtocol()))
                 throw new IOException("Server returned HTTP "+c.getResponseCode());

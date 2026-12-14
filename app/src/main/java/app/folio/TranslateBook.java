@@ -16,20 +16,20 @@ import java.util.concurrent.*;
 import static app.folio.Reader.*;
 import static app.folio.Ui.language;
 
-final class TranslateBook extends Dialog {
+final class TranslateBook extends FolioScreen {
     final Reader r;
     final Narrator n;
     final String sourceId,root,base,known;
     final List<String> sources=new ArrayList<>(),targets=new ArrayList<>();
     final Map<String,String> localVoices=new HashMap<>();
     final Map<String,String> versions=new HashMap<>();
-    Spinner from,to;
+    TextView from,to;
     TextView status,listen,save,close,notice;
-    ProgressBar bar;
+    Controls.Meter bar;
     volatile boolean canceled;
     boolean running;
     TranslateBook(Reader reader){
-        super(reader,android.R.style.Theme_Material_Light_NoActionBar);
+        super(reader);
         r=reader;n=r.n;sourceId=n.id;root=n.family(sourceId);
         base=n.books.getString(root,n.prefs.getString("base."+sourceId,n.title));
         known=n.language(sourceId);
@@ -50,20 +50,19 @@ final class TranslateBook extends Dialog {
         TextView label=r.label(text,12,MUTED,true);label.setLetterSpacing(.12f);
         r.pad(label,2,10);box.addView(label,-1,-2);
     }
-    Spinner field(LinearLayout box,List<String> codes,String choice){
-        List<String> names=new ArrayList<>();
-        for(String code:codes)names.add(language(code));
-        Spinner spinner=new Spinner(getContext());
-        ArrayAdapter<String> choices=new ArrayAdapter<>(getContext(),android.R.layout.simple_spinner_item,names);
-        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(choices);spinner.setSelection(Math.max(0,codes.indexOf(choice)));
-        LinearLayout frame=r.box(false);frame.setBackground(r.round(MINT,16));r.pad(frame,6,0);
-        frame.addView(spinner,-1,r.dp(52));box.addView(frame,-1,-2);
-        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> p,View v,int i,long id){if(to!=null&&!running)describe();}
-            public void onNothingSelected(AdapterView<?> p){}
-        });
-        return spinner;
+    TextView field(LinearLayout box,List<String> codes,String choice){
+        String[] labels=new String[codes.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=language(codes.get(i));
+        int initial=Math.max(0,codes.indexOf(choice));
+        TextView value=r.label(labels[initial]+"   ⌄",17,INK,true);
+        value.setTag(codes.get(initial));value.setBackground(r.round(MINT,14));r.pad(value,16,16);
+        value.setOnClickListener(v->new FolioSheet.Builder(r)
+            .setTitle(Ui.s(codes==sources?R.string.ui_book_language:R.string.ui_listen_in))
+            .setSingleChoiceItems(labels,codes.indexOf(value.getTag()),(d,index)->{
+                value.setTag(codes.get(index));value.setText(labels[index]+"   ⌄");describe();
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show());
+        box.addView(value,-1,-2);
+        return value;
     }
     protected void onCreate(Bundle b){
         super.onCreate(b);
@@ -86,7 +85,7 @@ final class TranslateBook extends Dialog {
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
         heading(body,Ui.s(R.string.ui_listen_in));to=field(body,targets,target);
         notice=r.label("",15,INK,true);r.pad(notice,4,16);body.addView(notice,-1,-2);
-        bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
+        bar=new Controls.Meter(r,false);
         body.addView(bar,-1,r.dp(14));bar.setVisibility(View.GONE);
         status=r.label("",14,MUTED,false);r.pad(status,4,12);body.addView(status,-1,-2);
         listen=r.chip(Ui.s(R.string.ui_translate_listen),()->start(true));listen.setTextSize(16);listen.setTextColor(Color.WHITE);
@@ -96,8 +95,8 @@ final class TranslateBook extends Dialog {
         TextView help=r.label(Ui.s(R.string.ui_translated_by_google_on_this_phone_t),14,MUTED,false);
         r.pad(help,4,18);body.addView(help,-1,-2);describe();
     }
-    String source(){return sources.get(from.getSelectedItemPosition());}
-    String target(){return targets.get(to.getSelectedItemPosition());}
+    String source(){return (String)from.getTag();}
+    String target(){return (String)to.getTag();}
     int speaker(String code){
         String existing=versions.get(code);
         int fallback=TranslationJob.speaker(code);

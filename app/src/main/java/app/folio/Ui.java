@@ -53,7 +53,7 @@ public final class Ui extends Application {
     static void languages(Reader r){
         String[] labels={s(R.string.system)+" · "+phone().getDisplayName(locale()),
             "English","Español","Română","Français"};
-        new AlertDialog.Builder(r).setTitle(s(R.string.language))
+        new FolioSheet.Builder(r).setTitle(s(R.string.language))
             .setSingleChoiceItems(labels,Arrays.asList(codes).indexOf(manual()),(d,i)->{
                 d.dismiss();
                 if(codes[i].equals(manual()))return;
@@ -77,7 +77,11 @@ public final class Ui extends Application {
             s(R.string.voice_ready):s(R.string.ui_download)+" · "+(VoicePacks.size(id)+999999)/1000000+" MB";
         return Neural.name(id)+" · "+state;
     }
-    static void notifyUser(String text){Toast.makeText(app,text,Toast.LENGTH_LONG).show();}
+    static void notifyUser(String text){
+        new Handler(Looper.getMainLooper()).post(()->{
+            if(!FolioScreen.banner(text))Toast.makeText(app,text,Toast.LENGTH_LONG).show();
+        });
+    }
     static void prepare(){
         refresh();
         int id=preferredVoice();
@@ -97,8 +101,9 @@ public final class Ui extends Application {
     static final int[] shelves={R.string.ui_starter_books,R.string.ui_self_help,R.string.ui_memoirs,R.string.ui_stories,R.string.ui_ideas};
     static String icon(String key){
         switch(key){
+            case "Close":return s(R.string.ui_close);
             case "Saved audio":return Ui.s(R.string.ui_saved_audio);
-            case "Reading tools":return Ui.s(R.string.ui_reading_tools);
+            case "Reading tools":return s(R.string.settings);
             case "Library":return Ui.s(R.string.ui_library);
             case "Add document":return Ui.s(R.string.ui_add_document);
             case "Previous sentence":return Ui.s(R.string.ui_previous_sentence);

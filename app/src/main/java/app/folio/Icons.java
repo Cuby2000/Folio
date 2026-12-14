@@ -17,6 +17,8 @@ class Icons extends View {
         c.translate(getWidth()/2f,getHeight()/2f);c.scale(k,k);
         if(type.equals("Pause")){
             c.drawRoundRect(-8,-10,-2,10,2,2,p);c.drawRoundRect(2,-10,8,10,2,2,p);
+        }else if(type.equals("Close")){
+            c.drawLine(-6,-6,6,6,p);c.drawLine(-6,6,6,-6,p);
         }else if(type.equals("Add document")){
             c.drawLine(-8,0,8,0,p);c.drawLine(0,-8,0,8,p);
         }else if(type.equals("Saved audio")){

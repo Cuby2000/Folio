@@ -13,18 +13,18 @@ import java.util.*;
 import java.util.concurrent.*;
 import static app.folio.Reader.*;
 
-final class AudioLibrary extends Dialog {
+final class AudioLibrary extends FolioScreen {
     final Reader r;
     final Narrator n;
     LinearLayout list;
     TextView summary,make;
     volatile boolean canceled;
     boolean running;
-    ProgressBar bar;
+    Controls.Meter bar;
     TextView progress;
     int revision;
     AudioLibrary(Reader r){
-        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        super(r);
         this.r=r;n=r.n;
     }
     protected void onCreate(Bundle b){
@@ -46,7 +46,7 @@ final class AudioLibrary extends Dialog {
         caption.setLetterSpacing(.13f);panel.addView(caption);
         TextView book=r.label(n.title,19,Color.WHITE,true);book.setMaxLines(2);r.pad(book,0,6);panel.addView(book);
         progress=r.label("",14,0xffdae3ef,false);panel.addView(progress);
-        bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(n.lines.size());
+        bar=new Controls.Meter(r,true);bar.setMax(n.lines.size());
         panel.addView(bar,-1,r.dp(16));
         make=r.chip(Ui.s(R.string.ui_make_full_audiobook),()->{
             if(running){cancelJob();return;}
@@ -159,13 +159,13 @@ final class AudioLibrary extends Dialog {
                 message=Ui.s(R.string.ui_wav_export_complete);
             }catch(Exception ex){message=Ui.s(R.string.ui_export_failed_check_available_space);}
             String result=message;
-            r.runOnUiThread(()->{r.busy=false;r.exporting=false;if(!r.isDestroyed())r.show();Toast.makeText(c,result,Toast.LENGTH_LONG).show();});
+            r.runOnUiThread(()->{r.busy=false;r.exporting=false;if(!r.isDestroyed())r.show();Ui.notifyUser(result);});
         },Ui.s(R.string.ui_wav_export)).start();
     }
     void removeGroup(List<Item> items,boolean wholeLanguage){
         Recording first=items.get(0).rec;
         String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):first.voice+" · "+r.rate(first.speed);
-        new AlertDialog.Builder(r).setTitle(wholeLanguage?Ui.s(R.string.ui_delete_all)+language(first)+Ui.s(R.string.ui_audio):Ui.s(R.string.ui_delete_recording))
+        new FolioSheet.Builder(r).setTitle(wholeLanguage?Ui.s(R.string.ui_delete_all)+language(first)+Ui.s(R.string.ui_audio):Ui.s(R.string.ui_delete_recording))
             .setMessage(rootName(first)+"\n"+description+Ui.s(R.string.ui_n_nthe_text_other_languages_and_expo))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_delete_137),(d,i)->{
                 String current=n.archive==null?n.edition().dir.getName():n.id;
@@ -195,7 +195,7 @@ final class AudioLibrary extends Dialog {
             dismiss();r.voices();return;
         }
         if(n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
-        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
             .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
     }

@@ -9,7 +9,7 @@ import android.widget.*;
 import java.util.*;
 import static app.folio.Reader.*;
 
-final class Bookshelf extends Dialog {
+final class Bookshelf extends FolioScreen {
     private final Reader r;
     private final Narrator n;
     private LinearLayout list;
@@ -22,7 +22,7 @@ final class Bookshelf extends Dialog {
     private View gauge;
 
     Bookshelf(Reader r,Narrator n){
-        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        super(r);
         this.r=r;this.n=n;
     }
     protected void onCreate(Bundle b){
@@ -42,11 +42,12 @@ final class Bookshelf extends Dialog {
         r.flex(top,heading);
         TextView close=r.label(Ui.s(R.string.ui_reader),15,INK,true);r.pad(close,8,15);
         close.setOnClickListener(v->dismiss());top.addView(close);
-        search=new EditText(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
+        search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
         TextView discover=r.chip(Ui.s(R.string.ui_discover_books_54),()->{String q=search.getText().toString().trim();dismiss();r.discover(q);});
-        discover.setBackgroundColor(PAPER);discover.setTextColor(ORANGE);
+        root.addView(new Space(r),1,r.dp(10));
+        discover.setBackground(r.round(0xffffe8d5,14));discover.setTextSize(15);discover.setTextColor(INK);
         discover.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);root.addView(discover,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
@@ -141,10 +142,10 @@ final class Bookshelf extends Dialog {
         TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
         menu.setContentDescription(Ui.s(R.string.ui_options_for)+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
-            PopupMenu options=new PopupMenu(r,v);
-            options.getMenu().add(Ui.s(R.string.ui_rename)).setOnMenuItemClickListener(item->{rename(key);return true;});
-            options.getMenu().add(Ui.s(R.string.ui_remove_from_library)).setOnMenuItemClickListener(item->{remove(key);return true;});
-            options.show();
+            new FolioSheet.Builder(r).setTitle(title(key))
+                .setItems(new String[]{Ui.s(R.string.ui_rename),Ui.s(R.string.ui_remove_from_library)},(d,i)->{
+                    if(i==0)rename(key);else remove(key);
+                }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
     }
     private void book(String key){
@@ -167,8 +168,8 @@ final class Bookshelf extends Dialog {
         r.flex(footer,r.label((lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
     }
     private void rename(String key){
-        EditText input=new EditText(r);input.setSingleLine();input.setText(title(key));input.selectAll();
-        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_rename_book)).setView(input).setNegativeButton(Ui.s(R.string.ui_cancel),null)
+        EditText input=Controls.input(r);input.setSingleLine();input.setText(title(key));input.selectAll();
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_rename_book)).setView(input).setNegativeButton(Ui.s(R.string.ui_cancel),null)
             .setPositiveButton(Ui.s(R.string.ui_save),(d,i)->{
                 String text=input.getText().toString().trim();if(text.isEmpty())return;
                 n.books.edit().putString(key,text).apply();
@@ -177,7 +178,7 @@ final class Bookshelf extends Dialog {
             }).show();
     }
     private void remove(String key){
-        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
             .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list)+" "+Ui.s(R.string.note_retained))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_remove_81),(d,i)->{
                 if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}

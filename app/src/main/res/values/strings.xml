@@ -269,8 +269,7 @@
     <string name="import_files">"Import documents"</string>
     <string name="folder">"Choose folder"</string>
     <string name="files">"Select files"</string>
-    <string name="later">"Later"</string>
-    <string name="setup">"Folio can import readable documents from a folder and its subfolders. Android requires you to choose what Folio can read. For Downloads, select multiple files. Originals stay in place. You can do this later in Reading tools."</string>
+    <string name="setup">"Choose a folder to include its subfolders, or select several files in Downloads. Your originals stay in place."</string>
     <string name="scan">"Finding documents…"</string>
     <string name="summary">"Added %1$d · Already saved %2$d · Failed %3$d"</string>
     <string name="empty">"No supported files found"</string>
@@ -303,4 +302,17 @@
     <string name="note_discard">"Discard changes"</string>
     <string name="note_highlight">"Highlight"</string>
     <string name="note_retained">"Notes stay in Notes → All books."</string>
+    <string name="settings">"Settings"</string>
+    <string name="browse">"Browse"</string>
+    <string name="pick">"EDITOR’S PICK"</string>
+    <string name="pick_copy">"Marcus Aurelius on keeping a clear head when life gets difficult."</string>
+    <string name="book_saved">"Saved to your library"</string>
+    <string name="book_count">"%1$d books"</string>
+    <string name="search_count">"%1$d results"</string>
+    <string name="clear_search">"Clear search"</string>
+    <string name="downloaded_books">"My downloads"</string>
+    <string name="download_hint">"Your downloads will appear here and in your library."</string>
+    <string name="more_books">"More to explore"</string>
+    <string name="offline_books">"Included with Folio"</string>
+    <string name="catalog_search">"Search by title or author"</string>
 </resources>

@@ -17,11 +17,11 @@ final class Imports {
     private static final AtomicBoolean active=new AtomicBoolean();
     static void prompt(Reader r){
         if(active.get()){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
-        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files))
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files))
             .setMessage(Ui.s(R.string.setup)+"\n\nPDF · EPUB · TXT · DOCX · ODT · HTML · MD")
             .setPositiveButton(Ui.s(R.string.folder),(d,i)->choose(r,true))
             .setNeutralButton(Ui.s(R.string.files),(d,i)->choose(r,false))
-            .setNegativeButton(Ui.s(R.string.later),null).show();
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     static void choose(Reader r,boolean tree){
         Intent intent=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
@@ -44,7 +44,7 @@ final class Imports {
     static void start(Reader r,int request,Intent result){
         if(!active.compareAndSet(false,true)){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
         Imports job=new Imports(r);
-        AlertDialog progress=new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files))
+        FolioSheet progress=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files))
             .setMessage(Ui.s(R.string.scan)).setCancelable(false)
             .setNegativeButton(Ui.s(R.string.ui_stop),(d,i)->job.canceled=true).show();
         r.importProgress=progress;
@@ -64,21 +64,21 @@ final class Imports {
                     String msg=job.added+job.duplicates+job.errors==0&&!job.canceled?Ui.s(R.string.empty):job.summary();
                     if(r.isDestroyed()||r.isFinishing()){Ui.notifyUser(msg);return;}
                     progress.dismiss();r.importProgress=null;
-                    new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files)).setMessage(msg)
+                    new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files)).setMessage(msg)
                         .setPositiveButton(Ui.s(R.string.ui_library),(d,i)->r.library())
                         .setNegativeButton(Ui.s(R.string.ui_done),null).show();
                 });
             }
         },"Folio import").start();
     }
-    void single(Uri uri,AlertDialog progress){
+    void single(Uri uri,FolioSheet progress){
         try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
             if(c==null||!c.moveToFirst()){errors++;return;}
             if(!SetupRules.supported(c.getString(0))){errors++;return;}
             file(uri,c.getString(0),c.getLong(1),progress);
         }catch(Exception e){errors++;}
     }
-    void scan(Uri tree,AlertDialog progress){
+    void scan(Uri tree,FolioSheet progress){
         ArrayDeque<String> pending=new ArrayDeque<>();
         Set<String> visited=new HashSet<>();
         pending.add(DocumentsContract.getTreeDocumentId(tree));
@@ -97,7 +97,7 @@ final class Imports {
             }catch(Exception e){errors++;}
         }
     }
-    void file(Uri uri,String name,long size,AlertDialog progress){
+    void file(Uri uri,String name,long size,FolioSheet progress){
         try{
             String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
             String key=path+"#"+size,old=imported.getString(key,null);
