@@ -237,7 +237,7 @@ public class Reader extends Activity {
         SpannableString s=new SpannableString(n.lines.get(selected));
         if(n.end>n.start && n.start>=0 && n.end<=s.length())
             s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0)current.setText(s);
+        if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
         if(tracking && (changed || n.end>0))center();
         notes.follow();
     }
@@ -311,6 +311,7 @@ public class Reader extends Activity {
     void defineSelection(String word){String clean=WordLookup.clean(word);if(!WordLookup.valid(clean)){Ui.notifyUser(tr("Select a word or short phrase","Selecciona una palabra o frase breve","Selectează un cuvânt sau o expresie","Sélectionnez un mot ou une expression"));return;}if(n!=null)n.pause();tracking=false;new WordDefinition(this,clean).show();}
     void installWordSelection(TextView t,int index){
         t.setTextIsSelectable(true);
+        t.setHighlightColor(night?0xff516e8b:0xffc3ddeb);
         t.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
             public boolean onCreateActionMode(ActionMode mode,Menu menu){
                 wordSelection=mode;selectedWordView=t;tracking=false;Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();if(n!=null)n.pause();
@@ -329,9 +330,10 @@ public class Reader extends Activity {
             public void onDestroyActionMode(ActionMode mode){if(wordSelection==mode){wordSelection=null;selectedWordView=null;}}
         });
     }
-    void dictionary(String word){
+    void dictionary(String word){dictionary(word,null);}
+    void dictionary(String word,String preferredLanguage){
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
-        dictionaryScreen=new DictionaryScreen(this,word);dictionaryScreen.show();
+        dictionaryScreen=new DictionaryScreen(this,word,preferredLanguage);dictionaryScreen.show();
     }
     void sentenceTools(int index,String word){
         Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();
