@@ -1,0 +1,54 @@
+name: Build Folio character preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/folio-preview.yml'
+      - 'app/**'
+      - 'tools/voices.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: folio-preview
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Run character attribution unit tests
+        run: |
+          mkdir -p /tmp/folio-cast
+          javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java
+          java -cp /tmp/folio-cast app.folio.CastTest
+      - name: Prepare verified offline speech assets
+        run: python3 tools/voices.py
+      - name: Compile preview APK
+        run: gradle --no-daemon -PfolioPreview :app:assembleDebug
+      - name: Verify package and signature
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview'"
+          cp "$APK" Folio-Character-Preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Character-Preview
+          path: Folio-Character-Preview.apk
+      - name: Publish separate prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Character Voice Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
