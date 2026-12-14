@@ -16,6 +16,8 @@ final class HomeScreen extends LinearLayout {
     final LinearLayout content;
     ScrollView scroll;
     TextView book,position,continueButton,listenButton;
+    FrameLayout cover;
+    String coverId="";
     LinearLayout mini;
     TextView miniTitle,miniPlay;
     private String previousTitle="",previousProgress="";
@@ -43,14 +45,17 @@ final class HomeScreen extends LinearLayout {
         String searchText=tr("Search books, features or help","Buscar libros, funciones o ayuda","Caută cărți, funcții sau ajutor","Chercher livres, fonctions ou aide");
         TextView hint=r.label(searchText,16,MUTED,false);hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.flex(search,hint);search.setContentDescription(searchText);search.setFocusable(true);search.setOnClickListener(v->r.help());content.addView(search,-1,-2);
         space(content,14);
-        LinearLayout resume=r.box(true);resume.setBackground(r.round(INK,28));resume.setElevation(GlassUI.shadows()?r.dp(4):0);r.pad(resume,18,16);content.addView(resume,-1,-2);
-        TextView recent=r.label(tr("YOUR CURRENT BOOK","TU LIBRO ACTUAL","CARTEA TA ACTUALĂ","VOTRE LIVRE ACTUEL"),13,0xffe1e7f0,true);resume.addView(recent);
-        book=r.label("",23,Color.WHITE,true);book.setTypeface(r.display);r.pad(book,0,6);resume.addView(book,-1,-2);
-        position=r.label("",15,0xffe1e7f0,false);resume.addView(position,-1,-2);
+        LinearLayout resume=r.box(true);GlassUI.raised(r,resume,30);r.pad(resume,16,16);content.addView(resume,-1,-2);
+        TextView recent=r.label(tr("CONTINUE READING","SEGUIR LEYENDO","CONTINUĂ LECTURA","CONTINUER LA LECTURE"),12,GlassUI.deep(),true);recent.setLetterSpacing(.09f);resume.addView(recent);
+        space(resume,12);LinearLayout hero=r.box(false);resume.addView(hero,-1,-2);
+        cover=new FrameLayout(r);cover.setBackground(GlassUI.solid(r,GlassUI.tint(),12));cover.setClipToOutline(true);hero.addView(cover,r.dp(74),r.dp(104));hero.addView(new Space(r),r.dp(14),1);
+        LinearLayout info=r.box(true);r.flex(hero,info);book=r.label("",23,INK,true);book.setTypeface(r.display);r.pad(book,0,4);info.addView(book,-1,-2);
+        position=r.label("",15,MUTED,false);info.addView(position,-1,-2);
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
-        continueButton.setTextColor(INK);continueButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,Themes.current().surface,GlassUI.radius(Themes.current(),22))));resume.addView(continueButton,-1,-2);
-        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));resume.addView(listenButton,-1,-2);
+        LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
+        continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
+        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
         if(Ui.prefs().getBoolean("simpleHome",false)){
             for(String title:new String[]{"My library","Find books","Explore all features","Settings","Switch to full mode"}){
                 Runnable action=title.equals("My library")?r::library:title.equals("Find books")?()->r.discover(""):title.equals("Explore all features")?r::help:title.equals("Settings")?r::tools:r::interfaceMode;
@@ -58,8 +63,7 @@ final class HomeScreen extends LinearLayout {
             }
             footer();refresh();return;
         }
-        space(content,10);content.addView(r.actionButton("Explore all features / Ask Folio",r::help,false),-1,-2);
-        if(!Ui.prefs().getBoolean("guideSeen",false))content.addView(r.actionButton("New to Folio? Take the tutorial",r::tutorial,false),-1,-2);
+
         Set<String> shortcuts=Ui.prefs().getStringSet("homeShortcuts",java.util.Collections.emptySet());
         if(!shortcuts.isEmpty()){heading("My shortcuts");for(FeatureGuide.Feature f:FeatureGuide.features(r))if(shortcuts.contains(f.id))content.addView(r.actionButton(f.title,()->{if(r.n!=null&&!r.n.loading&&!r.n.making)f.action.run();},false),-1,-2);}
         content.addView(r.actionButton("Customize home shortcuts",r::customizeShortcuts,false),-1,-2);
@@ -85,6 +89,7 @@ final class HomeScreen extends LinearLayout {
             tile("Library",tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),"English · Español",()->r.dictionary("")));
         space(content,10);
         content.addView(r.actionButton(tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio"),r::help,false),-1,-2);
+        if(!Ui.prefs().getBoolean("guideSeen",false))content.addView(r.actionButton("New to Folio? Take the tutorial",r::tutorial,false),-1,-2);
         space(content,22);
         footer();refresh();
     }
@@ -100,6 +105,7 @@ final class HomeScreen extends LinearLayout {
         continueButton.setEnabled(ready);listenButton.setEnabled(ready);
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
+        if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(new Artwork(r,coverId),new FrameLayout.LayoutParams(-1,-1));}
         String title=r.n.title==null?"":r.n.title;
         int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
         String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";
