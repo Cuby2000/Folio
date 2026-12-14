@@ -254,7 +254,7 @@ public class Reader extends Activity {
         readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     @Override public void onBackPressed(){
-        if(showingHome){openReader();return;}
+        if(showingHome){super.onBackPressed();return;}
         if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
         super.onBackPressed();
     }
@@ -347,14 +347,14 @@ public class Reader extends Activity {
         captions.addView(title);
         flex(art,captions);
         art.setOnClickListener(v->library());
-        LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
+        LinearLayout options=box(true);pad(options,2,8);body.addView(options,-1,-2);
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+Neural.displayRecordingName(n.archive.voice)+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
-        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
+        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
         TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
-        pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
+        pad(notebook,8,8);options.addView(notebook,-1,-2);
         if(n.archive==null){
-            TextView translate=actionButton(Ui.s(R.string.ui_translate),this::translate,false);options.addView(translate);
+            // Translation and appearance remain visible in the reader header.
             LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
             TextView font=chip(tr("Aa  Text & paper","Aa  Texto y papel","Aa  Text și hârtie","Aa  Texte et papier"),this::appearance);font.setSingleLine(false);font.setTextSize(15);flex(quick,font);
             quick.addView(new Space(this),dp(6),1);
