@@ -180,6 +180,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
         if(visualGallery!=null&&visualGallery.isShowing())visualGallery.dismiss();
         if(themeStudio!=null&&themeStudio.isShowing())themeStudio.dismiss();
@@ -496,7 +497,8 @@ public class Reader extends Activity {
         Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::languageResources,this::backup};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
-    void catalog(){if(n==null||busy||n.loading)return;new OnlineLibrary(this).show();}
+    OnlineLibrary onlineLibrary;
+    void catalog(){if(n==null||busy||n.loading||n.making)return;if(onlineLibrary!=null&&onlineLibrary.isShowing())return;onlineLibrary=new OnlineLibrary(this);onlineLibrary.show();}
     static final String[] FONT_NAMES={"Source Serif 4","DM Sans","Serif","Sans serif","Monospace","Classic serif italic","Sans condensed","Sans light","Sans medium","Sans condensed medium","Serif bold"};
     int readerFont(){return Math.max(0,Math.min(FONT_NAMES.length-1,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
     Typeface readingFace(int i){
