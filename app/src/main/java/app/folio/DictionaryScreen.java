@@ -111,5 +111,6 @@ final class DictionaryScreen extends FolioScreen {
         if(text.isEmpty())return null;
         return text.substring(0,Math.min(text.length(),24000));
     }
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&download!=null)refreshDownload();}
     @Override public void dismiss(){generation++;worker.shutdownNow();super.dismiss();}
 }
