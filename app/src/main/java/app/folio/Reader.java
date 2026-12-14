@@ -24,13 +24,18 @@ public class Reader extends Activity {
     void translate(){
         if(n==null || n.id==null || n.loading || busy || n.making)return;
         if(n.archive!=null){n.message(Ui.s(R.string.ui_open_the_source_book_to_translate_it));return;}
-        translator=new TranslateBook(this);translator.show();
+        openReader();translator=new TranslateBook(this);translator.show();
     }
     Notebook notes;
     String exportDir;
     boolean night;
     boolean startupMenu=true;
-    FolioSheet home;
+    HomeScreen home;
+    FrameLayout navigationRoot;
+    LinearLayout readerScreen;
+    boolean showingHome;
+    TextView playLabel;
+    TextView translateAction;
     Bitmap paperTile;
     void audioLibrary(){
         if(n==null || busy || n.loading || n.id==null || n.making)return;
@@ -42,13 +47,12 @@ public class Reader extends Activity {
     }
     protected void onSaveInstanceState(Bundle out){
         notes.state(out);
-        out.putString("export",exportDir);super.onSaveInstanceState(out);
+        out.putString("export",exportDir);out.putBoolean("homeVisible",showingHome);super.onSaveInstanceState(out);
     }
     LinearLayout body;
     ScrollView scroll;
     TextView counter,percent,voice,speed,current,follow;
     SeekBar bar;
-    Icons play;
     String shown;
     int page=-1,selected=-1;
     boolean dragging,busy,tracking=true,checkingVoices,exporting;
@@ -91,20 +95,25 @@ public class Reader extends Activity {
         Ui.prepare();
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
-        if(b!=null){exportDir=b.getString("export");startupMenu=false;}
+        if(b!=null){exportDir=b.getString("export");startupMenu=b.getBoolean("homeVisible",false);}
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        LinearLayout root=box(true);root.setBackgroundColor(PAPER);
-        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
+        navigationRoot=new FrameLayout(this);navigationRoot.setBackgroundColor(PAPER);
+        LinearLayout root=box(true);root.setBackgroundColor(PAPER);readerScreen=root;
+        if(Build.VERSION.SDK_INT>=35)navigationRoot.setOnApplyWindowInsetsListener((v,in)->{
             android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        setContentView(root);
+        navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
         LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
         TextView name=label("Folio",26,INK,true);name.setTypeface(display);flex(top,name);
-        TextView menu=chip("☰  "+tr("Menu","Menú","Meniu","Menu"),this::homeMenu);menu.setTextSize(17);top.addView(menu);
+        TextView menu=actionButton(tr("Home","Inicio","Acasă","Accueil"),this::homeMenu,false);top.addView(menu);
         top.addView(new Space(this),dp(8),1);
-        icon(top,"Library",48,0,INK,this::library);
+        TextView lib=actionButton(tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),this::library,false);top.addView(lib);
+        LinearLayout shortcuts=box(false);pad(shortcuts,15,3);root.addView(shortcuts,-1,-2);
+        translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
+        shortcuts.addView(new Space(this),dp(8),1);
+        flex(shortcuts,actionButton(tr("Text size","Tamaño","Mărime text","Taille du texte"),this::appearance,false));
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
@@ -122,7 +131,7 @@ public class Reader extends Activity {
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);Controls.slider(this,bar);
-        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(42));
+        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(48));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){dragging=false;jump(b.getProgress());}
@@ -131,18 +140,20 @@ public class Reader extends Activity {
             }
         });
         LinearLayout controls=box(false);controls.setGravity(Gravity.CENTER);panel.addView(controls,-1,-2);
-        speed=chip("1×",this::speedMenu);speed.setBackgroundColor(Color.TRANSPARENT);speed.setTextSize(16);pad(speed,2,8);flex(controls,speed);
-        icon(controls,"Previous sentence",48,0,INK,()->{if(n!=null)jump(n.pos-1);});
-        play=icon(controls,"Play",68,ORANGE,Color.WHITE,()->{
+        flex(controls,actionButton(tr("Previous","Anterior","Anterior","Précédent"),()->{if(n!=null)jump(n.pos-1);},false));
+        controls.addView(new Space(this),dp(8),1);
+        playLabel=actionButton(tr("Play","Reproducir","Redă","Lire"),()->{
             if(n==null)return;
             if(n.playing)n.pause();
             else if(!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
             else{track();n.play();center();}
-        });
-        icon(controls,"Next sentence",48,0,INK,()->{if(n!=null)jump(n.pos+1);});
-        voice=chip(Ui.s(R.string.ui_voice),this::voices);
-        voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
-        voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
+        },true);flex(controls,playLabel);
+        controls.addView(new Space(this),dp(8),1);
+        flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
+        LinearLayout sound=box(false);pad(sound,0,6);panel.addView(sound,-1,-2);
+        voice=actionButton(Ui.s(R.string.ui_voice),this::voices,false);flex(sound,voice);
+        sound.addView(new Space(this),dp(8),1);
+        speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         notes=new Notebook(this,b);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
@@ -154,7 +165,6 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
-        if(home!=null && home.isShowing())home.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
@@ -174,10 +184,12 @@ public class Reader extends Activity {
     void show(){
         if(n==null)return;
         if(shelf!=null && shelf.isShowing())shelf.update();
-        play.type=n.playing?"Pause":"Play";play.setContentDescription(Ui.icon(play.type));play.invalidate();
+        playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
+        if(showingHome&&home!=null)home.refresh();
+        translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        speed.setText(n.archive==null?rate(n.speed):"Audio");
+        speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
         night=n.prefs.getBoolean("night",false);
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
         if(startupMenu){
@@ -189,7 +201,7 @@ public class Reader extends Activity {
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
@@ -223,29 +235,57 @@ public class Reader extends Activity {
     static String tr(String en,String es,String ro,String fr){
         switch(Ui.locale().getLanguage()){case "es":return es;case "ro":return ro;case "fr":return fr;default:return en;}
     }
+    TextView actionButton(String label,Runnable action,boolean primary){
+        TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(16);
+        t.setMinHeight(dp(54));pad(t,10,10);
+        t.setBackground(round(primary?INK:MINT,12));t.setTextColor(primary?Color.WHITE:INK);
+        t.setFocusable(true);return t;
+    }
     void homeMenu(){
-        if(n==null || n.loading || busy || n.making || n.id==null)return;
-        if(home!=null && home.isShowing())return;
-        String[] names={
-            tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture")+"\n"+n.title,
-            Ui.s(R.string.ui_library),Ui.s(R.string.ui_discover_books),
-            Ui.s(R.string.ui_add_document),Ui.s(R.string.import_files),
-            Ui.s(R.string.ui_voice_library),Ui.s(R.string.ui_translate_book),
-            tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),
-            Ui.s(R.string.ui_saved_audio),Ui.s(R.string.notes),Ui.s(R.string.settings),
-            tr("Find this book in another language","Buscar este libro en otro idioma","Caută această carte în altă limbă","Chercher ce livre dans une autre langue"),
-            tr("Scientific articles","Artículos científicos","Articole științifice","Articles scientifiques")};
-        home=new FolioSheet.Builder(this).setTitle("Folio").setItems(names,(d,i)->{
-            switch(i){
-                case 1:library();break;case 2:discover("");break;case 3:add();break;
-                case 4:Imports.prompt(this);break;case 5:voices();break;case 6:translate();break;
-                case 7:appearance();break;case 8:audioLibrary();break;
-                case 9:notes.open(Notebook.LIST);break;case 10:tools();break;
-                case 11:Discover.editions(this,n.books.getString(n.family(n.id),n.title));break;
-                case 12:discover("");if(discover!=null&&discover.isShowing()){discover.articles=true;discover.updateFilters();discover.submit();}break;
-                default:break;
-            }
-        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        if(n==null||n.loading||busy||n.making||n.id==null)return;
+        if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
+        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();
+        home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+    }
+    void openReader(){
+        if(!showingHome)return;
+        showingHome=false;if(home!=null)home.setVisibility(View.GONE);
+        readerScreen.setVisibility(View.VISIBLE);if(n!=null&&!n.loading){show();center();}
+        readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+    }
+    @Override public void onBackPressed(){
+        if(showingHome){openReader();return;}
+        if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
+        super.onBackPressed();
+    }
+    void articles(){
+        discover("");if(discover!=null&&discover.isShowing()){
+            discover.articles=true;discover.updateFilters();discover.submit();
+        }
+    }
+    void allTools(){
+        if(n==null||busy||n.loading||n.making)return;
+        String[] labels={
+            tr("Import a folder or several files","Importar varios archivos","Importă mai multe fișiere","Importer plusieurs fichiers"),
+            Ui.s(R.string.ui_paste_text),
+            tr("Find this book in another language","Buscar este libro en otro idioma","Caută cartea în altă limbă","Chercher ce livre dans une autre langue"),
+            Ui.s(R.string.notes),tr("Find words, bookmarks and sleep timer","Buscar palabras, marcadores y temporizador","Caută cuvinte, semne și temporizator","Rechercher, signets et minuterie"),
+            Ui.s(R.string.settings),tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio")};
+        new FolioSheet.Builder(this).setTitle(tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"))
+            .setItems(labels,(d,i)->{
+                switch(i){case 0:Imports.prompt(this);break;case 1:pasteText();break;
+                    case 2:Discover.editions(this,n.books.getString(n.family(n.id),n.title));break;
+                    case 3:notes.open(Notebook.LIST);break;case 4:openReader();tools();break;
+                    case 5:tools();break;case 6:help();break;}
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void help(){
+        new FolioSheet.Builder(this).setTitle(tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio"))
+            .setMessage(tr("1. Open a saved book or find a new one.\n\n2. Choose a voice and tap Play to listen.\n\n3. Tap Translate to read in another language.\n\n4. Text size changes the font and paper.\n\n5. Home returns to all features.",
+                "1. Abre un libro o busca uno nuevo.\n\n2. Elige una voz y pulsa Reproducir.\n\n3. Pulsa Traducir para cambiar de idioma.\n\n4. Cambia el tamaño y el papel.\n\n5. Inicio vuelve a todas las funciones.",
+                "1. Deschide sau caută o carte.\n\n2. Alege o voce și apasă Redă.\n\n3. Apasă Tradu pentru altă limbă.\n\n4. Schimbă mărimea și hârtia.\n\n5. Acasă afișează toate funcțiile.",
+                "1. Ouvrez ou cherchez un livre.\n\n2. Choisissez une voix et appuyez sur Lire.\n\n3. Appuyez sur Traduire pour changer de langue.\n\n4. Changez la taille et le papier.\n\n5. Accueil affiche toutes les fonctions."))
+            .setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
     Typeface readingFace(int i){
@@ -255,7 +295,7 @@ public class Reader extends Activity {
     }
     void appearance(){
         if(n==null || n.loading || n.making)return;
-        LinearLayout panel=box(true);pad(panel,4,8);
+        openReader();LinearLayout panel=box(true);pad(panel,4,8);
         String[] names={"Source Serif 4","DM Sans","Android Serif","Android Sans","Monospace"};
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
@@ -311,10 +351,10 @@ public class Reader extends Activity {
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+Neural.displayRecordingName(n.archive.voice)+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
-        TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
+        TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
         pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
         if(n.archive==null){
-            TextView translate=chip(Ui.s(R.string.ui_translate),this::translate);translate.setTextSize(16);options.addView(translate);
+            TextView translate=actionButton(Ui.s(R.string.ui_translate),this::translate,false);options.addView(translate);
             LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
             TextView font=chip(tr("Aa  Text & paper","Aa  Texto y papel","Aa  Text și hârtie","Aa  Texte et papier"),this::appearance);font.setSingleLine(false);font.setTextSize(15);flex(quick,font);
             quick.addView(new Space(this),dp(6),1);
@@ -367,7 +407,7 @@ public class Reader extends Activity {
             else n.message(Ui.s(R.string.ui_the_source_book_was_removed_your_sav));
             return;
         }
-        picker=new VoicePicker(this,n);
+        openReader();picker=new VoicePicker(this,n);
         picker.show();
     }
     protected void onPause(){notes.flush();super.onPause();}
@@ -428,7 +468,7 @@ public class Reader extends Activity {
         new Thread(()->{
             try{
                 String id=task.call();
-                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
+                runOnUiThread(()->{busy=false;if(n!=null){openReader();n.open(id);}else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
             }catch(Exception e){
                 runOnUiThread(()->{
                     busy=false;show();
