@@ -34,7 +34,9 @@ final class Discover extends FolioScreen {
     ScrollView scroll;
     int revision,pending,shelf;
     String query="";
-    boolean fetching;
+    boolean fetching,articles;
+    String languageFilter="";
+    TextView mode,languageControl;
     FolioSheet problem;
 
     Discover(Reader r){
@@ -76,6 +78,10 @@ final class Discover extends FolioScreen {
             }
         });
         field.setOnEditorActionListener((v,i,e)->{submit();return true;});
+        LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
+        mode=r.chip(Reader.tr("Books / articles","Libros / artículos","Cărți / articole","Livres / articles"),this::chooseMode);mode.setSingleLine(false);mode.setTextSize(15);r.flex(filters,mode);
+        filters.addView(new Space(r),r.dp(6),1);
+        languageControl=r.chip("",this::chooseLanguage);languageControl.setSingleLine(false);languageControl.setTextSize(15);r.flex(filters,languageControl);updateFilters();
         strip=new HorizontalScrollView(r);strip.setHorizontalScrollBarEnabled(false);
         tabs=r.box(false);strip.addView(tabs);r.pad(strip,0,8);root.addView(strip,-1,-2);
         tab(0,R.string.browse);tab(DOWNLOADS,R.string.downloaded_books);
@@ -97,9 +103,29 @@ final class Discover extends FolioScreen {
     }
     void tab(int id,int label){
         TextView t=r.chip(s(label),()->{
-            if(!fetching){shelf=id;field.setText("");submit();}
+            if(!fetching){articles=false;languageFilter="";updateFilters();shelf=id;field.setText("");submit();}
         });
         t.setTag(id);tabs.addView(t);r.pad(t,13,8);
+    }
+    void updateFilters(){
+        mode.setText(articles?Reader.tr("Articles ▾","Artículos ▾","Articole ▾","Articles ▾"):Reader.tr("Books ▾","Libros ▾","Cărți ▾","Livres ▾"));
+        languageControl.setText((languageFilter.isEmpty()?Reader.tr("All languages","Todos los idiomas","Toate limbile","Toutes les langues"):Ui.language(languageFilter))+" ▾");
+        languageControl.setVisibility(articles?View.GONE:View.VISIBLE);
+    }
+    void chooseMode(){
+        if(fetching)return;
+        new FolioSheet.Builder(r).setTitle(Reader.tr("Search for","Buscar","Caută","Rechercher"))
+            .setSingleChoiceItems(new String[]{Reader.tr("Books","Libros","Cărți","Livres"),Reader.tr("Scientific articles","Artículos científicos","Articole științifice","Articles scientifiques")},articles?1:0,(d,i)->{
+                articles=i==1;shelf=0;languageFilter="";updateFilters();submit();
+            }).show();
+    }
+    void chooseLanguage(){
+        if(fetching)return;
+        String[] codes={"","en","es","ro","fr","de","it","pt","ar","ru","zh","ja","nl","sv","pl","fi","el","hu","tr","uk"};
+        String[] names=new String[codes.length];names[0]=Reader.tr("All languages","Todos los idiomas","Toate limbile","Toutes les langues");
+        int selected=0;for(int i=1;i<codes.length;i++){names[i]=Ui.language(codes[i]);if(codes[i].equals(languageFilter))selected=i;}
+        new FolioSheet.Builder(r).setTitle(Reader.tr("Book language","Idioma del libro","Limba cărții","Langue du livre"))
+            .setSingleChoiceItems(names,selected,(d,i)->{languageFilter=codes[i];shelf=0;updateFilters();submit();}).show();
     }
     static void openExternal(Reader r,String url){
         try{r.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
@@ -128,7 +154,7 @@ final class Discover extends FolioScreen {
                     case 0:editions(r,q);break;
                     case 1:openExternal(r,"https://standardebooks.org/ebooks"+(q.isEmpty()?"":"?query="+encoded));break;
                     case 2:openExternal(r,"https://manybooks.net/");break;
-                    case 3:openExternal(r,"https://europepmc.org/search?query="+android.net.Uri.encode((q.isEmpty()?"":q+" AND ")+"OPEN_ACCESS:Y"));break;
+                    case 3:articles=true;shelf=0;languageFilter="";updateFilters();submit();break;
                     case 4:openExternal(r,q.isEmpty()?"https://arxiv.org/":"https://arxiv.org/search/?query="+encoded+"&searchtype=all");break;
                     case 5:openExternal(r,"https://welib.org/");break;
                     case 6:dismiss();r.pickFile();break;
@@ -152,17 +178,25 @@ final class Discover extends FolioScreen {
             tab.setTextColor(selected?Color.WHITE:MUTED);
             if(selected)strip.post(()->strip.smoothScrollTo(Math.max(0,tab.getLeft()-r.dp(12)),0));
         }
-        pending=q.isEmpty()?1:3;
+        if(articles){
+            if(q.isEmpty()){pending=0;info.setText(Reader.tr("Enter a topic or article title to search Europe PMC.","Escribe un tema o título para buscar en Europe PMC.","Introdu un subiect sau titlu pentru Europe PMC.","Saisissez un sujet ou titre pour Europe PMC."));return;}
+            pending=1;info.setText("Europe PMC…");request(token,"Europe PMC",network,()->ResearchSource.search(q));return;
+        }
+        final String lang=languageFilter;
+        if(!lang.isEmpty()&&q.isEmpty()){pending=0;info.setText(Reader.tr("Enter a book title or author.","Escribe el título o autor.","Introdu titlul sau autorul.","Saisissez le titre ou l’auteur."));return;}
+        pending=q.isEmpty()?1:lang.isEmpty()?3:2;
         info.setText(q.isEmpty()?Ui.s(R.string.ui_opening_collection):Ui.s(R.string.ui_searching_three_catalogs));
         request(token,"Project Gutenberg",local,()->{
             if(index==null)index=BookSource.catalog(r.getAssets().open("books/index.pack"));
             if(q.isEmpty()&&section==DOWNLOADS)return downloaded();
             if(q.isEmpty()&&section==0)return BookSource.featured(index);
-            return BookSource.find(index,q,section);
+            if(lang.isEmpty())return BookSource.find(index,q,section);
+            List<BookSource> filtered=new ArrayList<>();for(BookSource book:index)if(Arrays.asList(book.lang.split(",")).contains(lang))filtered.add(book);
+            return BookSource.find(filtered,q,section);
         });
         if(!q.isEmpty()){
-            request(token,"Gutendex",network,()->BookSource.online(q,false));
-            request(token,"Wikisource",network,()->BookSource.online(q,true));
+            request(token,"Gutendex",network,()->BookSource.online(q,false,lang));
+            if(lang.isEmpty())request(token,"Wikisource",network,()->BookSource.online(q,true));
         }
     }
     void request(int token,String source,ExecutorService executor,Callable<List<BookSource>> work){
@@ -256,14 +290,14 @@ final class Discover extends FolioScreen {
         button.setMaxWidth(r.dp(118));footer.addView(button);
         repaint.put(b.id,()->{
             boolean inLibrary=saved(b)!=null,available=inLibrary||b.included();
-            String tag=inLibrary?s(R.string.ui_in_library):b.included()?s(R.string.ui_included):b.wiki()?"Wikisource":"Gutenberg #"+b.id;
+            String tag=inLibrary?s(R.string.ui_in_library):b.included()?s(R.string.ui_included):b.id.startsWith("pmc:")?"Europe PMC · "+b.id.substring(4):b.wiki()?"Wikisource":"Gutenberg #"+b.id;
             meta.setMaxLines(3);meta.setEllipsize(TextUtils.TruncateAt.END);meta.setText(tag+(lang.isEmpty()?"":"\n"+lang));meta.setTextColor(available?ORANGE:MUTED);
             button.setText(available?s(R.string.ui_open):"↓  "+s(R.string.ui_download));
             button.setBackground(r.round(available?MINT:INK,12));button.setTextColor(available?INK:Color.WHITE);
             button.setContentDescription(button.getText()+" · "+b.title);
         });
         repaint.get(b.id).run();
-        TextView other=r.chip(Reader.tr("Other languages","Otros idiomas","Alte limbi","Autres langues"),()->editions(r,b.title));other.setSingleLine(false);other.setTextSize(14);text.addView(other,-1,-2);
+        TextView other=r.chip(Reader.tr("Other languages","Otros idiomas","Alte limbi","Autres langues"),()->editions(r,b.title));other.setSingleLine(false);other.setTextSize(14);if(!b.id.startsWith("pmc:"))text.addView(other,-1,-2);
         line.setOnClickListener(v->get(b));
         View rule=new View(r);rule.setBackgroundColor(0xffdcdedc);rows.addView(rule,-1,r.dp(1));
     }
@@ -274,12 +308,12 @@ final class Discover extends FolioScreen {
         if(known!=null){dismiss();n.open(known);return;}
         fetching=true;action.setEnabled(false);field.setEnabled(false);
         transfer.setVisibility(View.VISIBLE);open.setVisibility(View.GONE);meter.setVisibility(View.VISIBLE);
-        notice.setText((b.included()?Ui.s(R.string.ui_opening_261):b.wiki()?Ui.s(R.string.ui_getting_wikisource_edition_of):Ui.s(R.string.ui_checking_both_download_servers_for))+b.title+"…");
+        notice.setText((b.id.startsWith("pmc:")?Reader.tr("Downloading full article: ","Descargando artículo: ","Se descarcă articolul: ","Téléchargement de l’article : "):b.included()?Ui.s(R.string.ui_opening_261):b.wiki()?Ui.s(R.string.ui_getting_wikisource_edition_of):Ui.s(R.string.ui_checking_both_download_servers_for))+b.title+"…");
         network.submit(()->{
             try{
                 String text;
                 if(b.included())text=b.body(Documents.read(new GZIPInputStream(r.getAssets().open("books/"+b.id+".pack")),2000000));
-                else text=b.wiki()?b.wikiText(r.getCacheDir()):b.gutenberg();
+                else text=b.id.startsWith("pmc:")?ResearchSource.text(b):b.wiki()?b.wikiText(r.getCacheDir()):b.gutenberg();
                 if(Thread.currentThread().isInterrupted())return;
                 if(r.getFilesDir().getUsableSpace()<text.length()*4L+1000000L)throw new IOException("No storage");
                 String key=Documents.save(r,b.title,text);
@@ -297,7 +331,7 @@ final class Discover extends FolioScreen {
                 n.main.post(()->{
                     if(!isShowing())return;
                     fetching=false;action.setEnabled(true);field.setEnabled(true);transfer.setVisibility(View.GONE);status();
-                    String why=b.wiki()?Ui.s(R.string.ui_wikisource_could_not_supply_a_readab):
+                    String why=b.id.startsWith("pmc:")?Reader.tr("Europe PMC could not provide readable full text. ","Europe PMC no pudo proporcionar el texto completo. ","Europe PMC nu a furnizat textul complet. ","Europe PMC n’a pas fourni le texte intégral. "):b.wiki()?Ui.s(R.string.ui_wikisource_could_not_supply_a_readab):
                         b.included()?Ui.s(R.string.ui_could_not_save_this_included_book):Ui.s(R.string.ui_neither_server_supplied_a_complete_r);
                     problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_couldn_t_open)+b.title)
                         .setMessage(storage?Ui.s(R.string.ui_free_some_storage_then_retry):why+Ui.s(R.string.ui_check_your_connection_and_free_space))
