@@ -501,7 +501,7 @@ public class Reader extends Activity {
         TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
         String[] alignments={"Left aligned","Justified"};
         panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
-        panel.addView(actionButton("Download paper textures",this::visuals,false),-1,-2);
+        panel.addView(actionButton("Download paper textures",()->{dialog.dismiss();visuals();},false),-1,-2);
         Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
         texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
         texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
