@@ -41,7 +41,7 @@ final class ReadingTools {
         toggle(panel,"Automatic local note backups","localBackup",true);
         button(panel,"Backup and restore",()->{dialog.dismiss();r.backup();});
         button(panel,"Diagnostics",()->{dialog.dismiss();Diagnostics.show(r);});
-        button(panel,Reader.tr("Interface appearance","Apariencia de la interfaz","Aspectul interfeței","Apparence de l’interface"),()->{dialog.dismiss();r.interfaceStyle();});
+        button(panel,Reader.tr("Theme studio","Estudio de temas","Studio de teme","Atelier de thèmes"),()->{dialog.dismiss();r.interfaceStyle();});
         heading(panel,Ui.s(R.string.ui_playback));
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
