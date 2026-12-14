@@ -4,6 +4,16 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Handwriting, combined search and dictionary (source branch)
+
+Open a note and choose **Write by hand**. Write a short line with your finger or stylus, select English or Spanish, convert it to text, correct the transcription and add it to the existing autosaving note. The original strokes are a temporary input surface and only the accepted text is stored. The [ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition/android) language models are downloaded once and then recognize strokes offline. Optional model downloads use the existing background download queue.
+
+**Search book & notes** searches the active book and saved note text, quoted text and book titles. It ignores capitalization and accents, distinguishes note results from book passages, and optionally includes notes from all books. Tap a note result to edit it or a book result to jump to that sentence. Existing note records are unchanged.
+
+**Dictionary** is available in Home, reader and note editor. Long-press a word in the reader and choose Dictionary; the word under the finger is prefilled. English and Spanish definitions are obtained from the respective Wiktionary editions via the MediaWiki API, with attribution and a link to the source. The first lookup of a word requires internet; successfully retrieved entries are stored locally for later offline access. Only the lookup word, not the full book or note, is sent to Wiktionary. This is not a complete predownloaded dictionary.
+
+Android compilation and device testing are still required, particularly handwriting accuracy, first model downloads, long-press behavior, Spanish dictionary heading parsing, offline cache and note-search navigation. No new signed APK has been produced.
+
 ## Background downloads and launch navigation (source branch)
 
 On a fresh launch, Folio displays Home immediately, while the reading service loads. Home is not a pop-up, and ongoing audiobook playback does not prevent it from appearing. Continue reading returns to the saved position. The Downloads button opens the download queue; book, article and voice downloads also open it.
