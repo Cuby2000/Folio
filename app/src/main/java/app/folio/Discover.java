@@ -101,16 +101,39 @@ final class Discover extends FolioScreen {
         });
         t.setTag(id);tabs.addView(t);r.pad(t,13,8);
     }
+    static void openExternal(Reader r,String url){
+        try{r.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(android.content.ActivityNotFoundException e){r.n.message(Ui.s(R.string.ui_no_browser_available_242));}
+    }
+    static void editions(Reader r,String title){
+        String[] codes={"","eng","spa","ron","fra","deu","ita","por","ara","rus","zho","jpn","hin"};
+        String[] labels=new String[codes.length];labels[0]=Reader.tr("All languages","Todos los idiomas","Toate limbile","Toutes les langues");
+        String[] display={"","en","es","ro","fr","de","it","pt","ar","ru","zh","ja","hi"};
+        for(int i=1;i<codes.length;i++)labels[i]=Ui.language(display[i]);
+        new FolioSheet.Builder(r).setTitle(Reader.tr("Find editions in another language","Buscar ediciones en otro idioma","Caută ediții în altă limbă","Chercher des éditions dans une autre langue"))
+            .setMessage(Reader.tr("Opens Open Library. Some editions can only be borrowed.","Abre Open Library. Algunas ediciones solo se pueden pedir prestadas.","Deschide Open Library. Unele ediții se pot doar împrumuta.","Ouvre Open Library. Certaines éditions sont uniquement empruntables."))
+            .setItems(labels,(d,i)->openExternal(r,"https://openlibrary.org/search?q="+android.net.Uri.encode(title+(i==0?"":" language:"+codes[i]))))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     void sources(){
         if(fetching)return;
+        String q=field.getText().toString().trim(),encoded=android.net.Uri.encode(q);
+        String[] choices={"Open Library · "+Reader.tr("Other editions","Otras ediciones","Alte ediții","Autres éditions"),
+            "Standard Ebooks · EPUB","ManyBooks · EPUB","Europe PMC · "+Reader.tr("Open-access articles","Artículos de acceso abierto","Articole cu acces deschis","Articles en libre accès"),
+            "arXiv · "+Reader.tr("Research preprints","Prepublicaciones","Prepublicări","Prépublications"),"WeLib · "+Reader.tr("Browser only","Solo navegador","Doar browser","Navigateur uniquement"),Ui.s(R.string.ui_open_file_239)};
         problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_book_sources))
-            .setMessage(s(R.string.ui_search_checks_a_local_project_gutenb)+"\n\n"+s(R.string.ui_search_sends_your_query_to_gutendex))
-            .setNegativeButton(Ui.s(R.string.ui_close),null)
-            .setNeutralButton(Ui.s(R.string.ui_open_file_239),(d,i)->{dismiss();r.pickFile();})
-            .setPositiveButton(Ui.s(R.string.ui_visit_welib),(d,i)->{
-                try{r.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://welib.org/")));}
-                catch(android.content.ActivityNotFoundException e){n.message(Ui.s(R.string.ui_no_browser_available_242));}
-            }).show();
+            .setMessage(Reader.tr("Open a catalog in your browser. Download available, authorized files, then import them into Folio.","Abre un catálogo en el navegador. Descarga los archivos autorizados e impórtalos en Folio.","Deschide un catalog în browser. Descarcă fișierele autorizate și importă-le în Folio.","Ouvre un catalogue dans le navigateur. Télécharge les fichiers autorisés et importe-les dans Folio."))
+            .setItems(choices,(d,i)->{
+                switch(i){
+                    case 0:editions(r,q);break;
+                    case 1:openExternal(r,"https://standardebooks.org/ebooks"+(q.isEmpty()?"":"?query="+encoded));break;
+                    case 2:openExternal(r,"https://manybooks.net/");break;
+                    case 3:openExternal(r,"https://europepmc.org/search?query="+android.net.Uri.encode((q.isEmpty()?"":q+" AND ")+"OPEN_ACCESS:Y"));break;
+                    case 4:openExternal(r,q.isEmpty()?"https://arxiv.org/":"https://arxiv.org/search/?query="+encoded+"&searchtype=all");break;
+                    case 5:openExternal(r,"https://welib.org/");break;
+                    case 6:dismiss();r.pickFile();break;
+                }
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void submit(){
         if(fetching)return;
@@ -240,6 +263,7 @@ final class Discover extends FolioScreen {
             button.setContentDescription(button.getText()+" · "+b.title);
         });
         repaint.get(b.id).run();
+        TextView other=r.chip(Reader.tr("Other languages","Otros idiomas","Alte limbi","Autres langues"),()->editions(r,b.title));other.setSingleLine(false);other.setTextSize(14);text.addView(other,-1,-2);
         line.setOnClickListener(v->get(b));
         View rule=new View(r);rule.setBackgroundColor(0xffdcdedc);rows.addView(rule,-1,r.dp(1));
     }
