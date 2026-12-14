@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+ <uses-permission android:name="android.permission.WAKE_LOCK"/>
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <application android:label="Folio" android:icon="@drawable/folio" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".Reader" android:launchMode="singleTop" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <service android:name=".Narrator" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+ </application>
+</manifest>

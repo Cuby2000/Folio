@@ -1,0 +1,208 @@
+package app.folio;
+
+import android.widget.Toast;
+import android.app.*;
+import android.content.*;
+import android.media.*;
+import android.media.session.*;
+import android.os.*;
+import android.speech.tts.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+public class Narrator extends Service {
+    static final String SAMPLE="sample";
+    static final String STORY="The sun was still below the horizon when Mara climbed the last of the lighthouse stairs. Beyond the glass, the sea stretched out like a sheet of hammered silver.\n\nShe set her mug on the windowsill and listened. Somewhere in the mist, a bell rang twice.\n\nThere was no buoy on this side of the island, and the ferry had stopped running in October. She reached for the brass telescope her father had left her.\n\nAt first she saw only the slow rise and fall of the water. Then a patch of red appeared between the waves. It was a little boat, no longer than a kitchen table, with a single bright sail.\n\nMara hurried down to the beach. By the time she reached the shore, the boat was resting on the sand. Inside lay a small brass bell and an envelope with her name on it.\n\nShe knew that handwriting. With trembling fingers she opened the envelope and unfolded a map of the island. Someone had drawn a little star where the old lighthouse used to stand.";
+    final Handler main=new Handler(Looper.getMainLooper());
+    final ExecutorService worker=Executors.newSingleThreadExecutor();
+    final class Link extends Binder { Narrator get(){ return Narrator.this; } }
+    public IBinder onBind(Intent i){return new Link();}
+    Runnable update;
+    SharedPreferences prefs,books;
+    String id,title="Folio",error;
+    List<String> lines=Collections.emptyList();
+    int pos,start,end,revision,loadCount;
+    boolean playing,ready,loading;
+    TextToSpeech engine;
+    List<Voice> voices=new ArrayList<>();
+    Voice voice;
+    float speed;
+    MediaSession session;
+    AudioManager audio;
+    AudioFocusRequest focus;
+    PowerManager.WakeLock lock;
+    final BroadcastReceiver noisy=new BroadcastReceiver(){
+        public void onReceive(Context c,Intent i){pause();}
+    };
+    void refresh(){if(update!=null)update.run();}
+    void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    public void onCreate(){
+        super.onCreate();
+        prefs=getSharedPreferences("state",0);
+        books=getSharedPreferences("books",0);
+        speed=prefs.getFloat("speed",1f);
+        audio=getSystemService(AudioManager.class);
+        lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:reading");
+        lock.setReferenceCounted(false);
+        AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+        focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener(change->{if(change<0)pause();},main).build();
+        registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("read","Narration",NotificationManager.IMPORTANCE_LOW));
+        session=new MediaSession(this,"Folio");
+        session.setCallback(new MediaSession.Callback(){
+            public void onPlay(){play();}
+            public void onPause(){pause();}
+            public void onStop(){pause();}
+            public void onSkipToNext(){seek(pos+1);}
+            public void onSkipToPrevious(){seek(pos-1);}
+        });
+        engine=new TextToSpeech(this,status->main.post(()->{
+            if(engine==null)return;
+            if(status==TextToSpeech.SUCCESS){
+                engine.setAudioAttributes(attrs);
+                engine.setOnUtteranceProgressListener(listener);
+                scanVoices();
+            }
+            if(!ready)error="Install an offline voice in Android text-to-speech settings, then reopen Folio.";
+            refresh();
+        }));
+        open(prefs.getString("last",SAMPLE));
+    }
+    void scanVoices(){
+        if(engine==null || playing)return;
+        ready=false;
+        voices.clear();
+        Set<Voice> all=engine.getVoices();
+        if(all!=null) for(Voice v:all)
+            if(!v.isNetworkConnectionRequired() && (v.getFeatures()==null ||
+                !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) voices.add(v);
+        voices.sort(Comparator.comparingInt((Voice v)->rank(v)).reversed().thenComparing(Voice::getName));
+        for(Voice v:voices) if(engine.setVoice(v)==0){voice=v;ready=true;break;}
+        error=ready?null:"Install an offline voice in Android text-to-speech settings, then reopen Folio.";
+    }
+    int rank(Voice v){
+        Locale l=v.getLocale(), here=Locale.getDefault();
+        return (v.getName().equals(prefs.getString("voice",""))?100000:0)
+            +(l.getLanguage().equals(here.getLanguage())?10000:0)
+            +(l.getCountry().equals(here.getCountry())?1000:0)+v.getQuality();
+    }
+    void open(String key){
+        pause();
+        int token=++loadCount;
+        loading=true;
+        refresh();
+        worker.execute(()->{
+            try{
+                String text=SAMPLE.equals(key)?STORY:Documents.read(openFileInput(key),Documents.MAX*4);
+                List<String> parts=Passages.split(text);
+                if(parts.isEmpty()) throw new IOException();
+                main.post(()->{
+                    if(token!=loadCount)return;
+                    loading=false;
+                    id=key;
+                    title=books.getString(key,"The Lighthouse Keeper");
+                    lines=parts;
+                    pos=Math.min(parts.size()-1,prefs.getInt(key,0));
+                    prefs.edit().putString("last",key).apply();
+                    session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST,"Folio").build());
+                    refresh();
+                });
+            }catch(Exception x){main.post(()->{
+                if(token!=loadCount)return;
+                loading=false;
+                message("Could not open this document.");
+                if(id==null && !SAMPLE.equals(key))open(SAMPLE);
+                else refresh();
+            });}
+        });
+    }
+    void play(){
+        if(playing||loading||lines.isEmpty())return;
+        if(!ready){message(error==null?"Preparing offline voices…":error);return;}
+        startService(new Intent(this,Narrator.class));
+        playing=true;
+        session.setActive(true);
+        state();
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pause=PendingIntent.getService(this,1,new Intent(this,Narrator.class).setAction("pause"),PendingIntent.FLAG_IMMUTABLE);
+        session.setSessionActivity(open);
+        startForeground(1,new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title).setContentText("Reading aloud").setContentIntent(open)
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"Pause",pause).build())
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0))
+            .setOngoing(true).build());
+        if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
+            pause(); message("Audio is currently in use.");return;
+        }
+        speak();
+    }
+    public int onStartCommand(Intent i,int flags,int n){
+        if(i!=null && "pause".equals(i.getAction()))pause();
+        if(!playing)stopSelf();
+        return START_NOT_STICKY;
+    }
+    void state(){
+        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_PLAY|
+            PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,speed).build());
+    }
+    void pause(){
+        revision++;
+        start=end=0;
+        if(playing){
+            playing=false;
+            engine.stop();
+            if(lock.isHeld())lock.release();
+            audio.abandonAudioFocusRequest(focus);
+            state();
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        }
+        refresh();
+    }
+    void seek(int index){
+        if(lines.isEmpty()||loading)return;
+        pos=Math.max(0,Math.min(index,lines.size()-1));
+        start=end=0;
+        prefs.edit().putInt(id,pos).apply();
+        if(playing)speak(); else refresh();
+    }
+    void speak(){
+        lock.acquire(300000L);
+        engine.setSpeechRate(speed);
+        String token="read"+(++revision);
+        if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+        refresh();
+    }
+    final UtteranceProgressListener listener=new UtteranceProgressListener(){
+        boolean current(String token){return playing && ("read"+revision).equals(token);}
+        public void onStart(String token){}
+        public void onRangeStart(String token,int a,int b,int frame){
+            main.post(()->{if(current(token)){start=a;end=b;refresh();}});
+        }
+        public void onDone(String token){
+            main.post(()->{
+                if(!current(token))return;
+                if(pos+1<lines.size())seek(pos+1);
+                else {pause();seek(0);message("Finished reading");}
+            });
+        }
+        public void onError(String token){
+            main.post(()->{if(current(token)){pause();message("Playback failed. Try another installed offline voice.");}});
+        }
+    };
+    public void onDestroy(){
+        loadCount++;
+        update=null;
+        pause();
+        unregisterReceiver(noisy);
+        session.release();
+        engine.shutdown();
+        engine=null;
+        worker.shutdownNow();
+        super.onDestroy();
+    }
+}

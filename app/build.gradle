@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'app.folio'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.folio'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    packaging { resources.excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA'] }
+}
+dependencies { implementation 'com.tom-roush:pdfbox-android:2.0.27.0' }
