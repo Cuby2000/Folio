@@ -116,9 +116,10 @@ final class TranslateBook extends FolioScreen {
         boolean available=VoicePacks.installed(r.getNoBackupFilesDir(),voice);
         notice.setText(language(code)+"  ·  "+name+(available?Ui.s(R.string.ui_on_device):"  ·  "+((VoicePacks.size(voice)+999999)/1000000)+Ui.s(R.string.ui_mb_voice)));
         status.setText(same?Ui.s(R.string.ui_choose_a_different_language):exists?Ui.s(R.string.ui_this_version_is_already_in_your_libr):
-            Ui.s(R.string.ui_a_new_copy_will_be_saved_your_origin));
+            Reader.tr("The translated text will replace the text on screen. Your original stays in the library.","El texto traducido reemplazará el texto en pantalla. El original seguirá en la biblioteca.","Textul tradus va înlocui textul de pe ecran. Originalul rămâne în bibliotecă.","Le texte traduit remplacera le texte affiché. L’original reste dans la bibliothèque."));
         listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
-        save.setText(exists?Ui.s(R.string.ui_open_book):Ui.s(R.string.ui_save_translated_text));
+        save.setText(exists?Ui.s(R.string.ui_open_book):Reader.tr("Translate & read","Traducir y leer","Tradu și citește","Traduire et lire"));
+        save.setSingleLine(false);save.setTextSize(17);
         save.setEnabled(!same);listen.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
