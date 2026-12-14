@@ -1,4 +1,7 @@
 plugins { id 'com.android.application' version '8.7.3' }
+def previewKey = System.getenv('FOLIO_PREVIEW_KEYSTORE')
+def previewPassword = System.getenv('FOLIO_PREVIEW_PASSWORD')
+def persistentPreview = previewKey != null && previewPassword != null
 android {
     namespace 'app.folio'
     compileSdk 35
@@ -9,12 +12,26 @@ android {
         targetSdk 35
         versionCode 11
         versionName '2.0'
+        manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        if (persistentPreview) {
+            persistent {
+                storeFile file(previewKey)
+                storePassword previewPassword
+                keyAlias 'folio-preview'
+                keyPassword previewPassword
+            }
+        }
     }
     buildTypes {
         debug {
-            applicationIdSuffix '.preview'
-            versionNameSuffix '-preview'
+            // A one-time new ID avoids overwriting old, randomly signed preview installations.
+            applicationIdSuffix persistentPreview ? '.preview2' : '.preview'
+            versionNameSuffix persistentPreview ? '-preview' : '-temporary'
+            manifestPlaceholders = [folioLabel: persistentPreview ? 'Folio Preview' : 'Folio Temporary Preview']
+            if (persistentPreview) signingConfig signingConfigs.persistent
         }
     }
     packaging { jniLibs.useLegacyPackaging = true; resources.excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA'] }
