@@ -14,7 +14,7 @@ final class OnlineLibrary extends FolioScreen {
     final Reader r;final ExecutorService executor=Executors.newSingleThreadExecutor();
     int source=0,revision;String language="",query="",cursor="";boolean loading,closed;
     Future<?> task;EditText search;TextView sourceButton,languageButton,status,more;LinearLayout rows;ScrollView scroll;
-    final Set<String> seen=new HashSet<>();
+    final Set<String> seen=new HashSet<>();final Map<BookSource,TextView> bookButtons=new LinkedHashMap<>();
     OnlineLibrary(Reader r){super(r);this.r=r;}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
@@ -37,7 +37,7 @@ final class OnlineLibrary extends FolioScreen {
     }
     void restart(){
         String value=search.getText().toString().trim();if(value.length()>180){status.setText("Use a shorter search.");return;}
-        if(task!=null)task.cancel(true);revision++;loading=false;query=value;cursor="";seen.clear();rows.removeAllViews();scroll.scrollTo(0,0);
+        if(task!=null)task.cancel(true);revision++;loading=false;query=value;cursor="";seen.clear();bookButtons.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         search.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
         if((source==3||source==5)&&query.isEmpty()){status.setText(source==5?"Enter a research topic or paper title.":"Enter a title or author. Open Library lists editions; availability depends on the provider.");more.setVisibility(View.GONE);return;}load(true);
     }
@@ -67,12 +67,13 @@ final class OnlineLibrary extends FolioScreen {
             card.addView(r.actionButton("Find downloadable editions",()->{source=0;language="";sourceButton.setText(OnlineCatalog.NAMES[0]+" ▾");languageButton.setVisibility(View.VISIBLE);languageButton.setText("All languages ▾");search.setText(b.title);restart();},true),-1,-2);
             card.addView(r.actionButton("Check availability",()->Discover.openExternal(r,"https://openlibrary.org"+b.id.substring(3)),false),-1,-2);return;
         }
-        String id=Ui.prefs().getString("catalog."+b.id,null);
-        boolean saved=id!=null&&r.getSharedPreferences("books",0).contains(id)&&new File(r.getFilesDir(),id).isFile();
-        card.addView(r.actionButton(saved?"Read":"Download",()->{
-            if(saved){dismiss();r.openReader();r.n.open(id);}
+        TextView button=r.actionButton(saved(b)!=null?"Read":"Download",()->{
+            String id=saved(b);
+            if(id!=null){dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.openReader();r.n.open(id);}
             else{DownloadWork.book(r,b);Ui.notifyUser("Added to downloads");r.downloads();}
-        },true),-1,-2);
+        },true);card.addView(button,-1,-2);bookButtons.put(b,button);
     }
+    String saved(BookSource b){String id=Ui.prefs().getString("catalog."+b.id,null);return id!=null&&r.getSharedPreferences("books",0).contains(id)&&new File(r.getFilesDir(),id).isFile()?id:null;}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&!closed)for(Map.Entry<BookSource,TextView> e:bookButtons.entrySet())e.getValue().setText(saved(e.getKey())!=null?"Read":"Download");}
     @Override public void dismiss(){closed=true;revision++;if(task!=null)task.cancel(true);executor.shutdownNow();super.dismiss();}
 }
