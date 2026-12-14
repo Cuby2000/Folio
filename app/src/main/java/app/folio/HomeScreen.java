@@ -13,7 +13,9 @@ import static app.folio.Reader.*;
 final class HomeScreen extends LinearLayout {
     final Reader r;
     final LinearLayout content;
-    TextView book,position,continueButton;
+    TextView book,position,continueButton,listenButton;
+    LinearLayout mini;
+    TextView miniTitle,miniPlay;
     private String previousTitle="",previousProgress="";
     HomeScreen(Reader r){
         super(r);this.r=r;setOrientation(VERTICAL);setBackgroundColor(PAPER);
@@ -32,6 +34,15 @@ final class HomeScreen extends LinearLayout {
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
         continueButton.setTextColor(INK);continueButton.setBackground(r.round(0xffffd1ad,14));resume.addView(continueButton,-1,-2);
+        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);resume.addView(listenButton,-1,-2);
+        if(Ui.prefs().getBoolean("simpleHome",false)){
+            for(String title:new String[]{"My library","Find books","Explore all features","Settings","Switch to full mode"}){
+                Runnable action=title.equals("My library")?r::library:title.equals("Find books")?()->r.discover(""):title.equals("Explore all features")?r::help:title.equals("Settings")?r::tools:r::interfaceMode;
+                space(content,10);TextView button=r.actionButton(title,action,false);button.setTextSize(21);button.setMinHeight(r.dp(76));content.addView(button,-1,-2);
+            }
+            footer();refresh();return;
+        }
+        space(content,10);content.addView(r.actionButton("Explore all features / Ask Folio",r::help,true),-1,-2);
         space(content,12);
         content.addView(r.actionButton(tr("Downloads","Descargas","Descărcări","Téléchargements"),r::downloads,false),-1,-2);
         space(content,8);
@@ -54,11 +65,18 @@ final class HomeScreen extends LinearLayout {
         space(content,10);
         content.addView(r.actionButton(tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio"),r::help,false),-1,-2);
         space(content,22);
-        refresh();
+        footer();refresh();
+    }
+    void footer(){
+        mini=r.box(false);r.pad(mini,8,4);mini.setBackgroundColor(0xffe7ebef);addView(mini,-1,-2);
+        miniTitle=r.label("",15,INK,true);miniTitle.setMaxLines(2);r.flex(mini,miniTitle);miniTitle.setOnClickListener(v->r.openReader());
+        miniPlay=r.actionButton("Pause",()->{if(r.n!=null){if(r.n.playing)r.n.pause();else r.listenNow();}},false);mini.addView(miniPlay);mini.setVisibility(View.GONE);
+        addView(r.mainNavigation(0,()->{}),-1,-2);
     }
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
-        continueButton.setEnabled(ready);
+        continueButton.setEnabled(ready);listenButton.setEnabled(ready);
+        if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
         String title=r.n.title==null?"":r.n.title;
         int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
