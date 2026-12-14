@@ -472,7 +472,7 @@ public class Reader extends Activity {
             TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;default:break;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
