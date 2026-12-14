@@ -17,6 +17,7 @@ final class BookSource {
     String coverUrl(){
         if(id.matches("[0-9]+"))return "https://www.gutenberg.org/cache/epub/"+id+"/pg"+id+".cover.medium.jpg";
         if(id.matches("ia:[A-Za-z0-9_.-]+"))return "https://archive.org/services/img/"+id.substring(3);
+        if(id.startsWith("wl:")&&PolishBooks.allowed(cover))return cover;
         if(cover.matches("[0-9]{1,12}"))return "https://covers.openlibrary.org/b/id/"+cover+"-M.jpg?default=false";
         return "";
     }
@@ -25,7 +26,7 @@ final class BookSource {
         if(id.startsWith("ws:"))return "Wikisource";if(id.startsWith("pmc:"))return "Europe PMC";
         if(id.startsWith("ol:"))return "Open Library";if(id.startsWith("se:"))return "Standard Ebooks";
         if(id.startsWith("arxiv:"))return "arXiv";if(id.startsWith("ia:"))return "Internet Archive";
-        if(id.startsWith("ug:"))return "Unglue.it";if(id.startsWith("oa:"))return "OAPEN";if(id.startsWith("doab:"))return "DOAB";if(id.startsWith("ti:"))return "Textos.info";if(id.startsWith("elg:"))return "Ebooks libres et gratuits";return "Free book";
+        if(id.startsWith("ug:"))return "Unglue.it";if(id.startsWith("oa:"))return "OAPEN";if(id.startsWith("doab:"))return "DOAB";if(id.startsWith("ti:"))return "Textos.info";if(id.startsWith("elg:"))return "Ebooks libres et gratuits";if(id.startsWith("mb:"))return "ManyBooks";if(id.startsWith("wl:"))return "Wolne Lektury";return "Free book";
     }
     boolean wiki(){return id.startsWith("ws:");}
     boolean included(){return id.equals("4507")||id.equals("1661")||id.equals("23");}

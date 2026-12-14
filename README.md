@@ -8,6 +8,10 @@ On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **C
 
 Distributable builds from this development branch retain `app.folio.preview2` and the existing persistent `folio-preview` signing key. CI increases the Android version code and uploads only a verified, persistently signed `Folio.apk`. Without the `FOLIO_PREVIEW_SIGNING` repository secret, CI runs checks but publishes no installer; it never creates a new per-run application ID. Local test builds use `app.folio.dev` and must not be distributed. Keep the signing key unchanged across updates. The original signed 1.x app (`app.folio`) has a different identity and signing key; this branch cannot replace it. Before removing old copies, export their available backups and important recordings, restore into the chosen Folio installation and verify the data. Older versions may lack backup/restore or omit downloaded models, recordings or other data.
 
+## Popular books and expanded discovery
+
+Discover opens a Popular books tab, using Gutendex's download-count ranking of public-domain Gutenberg titles. Cached rankings or a small offline featured shelf remain available when offline. Search all books is a separate tab that searches every catalog automatically, including ManyBooks' publicly available OPDS acquisitions and Wolne Lektury's official Polish book API. Downloads use published EPUB/PDF files and preserve source attribution. Neither paid nor borrowing links are followed. Provider availability and direct imports require live device tests; popularity is not a global cross-provider ranking.
+
 ## Default voice and playback diagnostics
 
 Settings → Default voice chooses a natural narrator independently of the current book. Matching-language character narration uses it for narrator lines. Downloads prepare phoneme and vocabulary assets before reporting completion. Home distinguishes downloaded files from tested synthesis. Settings → Voice test / playback help attempts real local speech generation and reports engine errors. Device playback still requires validation; the original exception is unknown.

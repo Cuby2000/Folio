@@ -5,7 +5,7 @@ import java.util.*;
 import org.json.*;
 
 final class OnlineCatalog {
-    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv","Internet Archive · public domain","Unglue.it · free ebooks","OAPEN · open access","DOAB · open access","Textos.info · Spanish","Ebooks libres et gratuits · French"};
+    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv","Internet Archive · public domain","Unglue.it · free ebooks","OAPEN · open access","DOAB · open access","Textos.info · Spanish","Ebooks libres et gratuits · French","ManyBooks","Wolne Lektury · Polish"};
     static final String[] WIKI_LANGS={"en","es","ro","fr","de","it","pt","ar","ru","zh","ja","nl","sv","pl","el","uk","fa","he","ca","fi","tr","hu"};
     static final class Page {
         final List<BookSource> books;final String next;
@@ -14,7 +14,7 @@ final class OnlineCatalog {
     static Page load(int source,String query,String language,String cursor)throws Exception{
         if(source==0){
             int page=cursor.isEmpty()?1:Integer.parseInt(cursor);
-            String url="https://gutendex.com/books/?copyright=false&page="+page+(query.isEmpty()?"":"&search="+BookSource.encode(query))+(language.isEmpty()?"":"&languages="+BookSource.encode(language));
+            String url="https://gutendex.com/books/?copyright=false&sort=popular&page="+page+(query.isEmpty()?"":"&search="+BookSource.encode(query))+(language.isEmpty()?"":"&languages="+BookSource.encode(language));
             String raw=BookSource.get(url,2000000,15000);JSONObject o=new JSONObject(raw);
             return new Page(BookSource.parse(raw,false),o.isNull("next")?"":Integer.toString(page+1));
         }
@@ -54,7 +54,8 @@ final class OnlineCatalog {
         if(source==5)return ArxivCatalog.search(query,cursor);
         if(source==6)return ExtraCatalog.archive(query,language,cursor);
         if(source==7)return ExtraCatalog.unglue(query,cursor);
-        if(source==10||source==11)return PublicOpds.search(source,query,language,cursor);
+        if(source==10||source==11||source==12)return PublicOpds.search(source,query,language,cursor);
+        if(source==13)return PolishBooks.search(query,language,cursor);
         throw new IOException("Unknown catalog");
     }
 }
