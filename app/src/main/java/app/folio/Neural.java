@@ -15,6 +15,7 @@ final class Neural {
     static final String[] NAMES={"Heart","Michael","Emma","George","Bella","Fenrir","Isabella","Daniel"};
     static String name(int id){
         for(int i=0;i<IDS.length;i++)if(id==IDS[i])return NAMES[i];
+        for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
         return "Phone";
     }
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
@@ -36,6 +37,18 @@ final class Neural {
         }
     }
     private File install() throws IOException {
+        File dir=installEnglish();
+        File flag=new File(dir,"piper-v1");
+        if(!flag.isFile()){
+            for(String name:new String[]{"es_dict","ro_dict","100.txt","102.txt","103.txt"}){
+                File target=name.endsWith("_dict")?new File(dir,"espeak-ng-data/"+name):new File(dir,name);
+                try(InputStream in=context.getAssets().open("piper/"+name)){copy(in,target);}
+            }
+            flag.createNewFile();
+        }
+        return dir;
+    }
+    private File installEnglish() throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
         File flag=new File(dir,"ready");
         if(flag.isFile())return dir;
@@ -68,10 +81,12 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=id>=20?"en":"en-us";
+        String language=id>=100?"piper"+VoicePacks.pack(id):id>=20?"en":"en-us";
         if(model!=null && language.equals(accent))return;
         unload();
-        model=create(install(),language);
+        File models=context.getNoBackupFilesDir();
+        if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
+        model=id>=100?VoicePacks.create(install(),models,id):create(install(),language);
         accent=language;
     }
     private void unload(){
@@ -89,7 +104,7 @@ final class Neural {
         String key=id+"/"+speed+"/"+text;
         if(key.equals(cacheKey))return cache;
         load(id);
-        float[] raw=model.generate(text,id,speed).getSamples();
+        float[] raw=model.generate(text,VoicePacks.speaker(id),speed).getSamples();
         // A punctuation-only section may have no audio.
         short[] pcm=new short[Math.max(4800,raw.length)];
         for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
@@ -109,6 +124,7 @@ final class Neural {
             if(request!=generation)return;
             try{
                 short[] pcm=render(text,id,speed);
+                int hz=model.sampleRate();
                 if(request!=generation)return;
                 main.post(()->{
                     if(request!=generation)return;
@@ -116,7 +132,7 @@ final class Neural {
                     try{
                         track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                            .setAudioFormat(new AudioFormat.Builder().setSampleRate(24000)
+                            .setAudioFormat(new AudioFormat.Builder().setSampleRate(hz)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                             .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.length*2).build();
                         if(track.write(pcm,0,pcm.length)!=pcm.length)throw new IllegalStateException();
@@ -126,9 +142,9 @@ final class Neural {
                                 if(request!=generation)return;
                                 int left=pcm.length-track.getPlaybackHeadPosition();
                                 if(left<=0){done.run();return;}
-                                main.postDelayed(this,Math.min(100,Math.max(15,left/24)));
+                                main.postDelayed(this,Math.min(100,Math.max(15,(int)(left*1000L/hz))));
                             }
-                        },pcm.length/24);
+                        },pcm.length*1000L/hz);
                     }catch(RuntimeException e){failed.run();}
                 });
                 // Generate one sentence ahead while the current audio is playing.

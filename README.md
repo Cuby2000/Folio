@@ -1,25 +1,36 @@
 # Folio for Android
 
-[Download Folio 1.1 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.1/downloads/Folio-1.1.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.0)
+[Download Folio 1.2 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.2/downloads/Folio-1.2.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.1)
 
-Install the APK on a 64-bit ARM phone running Android 8 or later. On Samsung, open My Files → Downloads, tap Folio-1.1.apk and choose Update if you already have version 1.0. Keep the previous installation to retain your books and positions. The installer includes all eight voices. Allow about 300 MB for the installed app and its unpacked model, plus room for the installer and your books.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0, 1.1 and 1.2 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
-This is a self-signed test build. Open Folio and press Play for a short original story. Tap + to choose a file or paste text. The books icon opens the library. Tap a sentence to start there. The arrows move by sentence, the slider seeks through the document and the speed control ranges from 0.6× to 2×. Pause and resume restart the current sentence. Press the phone's power button to listen with the display off.
+## Library and playback
+
+Open **Library** to search by title, browse recently opened books, sort alphabetically or star favorites. Tap a title to read or press its play button to listen from the saved sentence. Use the menu on a book to rename it or remove its local copy. The original file is untouched. **Open file** and **Paste text** add documents.
+
+Folio stores imported text privately on the phone. It saves the current sentence, completion status, voice and speed separately for each book. Settings from older versions are used as defaults. Normal in-place updates retain the library, positions, preferences, favorites and downloaded voices. Uninstalling or clearing storage erases this local data. There is no cloud backup.
+
+Start playback before leaving Folio. A media playback service keeps reading when you go Home, lock the screen or dismiss the task from Recents. The media notification has playback controls. Paused sessions can stay available for up to 20 minutes. A force stop, system task manager Stop, device restart or installing an update interrupts playback. If Samsung stops background audio, check Settings → Apps → Folio → Battery and ensure background use is allowed.
+
+Tap a sentence to start there. The arrows move by sentence, the slider seeks through the document and speed ranges from 0.6× to 2×. Resume starts at the beginning of the saved sentence.
 
 ## Speech and privacy
 
-Tap **Voice** at the bottom right. In **Natural**, tap the play buttons to compare eight English narrators reading the same sentence. Tap **Use** to save your choice. Heart is the initial choice on English-language devices.
+Tap **Voice** at the bottom right, choose a language and preview voices using the play buttons. Confirm with **Use** or **Download & use**. These voices read the original text. They do not translate it.
 
-| Accent | Female voices | Male voices |
+| Language | Narrators | Download |
 | --- | --- | --- |
-| American | Heart, Bella | Michael, Fenrir |
-| British | Emma, Isabella | George, Daniel |
+| American English | Heart, Bella, Michael, Fenrir | Included |
+| British English | Emma, Isabella, George, Daniel | Included |
+| Spanish (Spain) | Luna and Sol | One shared 22 MB pack |
+| Spanish (Spain) | Dave | 19 MB |
+| Romanian (Romania) | Mihai | 19 MB |
 
-[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) runs on the phone with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.29). Natural voices follow the text by sentence. The first launch unpacks the model. Speech starts after the first sentence is generated. Folio prepares the next sentence during playback. On slower phones or at fast speeds there may be gaps. Neural narration can use more battery.
+The English voices use [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The Spanish and Romanian voices use [Piper models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.29). Luna and Sol are display names for the female and male Sharvard speakers. See the [credits](app/src/main/assets/Voice-Credits.txt) and [model cards](app/src/main/assets/piper).
 
-For other languages, choose **Phone voices**. Search by language or region and preview the current sentence. Phone voices can highlight words if the speech engine reports timing data. Android voice settings may offer additional languages. If you switch Android speech engines, restart Folio.
+All previews are included. The app uses its internet permission for optional voice downloads from this repository on GitHub. It checks the expected length and SHA-256 digest before installing a pack. Folio does not upload book text or listening history. After download, synthesis runs offline with sentence highlighting. The first use unpacks the speech model. Generation may take a few seconds and consume extra battery. Folio prepares the next sentence during playback.
 
-Folio has no internet permission. Natural voices run entirely inside the app. Phone voices send text to your selected Android speech engine and are filtered for installed voices marked as offline. Use a trusted speech engine. It stores extracted text and reading positions in private app storage. Library → Remove current deletes the local copy. The original document is unchanged. Speech is synthesized during playback. There is no audio file export.
+For additional languages, search **Phone voices**. Folio passes text to your selected Android speech engine for these voices. Use a trusted speech engine. The list is filtered to installed voices marked as offline. Word highlighting depends on engine timing support. There is no audio file export.
 
 ## Documents
 
@@ -31,4 +42,4 @@ Run `python3 tools/voices.py` first with Python 3, curl and xz installed. This d
 
 Use Android Studio with JDK 17, Android SDK 35 and Gradle 8.9. Open the Folio directory and sync, or run `gradle :app:assembleDebug` from this directory with Gradle installed. The project has no wrapper or signing keys. A locally built APK has a different signature and requires uninstalling the supplied test build first, which erases saved books.
 
-The supplied APK was compiled with Eclipse ECJ, Android SDK 35 build tools and PDFBox Android 2.0.27.0 with Bouncy Castle 1.72. License files are in app/src/main/assets. The standalone tests/ReadingTest.java runs on JDK 17 with app classes, android.jar and PDFBox on the classpath. It covers text segmentation and decoding. tests/NeuralTest.java extracts the APK assets and exercises each voice using the matching sherpa-onnx Linux JNI runtime. Device playback, speech quality and visual behavior still require Android testing.
+The supplied APK was compiled with Eclipse ECJ, Android SDK 35 build tools and PDFBox Android 2.0.27.0 with Bouncy Castle 1.72. License files are in app/src/main/assets. The standalone tests/ReadingTest.java runs on JDK 17 with app classes, android.jar and PDFBox on the classpath. It covers text segmentation and decoding. tests/NeuralTest.java extracts the APK assets and exercises each voice using the matching sherpa-onnx Linux JNI runtime. tests/PacksTest.java checks interrupted downloads, model hashes, and audio from all four Piper voices. The test takes a directory containing the English espeak-ng-data directory with es_dict and ro_dict added, plus the three numbered token files from assets/piper. Device playback, upgrades and visual behavior still require Android testing.

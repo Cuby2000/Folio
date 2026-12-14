@@ -1,0 +1,188 @@
+package app.folio;
+
+import android.app.*;
+import android.graphics.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import static app.folio.Reader.*;
+
+final class Bookshelf extends Dialog {
+    private final Reader r;
+    private final Narrator n;
+    private LinearLayout list;
+    private ScrollView scroll;
+    private EditText search;
+    private TextView recent,stars,az;
+    private int mode;
+    private Icons playingIcon;
+    private TextView playingStatus;
+    private View gauge;
+    private final int[] shades={0xff20665a,0xff945135,0xff405777,0xff704767,0xff705c26};
+
+    Bookshelf(Reader r,Narrator n){
+        super(r,android.R.style.Theme_Material_Light_NoActionBar);
+        this.r=r;this.n=n;
+    }
+    protected void onCreate(Bundle b){
+        super.onCreate(b);
+        Window w=getWindow();
+        w.setStatusBarColor(PAPER);w.setNavigationBarColor(PAPER);
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,8);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
+            Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+            v.setPadding(i.left+r.dp(18),i.top+r.dp(8),i.right+r.dp(18),i.bottom+r.dp(8));return in;
+        });
+        setContentView(root);
+        LinearLayout top=r.box(false);root.addView(top,-1,-2);
+        TextView heading=r.label("My library",29,INK,true);heading.setTypeface(Typeface.SERIF,1);
+        r.flex(top,heading);
+        TextView close=r.label("Reader  ›",15,INK,true);r.pad(close,8,15);
+        close.setOnClickListener(v->dismiss());top.addView(close);
+        search=new EditText(r);search.setHint("Search your library");search.setTextSize(16);
+        search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
+        search.setBackground(r.round(0xfff1efe6,16));r.pad(search,16,12);root.addView(search,-1,-2);
+        LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
+        recent=filter(tabs,"Recent",0);stars=filter(tabs,"★ Saved",1);az=filter(tabs,"A–Z",2);
+        scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
+        scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
+        TextView file=r.chip("+  Open file",()->{dismiss();r.pickFile();});
+        file.setBackground(r.round(INK,24));file.setTextColor(Color.WHITE);file.setTextSize(15);
+        r.pad(file,4,14);r.flex(actions,file);
+        actions.addView(new Space(r),r.dp(10),1);
+        TextView paste=r.chip("Paste text",()->{dismiss();r.pasteText();});
+        paste.setTextSize(15);r.pad(paste,4,14);r.flex(actions,paste);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable e){render();}
+        });
+        render();
+    }
+    private TextView filter(LinearLayout tabs,String title,int which){
+        TextView t=r.chip(title,()->{mode=which;render();});
+        r.pad(t,3,11);r.flex(tabs,t);return t;
+    }
+    private String title(String id){return n.books.getString(id,"The Lighthouse Keeper");}
+    private boolean starred(String id){return n.prefs.getBoolean("star."+id,false);}
+    private String progress(String id){
+        if(n.prefs.getBoolean("done."+id,false))return "Finished · Replay";
+        int pos=n.prefs.getInt(id,0),size=n.prefs.getInt("count."+id,0);
+        if(size==0)return pos>0?"Sentence "+(pos+1):"Not started";
+        return Math.round(100f*pos/size)+"%  ·  "+(pos+1)+" of "+size;
+    }
+    private void render(){
+        int i=0;
+        for(TextView t:new TextView[]{recent,stars,az}){
+            boolean on=i++==mode;
+            t.setBackground(r.round(on?MINT:PAPER,18));t.setTextColor(on?INK:MUTED);t.setSelected(on);
+        }
+        playingIcon=null;playingStatus=null;gauge=null;
+        list.removeAllViews();scroll.scrollTo(0,0);
+        String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        List<String> ids=new ArrayList<>(n.books.getAll().keySet());ids.add(Narrator.SAMPLE);
+        ids.removeIf(key->(mode==1 && !starred(key)) || !title(key).toLowerCase(Locale.ROOT).contains(query));
+        Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
+        if(mode==2)ids.sort(byTitle);
+        else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
+        if(mode==0 && query.isEmpty() && ids.remove(n.id))feature();
+        if(!ids.isEmpty()){
+            TextView count=r.label(mode==0 && query.isEmpty()?"MORE TO READ":"BOOKS  ·  "+ids.size(),11,MUTED,true);
+            count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
+            for(String id:ids)book(id);
+        }else{
+            String hint=!query.isEmpty()?"No matching titles. Try a shorter search.":mode==1?
+                "Tap the star on a book to save it here.":"Open a PDF, EPUB or text document, or paste something to listen to.";
+            TextView t=r.label(hint,16,MUTED,false);r.pad(t,12,26);t.setGravity(Gravity.CENTER);list.addView(t);
+        }
+        update();
+    }
+    void update(){
+        if(playingIcon==null)return;
+        playingIcon.type=n.playing?"Pause":"Play";
+        playingIcon.setContentDescription(playingIcon.type+" "+n.title);playingIcon.invalidate();
+        playingStatus.setText((n.playing?"Playing  ·  ":"")+progress(n.id));
+        gauge.setScaleX(n.prefs.getBoolean("done."+n.id,false)?1f:(float)n.pos/Math.max(1,n.lines.size()));
+    }
+    private void feature(){
+        String id=n.id;
+        LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
+        list.addView(card,-1,-2);card.setOnClickListener(v->dismiss());
+        LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
+        TextView label=r.label("CURRENT BOOK",11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
+        actions(tools,id,true);
+        LinearLayout core=r.box(false);card.addView(core,-1,-2);
+        LinearLayout words=r.box(true);r.flex(core,words);
+        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(Typeface.SERIF,1);
+        name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+        playingStatus=r.label("",13,0xffd3e8d9,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
+        playingIcon=r.icon(core,"Play",54,0xffffca96,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();}});
+        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff47716a,4));card.addView(meter,-1,r.dp(5));
+        gauge=new View(r);gauge.setBackground(r.round(0xffffca96,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
+        card.addView(new Space(r),1,r.dp(7));
+    }
+    private void actions(LinearLayout l,String key,boolean dark){
+        TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffffca96:INK,false);
+        star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?"Unsave":"Save to favorites");
+        l.addView(star,r.dp(44),r.dp(44));
+        star.setOnClickListener(v->{
+            boolean on=!starred(key);n.prefs.edit().putBoolean("star."+key,on).apply();
+            if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?"Unsave":"Save to favorites");}
+        });
+        if(Narrator.SAMPLE.equals(key))return;
+        TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
+        menu.setContentDescription("Options for "+title(key));l.addView(menu,r.dp(40),r.dp(44));
+        menu.setOnClickListener(v->{
+            PopupMenu options=new PopupMenu(r,v);
+            options.getMenu().add("Rename").setOnMenuItemClickListener(item->{rename(key);return true;});
+            options.getMenu().add("Remove from library").setOnMenuItemClickListener(item->{remove(key);return true;});
+            options.show();
+        });
+    }
+    private void book(String key){
+        LinearLayout card=r.box(true);r.pad(card,10,6);
+        card.setBackground(r.round(Color.WHITE,16));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=r.dp(9);list.addView(card,params);
+        LinearLayout core=r.box(false);card.addView(core,-1,-2);
+        String title=title(key);
+        TextView cover=r.label(title.isEmpty()?"F":title.substring(0,title.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),24,Color.WHITE,true);
+        cover.setGravity(Gravity.CENTER);cover.setTypeface(Typeface.SERIF,1);cover.setBackground(r.round(shades[Math.floorMod(key.hashCode(),shades.length)],7));
+        core.addView(cover,r.dp(46),r.dp(62));
+        LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
+        TextView name=r.label(title,17,INK,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+        TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
+        card.setOnClickListener(v->{dismiss();if(!key.equals(n.id))n.open(key);});
+        r.icon(core,"Play",46,MINT,INK,()->{dismiss();if(key.equals(n.id))n.play();else n.open(key,true);});
+        LinearLayout footer=r.box(false);card.addView(footer,-1,-2);
+        int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
+        float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
+        r.flex(footer,r.label(Neural.name(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
+    }
+    private void rename(String key){
+        EditText input=new EditText(r);input.setSingleLine();input.setText(title(key));input.selectAll();
+        new AlertDialog.Builder(r).setTitle("Rename book").setView(input).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save",(d,i)->{
+                String text=input.getText().toString().trim();if(text.isEmpty())return;
+                n.books.edit().putString(key,text).apply();
+                if(key.equals(n.id)){n.title=text;r.shown=null;n.metadata();n.refresh();}
+                render();
+            }).show();
+    }
+    private void remove(String key){
+        new AlertDialog.Builder(r).setTitle("Remove “"+title(key)+"”?")
+            .setMessage("This deletes the local text and listening history. The original file stays on your phone.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{
+                if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}
+                n.books.edit().remove(key).apply();
+                android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);
+                for(String prefix:new String[]{"rate.","speaker.","phone.","count.","recent.","star.","done."})e.remove(prefix+key);
+                if(key.equals(n.id))e.putString("last",Narrator.SAMPLE);
+                e.apply();r.deleteFile(key);if(isShowing())render();
+            }).show();
+    }
+}

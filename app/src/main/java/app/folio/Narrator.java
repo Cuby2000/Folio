@@ -24,6 +24,8 @@ public class Narrator extends Service {
     List<String> lines=Collections.emptyList();
     int pos,start,end,revision,loadCount;
     boolean playing,ready,loading;
+    boolean autoPlay,phonePending,sessionStarted;
+    final Runnable expire=()->{if(!playing)finishSession();};
     TextToSpeech engine;
     List<Voice> voices=new ArrayList<>();
     Voice voice;
@@ -62,7 +64,7 @@ public class Narrator extends Service {
         session.setCallback(new MediaSession.Callback(){
             public void onPlay(){play();}
             public void onPause(){pause();}
-            public void onStop(){pause();}
+            public void onStop(){pause();finishSession();}
             public void onSkipToNext(){seek(pos+1);}
             public void onSkipToPrevious(){seek(pos-1);}
         });
@@ -75,6 +77,7 @@ public class Narrator extends Service {
             }
             if(!ready)error="Install an offline voice in Android text-to-speech settings, then reopen Folio.";
             if(voicesUpdated!=null)voicesUpdated.run();
+            if(phonePending){phonePending=false;if(ready)play();else message(error);}
             refresh();
         }));
         open(prefs.getString("last",SAMPLE));
@@ -93,12 +96,27 @@ public class Narrator extends Service {
     }
     int rank(Voice v){
         Locale l=v.getLocale(), here=Locale.getDefault();
-        return (v.getName().equals(prefs.getString("voice",""))?100000:0)
+        return (v.getName().equals(prefs.getString("phone."+id,prefs.getString("voice","")))?100000:0)
             +(l.getLanguage().equals(here.getLanguage())?10000:0)
             +(l.getCountry().equals(here.getCountry())?1000:0)+v.getQuality();
     }
-    void open(String key){
+    void saveSettings(){
+        if(id==null)return;
+        SharedPreferences.Editor edit=prefs.edit().putInt("neuralVoice",speaker).putFloat("speed",speed)
+            .putFloat("rate."+id,speed).putInt("speaker."+id,speaker);
+        if(voice!=null && speaker<0)edit.putString("phone."+id,voice.getName()).putString("voice",voice.getName());
+        edit.apply();
+    }
+    void checkpoint(boolean finished){
+        if(id==null || lines.isEmpty())return;
+        prefs.edit().putString("last",id).putInt(id,pos).putInt("count."+id,lines.size())
+            .putBoolean("done."+id,finished).putLong("recent."+id,System.currentTimeMillis()).apply();
+    }
+    void open(String key){open(key,false);}
+    void open(String key,boolean startPlaying){
         pause();
+        finishSession();
+        autoPlay=startPlaying;
         int token=++loadCount;
         loading=true;
         refresh();
@@ -114,10 +132,17 @@ public class Narrator extends Service {
                     title=books.getString(key,"The Lighthouse Keeper");
                     lines=parts;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
-                    prefs.edit().putString("last",key).apply();
-                    session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
-                        .putString(MediaMetadata.METADATA_KEY_ARTIST,"Folio").build());
+                    speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
+                    int previous=speaker;
+                    speaker=prefs.getInt("speaker."+key,prefs.getInt("neuralVoice",speaker));
+                    if(speaker<0 && ready)scanVoices();
+                    if(speaker>=0 && previous!=speaker)neural.warm(speaker);
+                    if(speaker<0 && previous>=0)neural.close();
+                    saveSettings();
+                    checkpoint(prefs.getBoolean("done."+key,false));
+                    metadata();
                     refresh();
+                    if(autoPlay){autoPlay=false;play();}
                 });
             }catch(Exception x){main.post(()->{
                 if(token!=loadCount)return;
@@ -128,30 +153,76 @@ public class Narrator extends Service {
             });}
         });
     }
+    void metadata(){
+        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,"Folio").build());
+        if(sessionStarted)getSystemService(NotificationManager.class).notify(1,notification());
+    }
+    PendingIntent command(String action){
+        return PendingIntent.getService(this,0,new Intent(this,Narrator.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
+    }
+    Notification notification(){
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
+        session.setSessionActivity(open);
+        return new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title).setContentText((playing?"Reading":"Paused")+" · "+Neural.name(speaker))
+            .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_media_previous,"Previous",command("previous"))
+            .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
+                playing?"Pause":"Play",command(playing?"pause":"play"))
+            .addAction(android.R.drawable.ic_media_next,"Next",command("next"))
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command("stop"))
+            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
+            .setOngoing(playing).build();
+    }
     void play(){
         if(choosing||playing||loading||lines.isEmpty())return;
-        if(speaker<0 && !ready){message(error==null?"Preparing offline voices…":error);return;}
-        startService(new Intent(this,Narrator.class));
-        playing=true;
+        if(speaker<0 && !ready){
+            phonePending=error==null;message(phonePending?"Preparing offline voices…":error);return;
+        }
+        if(!VoicePacks.installed(getNoBackupFilesDir(),speaker)){message("Open Voice to download this voice again.");return;}
+        main.removeCallbacks(expire);
+        try{
+            startForegroundService(new Intent(this,Narrator.class).setAction("started"));
+        }catch(IllegalStateException e){
+            message("Open Folio to resume playback.");return;
+        }
+        playing=true;sessionStarted=true;
         session.setActive(true);
         state();
-        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent pause=PendingIntent.getService(this,1,new Intent(this,Narrator.class).setAction("pause"),PendingIntent.FLAG_IMMUTABLE);
-        session.setSessionActivity(open);
-        startForeground(1,new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title).setContentText("Reading aloud").setContentIntent(open)
-            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"Pause",pause).build())
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0))
-            .setOngoing(true).build());
+        startForeground(1,notification());
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
-            pause(); message("Audio is currently in use.");return;
+            pause();message("Audio is currently in use.");return;
         }
+        prefs.edit().putBoolean("active",true).apply();
+        checkpoint(false);
         speak();
     }
-    public int onStartCommand(Intent i,int flags,int n){
-        if(i!=null && "pause".equals(i.getAction()))pause();
-        if(!playing)stopSelf();
-        return START_NOT_STICKY;
+    public int onStartCommand(Intent i,int flags,int startId){
+        if(i==null && !prefs.getBoolean("active",false)){stopSelf();return START_NOT_STICKY;}
+        String action=i==null?"resume":i.getAction();
+        if("stop".equals(action)){pause();finishSession();stopSelf();return START_NOT_STICKY;}
+        if("pause".equals(action))pause();
+        if("resume".equals(action) || "play".equals(action)){
+            if(loading)autoPlay=true;else play();
+        }
+        if("previous".equals(action))seek(pos-1);
+        if("next".equals(action))seek(pos+1);
+        if(!sessionStarted && !autoPlay && !phonePending)stopSelf(startId);
+        return playing||autoPlay?START_STICKY:START_NOT_STICKY;
+    }
+    public void onTaskRemoved(Intent root){
+        if(playing)checkpoint(false);
+        super.onTaskRemoved(root);
+    }
+    void finishSession(){
+        main.removeCallbacks(expire);
+        if(!sessionStarted)return;
+        sessionStarted=false;
+        session.setActive(false);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        getSystemService(NotificationManager.class).cancel(1);
+        stopSelf();
     }
     void state(){
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_PLAY|
@@ -159,17 +230,21 @@ public class Narrator extends Service {
             .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,speed).build());
     }
     void pause(){
+        phonePending=autoPlay=false;
         revision++;
         start=end=0;
         if(playing){
             playing=false;
+            prefs.edit().putBoolean("active",false).apply();
             neural.stop();
             engine.stop();
             if(lock.isHeld())lock.release();
             audio.abandonAudioFocusRequest(focus);
             state();
-            stopForeground(STOP_FOREGROUND_REMOVE);
-            stopSelf();
+            checkpoint(false);
+            stopForeground(STOP_FOREGROUND_DETACH);
+            getSystemService(NotificationManager.class).notify(1,notification());
+            main.postDelayed(expire,20*60*1000L);
         }
         refresh();
     }
@@ -177,7 +252,7 @@ public class Narrator extends Service {
         if(lines.isEmpty()||loading)return;
         pos=Math.max(0,Math.min(index,lines.size()-1));
         start=end=0;
-        prefs.edit().putInt(id,pos).apply();
+        checkpoint(false);
         if(playing)speak(); else refresh();
     }
     void speak(){
@@ -204,7 +279,7 @@ public class Narrator extends Service {
                 finishPreview(token);
                 if(!current(token))return;
                 if(pos+1<lines.size())seek(pos+1);
-                else {pause();seek(0);message("Finished reading");}
+                else {pause();finishSession();pos=0;checkpoint(true);refresh();message("Finished reading");}
             });
         }
         public void onError(String token){
@@ -218,6 +293,7 @@ public class Narrator extends Service {
         loadCount++;
         update=null;
         pause();
+        finishSession();
         neural.close();
         unregisterReceiver(noisy);
         session.release();

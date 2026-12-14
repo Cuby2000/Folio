@@ -9,3 +9,13 @@ ONNX Runtime (MIT) https://github.com/microsoft/onnxruntime
 Kotlin 2.0.21 (Apache 2.0) https://github.com/JetBrains/kotlin
 XZ for Java 1.10, Lasse Collin (0BSD) https://tukaani.org/xz/java.html
 Build instructions and source https://github.com/Cuby2000/Folio
+
+Additional offline packs from https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+Piper es_ES-sharvard-medium-int8 (speaker 0 Sol, speaker 1 Luna)
+Sharvard_IJA, Vincent Aubanel, Maria Luisa Garcia Lecumberri and Martin Cooke,
+https://datashare.ed.ac.uk/handle/10283/574
+https://creativecommons.org/licenses/by/3.0/
+Piper es_ES-davefx-medium-int8 and ro_RO-mihai-medium-int8 (Dave and Mihai)
+Nabu Casa voice datasets, CC0 https://github.com/NabuCasa/voice-datasets
+Model cards are included under assets/piper. The ONNX weights are unchanged from the quantized archives.
+The Spanish and Romanian eSpeak dictionaries are included for local pronunciation.

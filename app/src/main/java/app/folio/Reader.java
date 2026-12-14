@@ -66,7 +66,7 @@ public class Reader extends Activity {
         LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
         icon(top,"Brand",36,0,INK,null);
         TextView name=label("Folio",26,INK,true);name.setTypeface(Typeface.SERIF,1);flex(top,name);
-        icon(top,"Library",44,0,INK,this::library);top.addView(new Space(this),dp(8),1);
+        top.addView(chip("Library",this::library));top.addView(new Space(this),dp(8),1);
         icon(top,"Add document",44,INK,Color.WHITE,this::add);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -114,6 +114,7 @@ public class Reader extends Activity {
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     protected void onDestroy(){
+        if(shelf!=null && shelf.isShowing())shelf.dismiss();
         if(n!=null)n.update=null;
         unbindService(connection);super.onDestroy();
     }
@@ -126,6 +127,7 @@ public class Reader extends Activity {
     }
     void show(){
         if(n==null)return;
+        if(shelf!=null && shelf.isShowing())shelf.update();
         play.type=n.playing?"Pause":"Play";play.setContentDescription(play.type);play.invalidate();
         if(n.playing)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -194,7 +196,7 @@ public class Reader extends Activity {
         String[] names=new String[rates.length];int sel=0;
         for(int i=0;i<rates.length;i++){names[i]=rate(rates[i]);if(rates[i]==n.speed)sel=i;}
         new AlertDialog.Builder(this).setTitle("Reading speed").setSingleChoiceItems(names,sel,(d,i)->{
-            n.speed=rates[i];n.prefs.edit().putFloat("speed",n.speed).apply();n.seek(n.pos);d.dismiss();
+            n.speed=rates[i];n.saveSettings();n.seek(n.pos);d.dismiss();
         }).show();
     }
     protected void onResume(){
@@ -215,43 +217,32 @@ public class Reader extends Activity {
         if(picker!=null && picker.isShowing())picker.dismiss();
         super.onStop();
     }
+    Bookshelf shelf;
     void library(){
-        if(n==null||busy)return;
-        ArrayList<String> ids=new ArrayList<>(n.books.getAll().keySet());
-        ids.sort(Comparator.comparing(k->n.books.getString(k,""),String.CASE_INSENSITIVE_ORDER));
-        ids.add(Narrator.SAMPLE);
-        String[] titles=new String[ids.size()];
-        for(int i=0;i<ids.size();i++)titles[i]=n.books.getString(ids.get(i),"The Lighthouse Keeper");
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("My library")
-            .setSingleChoiceItems(titles,ids.indexOf(n.id),(d,i)->{n.open(ids.get(i));d.dismiss();})
-            .setPositiveButton("Add document",(d,i)->add()).setNegativeButton("Close",null);
-        if(n.id!=null && !Narrator.SAMPLE.equals(n.id) && !n.loading){
-            String key=n.id;
-            b.setNeutralButton("Remove current",(d,i)->new AlertDialog.Builder(this)
-                .setMessage("Remove “"+n.title+"” from Folio? Your original file will be kept.")
-                .setPositiveButton("Remove",(x,y)->{
-                    n.books.edit().remove(key).apply();n.prefs.edit().remove(key).apply();deleteFile(key);n.open(Narrator.SAMPLE);
-                }).setNegativeButton("Cancel",null).show());
-        }
-        b.show();
+        if(n==null || busy || n.id==null || n.loading)return;
+        shelf=new Bookshelf(this,n);
+        shelf.show();
     }
     void add(){
-        if(n==null||busy)return;
-        new AlertDialog.Builder(this).setTitle("Add to library").setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text"},(d,i)->{
-            if(i==0){
-                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                startActivityForResult(pick,7);
-            }else{
-                LinearLayout l=box(true);pad(l,20,0);
-                EditText name=new EditText(this);name.setHint("Title");name.setSingleLine();l.addView(name,-1,-2);
-                EditText text=new EditText(this);text.setHint("Paste or type here");text.setMinLines(4);text.setMaxLines(8);
-                l.addView(text,-1,-2);
-                new AlertDialog.Builder(this).setTitle("New text").setView(l).setPositiveButton("Save",(a,b)->{
-                    String title=name.getText().toString().trim(),s=text.getText().toString();
-                    importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?"Untitled":title,s));
-                }).setNegativeButton("Cancel",null).show();
-            }
-        }).show();
+        if(n==null || busy)return;
+        new AlertDialog.Builder(this).setTitle("Add to library")
+            .setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text"},(d,i)->{
+                if(i==0)pickFile();else pasteText();
+            }).show();
+    }
+    void pickFile(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        startActivityForResult(pick,7);
+    }
+    void pasteText(){
+        LinearLayout l=box(true);pad(l,20,0);
+        EditText name=new EditText(this);name.setHint("Title");name.setSingleLine();l.addView(name,-1,-2);
+        EditText text=new EditText(this);text.setHint("Paste or type here");text.setMinLines(4);text.setMaxLines(8);
+        l.addView(text,-1,-2);
+        new AlertDialog.Builder(this).setTitle("New text").setView(l).setPositiveButton("Save",(a,b)->{
+            String title=name.getText().toString().trim(),s=text.getText().toString();
+            importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?"Untitled":title,s));
+        }).setNegativeButton("Cancel",null).show();
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
