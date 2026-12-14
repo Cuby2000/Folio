@@ -4,6 +4,17 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Optional language resources (source branch)
+
+Home → Language resources recommends the device's main language, with other languages available in a selector. No new narrator, dictionary, handwriting or translation models are queued automatically at launch. Existing installed resources and books are preserved. Users can choose dictionaries, handwriting recognition models, translation language pairs and voice packs independently. Downloads use the persistent download queue.
+
+- Dictionaries: online lookups across the listed Wiktionary editions. Optional native-language offline indexes for English, Spanish, French, German, Russian, Chinese, Polish, Japanese, Dutch, Korean, Portuguese, Italian, Thai, Kurdish, Greek, Turkish, Indonesian, Malay, Vietnamese and Czech using [Kaikki/Wiktextract](https://kaikki.org/) data, subject to the provider's coverage and archive availability. They are streamed into a local SQLite index, and can be very large. Confirmation is required before starting. Definitions from other editions may be incomplete. For languages without a compatible offline pack, use online lookup or cached individual definitions.
+- Handwriting: discover compatible text-recognition model identifiers from the installed [ML Kit SDK](https://developers.google.com/ml-kit/vision/digital-ink-recognition/base-models), with the phone's language first. Users must download the model before recognition.
+- Translation: list every language supported by the installed ML Kit translator even if no narrator is available. Optional pre-downloads are independent from narrator downloads. Explicit Translate & read / Translate & listen may fetch the needed models.
+- App interface: existing localized UI is English, Spanish, Romanian and French; language resources do not imply the entire interface is localized in every language.
+
+Android build, dictionary archive compatibility, actual model catalog availability and offline behavior require testing before release.
+
 ## Handwriting, combined search and dictionary (source branch)
 
 Open a note and choose **Write by hand**. Write a short line with your finger or stylus, select English or Spanish, convert it to text, correct the transcription and add it to the existing autosaving note. The original strokes are a temporary input surface and only the accepted text is stored. The [ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition/android) language models are downloaded once and then recognize strokes offline. Optional model downloads use the existing background download queue.
