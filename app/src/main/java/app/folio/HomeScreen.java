@@ -27,6 +27,15 @@ final class HomeScreen extends LinearLayout {
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
         TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
         welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
+        VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
+        if(decoration!=null&&!decoration.paper){
+            android.graphics.Bitmap image=VisualAssets.bitmap(r,decoration);
+            if(image!=null){
+                space(content,10);ImageView art=new ImageView(r);art.setImageBitmap(image);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                art.setBackground(GlassUI.solid(r,Color.WHITE,22));art.setClipToOutline(true);art.setContentDescription(decoration.name+" · "+decoration.credit);art.setOnClickListener(v->r.visuals());content.addView(art,-1,r.dp(130));
+                TextView credit=r.label(decoration.credit+" · "+decoration.license,12,MUTED,false);content.addView(credit,-1,-2);
+            }
+        }
         space(content,12);
         LinearLayout search=r.box(false);r.pad(search,10,3);search.setBackground(GlassUI.ripple(r,r.round(Color.WHITE,28)));search.setMinimumHeight(r.dp(52));
         Icons magnifier=new Icons(r,"Search",GlassUI.accent());magnifier.setFocusable(false);magnifier.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);search.addView(magnifier,r.dp(32),r.dp(32));
