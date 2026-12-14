@@ -5,7 +5,7 @@ import java.util.*;
 import org.json.*;
 
 final class OnlineCatalog {
-    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library"};
+    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases"};
     static final String[] WIKI_LANGS={"en","es","ro","fr","de","it","pt","ar","ru","zh","ja","nl","sv","pl","el","uk","fa","he","ca","fi","tr","hu"};
     static final class Page {
         final List<BookSource> books;final String next;
@@ -49,6 +49,7 @@ final class OnlineCatalog {
                 JSONArray authors=v.optJSONArray("author_name");out.add(new BookSource("ol:"+key,title,authors==null?"":authors.optString(0),""));}
             return new Page(out,page*30<o.optInt("numFound",0)&&items.length()>0?Integer.toString(page+1):"");
         }
+        if(source==4)return StandardCatalog.releases(query);
         throw new IOException("Unknown catalog");
     }
 }
