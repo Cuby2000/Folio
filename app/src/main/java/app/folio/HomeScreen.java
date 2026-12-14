@@ -47,6 +47,8 @@ final class HomeScreen extends LinearLayout {
         heading(tr("More","Más","Mai multe","Plus"));
         pair(tile("Note",Ui.s(R.string.notes),tr("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),()->r.notes.open(Notebook.LIST)),
             tile("Reading tools",tr("All tools","Todas las herramientas","Toate instrumentele","Tous les outils"),tr("More features and settings","Más funciones y ajustes","Alte funcții și setări","Autres fonctions et réglages"),r::allTools));
+        pair(tile("Search",tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),tr("Find words in your notes","Encuentra palabras en tus notas","Găsește cuvinte în notițe","Trouver des mots dans vos notes"),()->{r.openReader();new ReadingTools(r).find();}),
+            tile("Library",tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),"English · Español",()->r.dictionary("")));
         space(content,10);
         content.addView(r.actionButton(tr("How to use Folio","Cómo usar Folio","Cum folosești Folio","Comment utiliser Folio"),r::help,false),-1,-2);
         space(content,22);
