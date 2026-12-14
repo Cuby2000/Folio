@@ -85,18 +85,8 @@ public final class Ui extends Application {
     static void prepare(){
         refresh();
         int id=preferredVoice();
-        if(!prefs().getBoolean("autoVoice",true) || id<0 || downloading==id || VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
-        downloading=id;percent=0;
-        notifyUser(s(R.string.ui_downloading)+Neural.name(id)+" · "+(VoicePacks.size(id)+999999)/1000000+" MB");
-        Handler main=new Handler(Looper.getMainLooper());
-        downloads.execute(()->{
-            try{
-                VoicePacks.download(app.getNoBackupFilesDir(),id,p->{if(downloading==id)percent=p;});
-                main.post(()->notifyUser(s(R.string.voice_ready)+" · "+Neural.name(id)));
-            }catch(Exception e){
-                main.post(()->notifyUser(s(R.string.voice_error)+" · "+Neural.name(id)+". "+VoicePacks.failure(e)));
-            }finally{if(downloading==id)downloading=-1;}
-        });
+        if(!prefs().getBoolean("autoVoice",true)||id<0||VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
+        DownloadWork.voice(app,id);
     }
     static final int[] shelves={R.string.ui_starter_books,R.string.ui_self_help,R.string.ui_memoirs,R.string.ui_stories,R.string.ui_ideas};
     static String icon(String key){
