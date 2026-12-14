@@ -14,6 +14,7 @@ import static app.folio.Reader.*;
 final class HomeScreen extends LinearLayout {
     final Reader r;
     final LinearLayout content;
+    ScrollView scroll;
     TextView book,position,continueButton,listenButton;
     LinearLayout mini;
     TextView miniTitle,miniPlay;
@@ -23,9 +24,9 @@ final class HomeScreen extends LinearLayout {
         LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
         TextView brand=r.label("Folio",38,GlassUI.deep(),true);brand.setTypeface(r.display);r.flex(header,brand);
         TextView back=r.actionButton(tr("Reader","Lector","Cititor","Lecture"),r::openReader,false);header.addView(back);
-        ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
+        scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
         content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
-        TextView welcome=r.label(tr("What would you like to do?","¿Qué quieres hacer?","Ce dorești să faci?","Que souhaitez-vous faire ?"),24,INK,true);
+        TextView welcome=r.label(tr("Read, listen, discover","Lee, escucha, descubre","Citește, ascultă, descoperă","Lire, écouter, découvrir"),24,INK,true);
         welcome.setTypeface(r.display);if(Build.VERSION.SDK_INT>=28)welcome.setAccessibilityHeading(true);content.addView(welcome,-1,-2);
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
         if(decoration!=null&&!decoration.paper){
@@ -57,7 +58,7 @@ final class HomeScreen extends LinearLayout {
             }
             footer();refresh();return;
         }
-        space(content,10);content.addView(r.actionButton("Explore all features / Ask Folio",r::help,true),-1,-2);
+        space(content,10);content.addView(r.actionButton("Explore all features / Ask Folio",r::help,false),-1,-2);
         if(!Ui.prefs().getBoolean("guideSeen",false))content.addView(r.actionButton("New to Folio? Take the tutorial",r::tutorial,false),-1,-2);
         Set<String> shortcuts=Ui.prefs().getStringSet("homeShortcuts",java.util.Collections.emptySet());
         if(!shortcuts.isEmpty()){heading("My shortcuts");for(FeatureGuide.Feature f:FeatureGuide.features(r))if(shortcuts.contains(f.id))content.addView(r.actionButton(f.title,()->{if(r.n!=null&&!r.n.loading&&!r.n.making)f.action.run();},false),-1,-2);}
@@ -88,10 +89,11 @@ final class HomeScreen extends LinearLayout {
         footer();refresh();
     }
     void footer(){
-        mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);addView(mini,-1,-2);
+        LinearLayout footer=r.box(true);addView(footer,-1,-2);
+        mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);footer.addView(mini,-1,-2);
         miniTitle=r.label("",15,INK,true);miniTitle.setMaxLines(2);r.flex(mini,miniTitle);miniTitle.setOnClickListener(v->r.openReader());
         miniPlay=r.actionButton("Pause",()->{if(r.n!=null){if(r.n.playing)r.n.pause();else r.listenNow();}},false);mini.addView(miniPlay);mini.setVisibility(View.GONE);
-        addView(r.mainNavigation(0,()->{}),-1,-2);
+        footer.addView(r.mainNavigation(0,()->{}),-1,-2);LiquidSurface.mount(r,this,scroll,footer);
     }
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
