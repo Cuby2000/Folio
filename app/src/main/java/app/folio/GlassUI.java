@@ -43,7 +43,7 @@ final class GlassUI {
             return t.glass?gradient(r,radius,Themes.darkEnough(Themes.mix(t.accent,Color.WHITE,.12f)),t.accent,Themes.mix(t.accent,Color.BLACK,.17f)):solid(r,t.accent,radius);
         }
         GradientDrawable d=t.glass?gradient(r,radius,alpha(Themes.mix(t.surface,Color.WHITE,.6f),Math.min(100,t.opacity+10)),alpha(t.surface,t.opacity),alpha(Themes.mix(t.surface,t.end,.25f),t.opacity)):solid(r,t.surface,radius);
-        d.setStroke(r.dp(1),t.glass?0xeaffffff:Themes.mix(t.surface,Reader.INK,.15f));return d;
+        d.setStroke(r.dp(1),t.glass?0xfaffffff:Themes.mix(t.surface,Reader.INK,.15f));return d;
     }
     static GradientDrawable surface(Reader r,int color,int radius){
         if(radius<12)return solid(r,color,radius);
@@ -55,7 +55,7 @@ final class GlassUI {
     static GradientDrawable tile(Reader r,String icon){
         Themes.Theme t=Themes.current();
         if(!t.glass)return themed(r,t,false,24);
-        int tint=Themes.mix(t.surface,t.accent,.09f);
+        int tint=Themes.mix(t.surface,t.accent,.035f);
         if(icon.equals("Search")||icon.equals("Translate"))tint=Themes.mix(tint,t.end,.45f);
         GradientDrawable d=gradient(r,radius(t,24),alpha(Themes.mix(t.surface,Color.WHITE,.65f),Math.min(100,t.opacity+10)),alpha(tint,t.opacity),alpha(t.surface,t.opacity));
         d.setStroke(r.dp(1),0xfaffffff);return d;
@@ -67,6 +67,6 @@ final class GlassUI {
             if(color==Reader.PAPER||color==Color.WHITE)root.setBackground(backdrop(r));
         }
     }
-    static void floatBar(Reader r,View view){raised(r,view,30);view.setElevation(shadows()?r.dp(5):0);}
+    static void floatBar(Reader r,View view){raised(r,view,30);view.setElevation(shadows()?r.dp(5):0);view.setTag(LiquidSurface.TAG);}
     static RippleDrawable ripple(Reader r,GradientDrawable background){return new RippleDrawable(ColorStateList.valueOf((accent()&0xffffff)|0x28000000),background,null);}
 }
