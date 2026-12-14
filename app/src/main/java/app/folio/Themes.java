@@ -13,7 +13,7 @@ final class Themes {
         final boolean shadows,blur,glass,compact;
         Theme(String id,String name,int accent,int start,int end,int surface,int radius,int opacity,boolean shadows,boolean blur,boolean glass,boolean compact){
             this.id=id;this.name=name;this.accent=darkEnough(accent);this.start=lightEnough(start);this.end=lightEnough(end);this.surface=lightEnough(surface);
-            this.radius=Math.max(0,Math.min(36,radius));this.opacity=Math.max(65,Math.min(100,opacity));this.shadows=shadows;this.blur=blur;this.glass=glass;this.compact=compact;
+            this.radius=Math.max(0,Math.min(36,radius));this.opacity=Math.max(88,Math.min(100,opacity));this.shadows=shadows;this.blur=blur;this.glass=glass;this.compact=compact;
         }
         JSONObject json()throws JSONException{return new JSONObject().put("id",id).put("name",name).put("accent",accent).put("start",start).put("end",end).put("surface",surface).put("radius",radius).put("opacity",opacity).put("shadows",shadows).put("blur",blur).put("glass",glass).put("compact",compact);}
         static Theme from(JSONObject o)throws JSONException{
@@ -26,14 +26,14 @@ final class Themes {
         return new Theme(id,name,accent,a,b,card,radius,opacity,shadow,blur,glass,compact);
     }
     static List<Theme> presets(){return Arrays.asList(
-        preset("glass","Liquid glass",0xff234d66,0xffedf5fb,0xffd6e4f2,0xfff6fbff,32,68,true,true,true,false),
+        preset("glass","Liquid glass",0xff234d66,0xffedf5fb,0xffd6e4f2,0xfff6fbff,32,92,true,true,true,false),
         preset("classic","Classic",0xff17263a,0xfffaf8f3,0xfffaf8f3,0xffffffff,12,100,false,false,false,false),
         preset("library","Old library",0xff69442d,0xfff4e9d4,0xffe9d8b6,0xfffff5e5,15,100,true,false,false,false),
-        preset("ocean","Ocean glass",0xff20537c,0xffe0f2fa,0xffdce7f9,0xfff3faff,28,80,true,true,true,false),
-        preset("rose","Rose quartz",0xff843e60,0xfffce7ed,0xffe9e3fa,0xfffff4f7,30,85,true,true,true,false),
+        preset("ocean","Ocean glass",0xff20537c,0xffe0f2fa,0xffdce7f9,0xfff3faff,28,92,true,true,true,false),
+        preset("rose","Rose quartz",0xff843e60,0xfffce7ed,0xffe9e3fa,0xfffff4f7,30,94,true,true,true,false),
         preset("forest","Forest",0xff32583a,0xffe5efda,0xffdce8df,0xfff2f7e8,20,95,true,false,true,false),
         preset("minimal","Minimal",0xff343434,0xfff7f7f7,0xffffffff,0xffffffff,4,100,false,false,false,true),
-        preset("lavender","Lavender",0xff5a438a,0xfff1eaff,0xffe2e6f9,0xfffaf6ff,26,88,true,true,true,false),
+        preset("lavender","Lavender",0xff5a438a,0xfff1eaff,0xffe2e6f9,0xfffaf6ff,26,94,true,true,true,false),
         preset("sunset","Sunset",0xff8b462f,0xffffe9d6,0xfff8e1e8,0xfffff5eb,24,90,true,false,true,false),
         preset("contrast","High contrast",0xff111111,0xffffffff,0xffffffff,0xffffffff,8,100,false,false,false,false)
     );}
