@@ -25,6 +25,7 @@ public final class DownloadWork extends Worker {
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)));
     }
+    static void visual(Context c,String id){VisualAssets.Item item=VisualAssets.get(id);if(item==null||VisualAssets.installed(c,item))return;enqueue(c,"visual:"+id,item.name,new Data.Builder().putString("kind","visual").putString("id",id));}
     static void dictionary(Context c,String code){
         if(!DictionaryPack.available(code)||DictionaryPack.installed(c,code))return;
         enqueue(c,"dictionary:"+code,"Dictionary · "+Languages.label(code),new Data.Builder().putString("kind","dictionary").putString("code",code));
@@ -59,6 +60,7 @@ public final class DownloadWork extends Worker {
         try{
             org.json.JSONObject spec=new org.json.JSONObject(raw);
             if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("visual".equals(spec.optString("kind"))){visual(c,spec.getString("id"));return;}
             if("dictionary".equals(spec.optString("kind"))){dictionary(c,spec.getString("code"));return;}
             if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
             if("language".equals(spec.optString("kind"))){language(c,spec.getString("from"),spec.getString("to"));return;}
@@ -109,6 +111,8 @@ public final class DownloadWork extends Worker {
                 if(id<0)return Result.failure();
                 VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
                 result="voice";
+            }else if("visual".equals(kind)){
+                VisualAssets.Item item=VisualAssets.get(input.getString("id"));if(item==null)return Result.failure();VisualAssets.download(c,item,this::isStopped);result="visual";
             }else if("dictionary".equals(kind)){
                 String code=input.getString("code");if(!DictionaryPack.available(code))return Result.failure();
                 DictionaryPack.download(c,code,this::isStopped,p->progress(title,p));result="dictionary";
