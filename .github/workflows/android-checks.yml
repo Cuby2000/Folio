@@ -1,0 +1,36 @@
+name: Folio Android checks
+on:
+  push:
+    branches: [main, folio-accessible-voice-reader]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Standalone storage and translation tests
+        run: |
+          mkdir -p /tmp/folio-tests
+          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java tests/NotesTest.java tests/TranslationTest.java
+          java -cp /tmp/folio-tests app.folio.NotesTest
+          java -cp /tmp/folio-tests app.folio.TranslationTest
+      - name: Compile Android APK
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folio-debug-test-only
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
