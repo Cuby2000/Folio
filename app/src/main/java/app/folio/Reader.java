@@ -381,7 +381,7 @@ public class Reader extends Activity {
         if(n==null||n.loading)return;openReader();
         ArrayList<String> titles=new ArrayList<>();ArrayList<Integer> positions=new ArrayList<>();
         for(int i=0;i<n.lines.size();i++){String text=n.lines.get(i).trim();
-            if(text.length()<100&&text.matches("(?iu)^(chapter|capítulo|chapitre|capitolul|kapitel|parte|part|book|libro|livre)\\\\s+[\\\\p{L}\\\\p{N}].*")){titles.add(text);positions.add(i);}
+            if(text.length()<100&&text.matches("(?iu)^(chapter|capítulo|chapitre|capitolul|kapitel|parte|part|book|libro|livre)\\s+[\\p{L}\\p{N}].*")){titles.add(text);positions.add(i);}
         }
         if(titles.size()<2){titles.clear();positions.clear();int step=Math.max(PAGE,((n.lines.size()+99)/100+PAGE-1)/PAGE*PAGE);
             for(int i=0;i<n.lines.size();i+=step){titles.add("Section "+(i/PAGE+1)+" · "+n.lines.get(i).substring(0,Math.min(65,n.lines.get(i).length())));positions.add(i);}}
