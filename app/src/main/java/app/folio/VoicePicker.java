@@ -67,7 +67,7 @@ final class VoicePicker extends FolioScreen {
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
         TextView title=r.label(Ui.s(R.string.ui_voice_library),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
-        TextView cancel=r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(cancel);
+        TextView cancel=r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::cancelSelection,false);top.addView(cancel);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
         natural=r.chip(tr("Find voices","Buscar voces","Caută voci","Chercher des voix"),()->{installedOnly=false;tab(false);});
         installed=r.chip(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{installedOnly=true;tab(false);});
@@ -464,7 +464,7 @@ final class VoicePicker extends FolioScreen {
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             DownloadWork.voice(r,selected);
             n.message(tr("Voice queued. Select it in My voices when ready.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
-            dismiss();r.downloads();return;
+            dismiss();if(resume)n.play();r.downloads();return;
         }
         if(selected<0){
             if(device==null || n.engine.setVoice(device)!=0){n.message(Ui.s(R.string.ui_choose_another_voice));return;}
@@ -475,6 +475,8 @@ final class VoicePicker extends FolioScreen {
         dismiss();
         if(resume)n.play();
     }
+    void cancelSelection(){dismiss();if(resume)n.play();}
+    @Override public void onBackPressed(){cancelSelection();}
     public void dismiss(){
         stop();
         n.previewFinished=null;n.voicesUpdated=null;n.choosing=false;
