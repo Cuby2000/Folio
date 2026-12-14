@@ -4,6 +4,25 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Folio 2.0 development (unreleased)
+
+This branch moves the app toward a tested, maintainable reading and study platform. Version 2.0 / code 11 is configured; debug builds use the separate `app.folio.preview` application ID, so they do not replace the installed signed app. GitHub Actions is configured to compile the debug APK, run lint and standalone note/translation regression checks. A successful build has not been observed yet.
+
+### Reliability and backups
+- Settings → Diagnostics stores the latest uncaught Java exception class and stack frames locally, without exception messages or book contents; users can copy or clear the report.
+- Backup and restore imports missing books, active notes and vocabulary from a Folio ZIP. Existing records are not replaced. Only bounded, typed, per-book preferences are restored for newly imported books. Original PDFs, recordings, optional models and deleted records are not restored. Restoration is additive, not a whole-library transaction; completed imports remain if a later item fails.
+- Book text is written atomically before committing library metadata. Voice transfers retain checksum-specific partial files, attempt HTTP range resumption, and verify SHA-256 before installing. If the server ignores Range, downloads restart. Other resource types do not yet resume at byte level.
+- Wi-Fi-only new downloads and local automatic note backups are optional settings. Check for updates opens the repository release page, not an automatic installer.
+
+### Reading and studying
+- Newly imported readable PDFs retain their original pages for a separate PDF viewer, preserving diagrams and visual formatting, with a remembered PDF page. Existing text-only imports need to be imported again. Scanned-only PDF OCR and reflowable EPUB formatting are still pending.
+- Reading margins and inter-word justification are adjustable. Existing paper/sepia/dark themes remain.
+- Vocabulary practice adds offline flashcards and increasing review intervals for remembered words.
+- Study this book provides local keyword-ranked source passages, extractive highlights from the current section and fill-in-the-word recall exercises. It is not a generative AI or semantic search model.
+
+### Validation and next work
+Android compilation and instrumentation, device compatibility, actual download resumption, restore and PDF viewer behavior require testing. The stable signed release is unchanged. Remaining roadmap: full reading-engine replacement, OCR, audiobook generation/playback/export improvements, exact bilingual alignment, advanced language practice, optional grounded generative AI, citations, sync/Windows, full localization and encrypted external backup.
+
 ## Navigation, feature discovery and reading improvements (source branch)
 
 - Home, Library, Discover, Notes and More share bottom navigation. Home has separate Read/Listen actions, optional shortcuts and a simple large-button layout. The library and discovery destinations display a mini playback panel when audio is active.
