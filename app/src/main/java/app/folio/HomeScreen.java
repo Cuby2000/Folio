@@ -7,6 +7,7 @@ import android.content.res.ColorStateList;
 import android.os.Build;
 import android.view.*;
 import android.widget.*;
+import java.util.Set;
 import static app.folio.Reader.*;
 
 /** Full-size, scrollable home destination. No nested pop-up is needed to find common tasks. */
@@ -43,6 +44,10 @@ final class HomeScreen extends LinearLayout {
             footer();refresh();return;
         }
         space(content,10);content.addView(r.actionButton("Explore all features / Ask Folio",r::help,true),-1,-2);
+        if(!Ui.prefs().getBoolean("guideSeen",false))content.addView(r.actionButton("New to Folio? Take the tutorial",r::tutorial,false),-1,-2);
+        Set<String> shortcuts=Ui.prefs().getStringSet("homeShortcuts",java.util.Collections.emptySet());
+        if(!shortcuts.isEmpty()){heading("My shortcuts");for(FeatureGuide.Feature f:FeatureGuide.features(r))if(shortcuts.contains(f.id))content.addView(r.actionButton(f.title,()->{if(r.n!=null&&!r.n.loading&&!r.n.making)f.action.run();},false),-1,-2);}
+        content.addView(r.actionButton("Customize home shortcuts",r::customizeShortcuts,false),-1,-2);
         space(content,12);
         content.addView(r.actionButton(tr("Downloads","Descargas","Descărcări","Téléchargements"),r::downloads,false),-1,-2);
         space(content,8);
