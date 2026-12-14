@@ -36,6 +36,7 @@ final class ThemeStudio extends FolioScreen {
         LinearLayout root=page("Theme studio",this::dismiss);
         content.addView(r.label("Make Folio your own. Preview a design, apply it, or create a new one.",16,MUTED,false));space(content,10);
         content.addView(r.actionButton("Create my own theme",()->editor(Themes.current(),false),true),-1,-2);
+        content.addView(r.actionButton("Art & textures",()->{dismiss();r.visuals();},false),-1,-2);
         space(content,12);content.addView(r.label("Ready-made designs",21,INK,true));
         for(Themes.Theme t:Themes.presets())entry(t,false);
         space(content,14);content.addView(r.label("My saved designs",21,INK,true));
