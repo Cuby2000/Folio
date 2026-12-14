@@ -163,6 +163,7 @@ final class Notebook extends FolioScreen {
         }
         EditText search=input(R.string.note_search,15);search.setSingleLine();search.setText(query);
         root.addView(search,-1,-2);
+        root.addView(r.actionButton("Saved drawings in current book",()->{dismiss();r.drawings();},false),-1,-2);
         root.addView(r.actionButton("Recently removed notes",this::removed,false),-1,-2);
         ScrollView scroll=new ScrollView(r);LinearLayout results=r.box(true);scroll.addView(results,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
