@@ -58,7 +58,7 @@ jobs:
           import os, json, base64, pathlib
           raw = os.environ.get("FOLIO_SIGNING_SECRET", "")
           if not raw:
-              print("No persistent signing secret; this build is temporary and cannot reliably update another preview.")
+              print("No persistent signing secret; running checks only. No installable Folio artifact will be published.")
               raise SystemExit(0)
           config = json.loads(raw)
           password = config["password"]
@@ -81,11 +81,15 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK" | tail -5
-          cp "$APK" "app/build/outputs/apk/debug/Folio-Glass-${GITHUB_RUN_ID}.apk"
+          if [ "${FOLIO_PERSISTENT_PREVIEW:-}" = yes ]; then
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "^package: name='app.folio.preview2' "
+            cp "$APK" app/build/outputs/apk/debug/Folio.apk
+          fi
       - uses: actions/upload-artifact@v4
+        if: env.FOLIO_PERSISTENT_PREVIEW == 'yes'
         with:
-          name: ${{ env.FOLIO_PERSISTENT_PREVIEW == 'yes' && 'folio-preview-stable-signature' || 'folio-temporary-preview-not-updateable' }}
-          path: app/build/outputs/apk/debug/Folio-Glass-*.apk
+          name: Folio
+          path: app/build/outputs/apk/debug/Folio.apk
           if-no-files-found: error
       - name: Android lint
         run: gradle --no-daemon :app:lintDebug
