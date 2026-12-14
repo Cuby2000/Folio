@@ -31,6 +31,7 @@ final class Neural {
     private String cacheKey;
     private Recording.Clip cache;
     private AudioTrack track;
+    private SpeechClient speech;
     boolean waiting;
     volatile String lastFailure="";
     void recordFailure(Throwable e){String m=e.getMessage();lastFailure=e.getClass().getSimpleName()+(m==null?"":": "+m.substring(0,Math.min(200,m.length())));android.util.Log.e("FolioSpeech",lastFailure,e);}
@@ -43,6 +44,13 @@ final class Neural {
         }
     }
     static synchronized File prepareFiles(Context context,int id) throws IOException {
+        // The downloader and isolated speech service share these files. Serialize preparation across processes.
+        File lock=new File(context.getNoBackupFilesDir(),"speech-assets.lock");
+        try(RandomAccessFile access=new RandomAccessFile(lock,"rw");java.nio.channels.FileLock ignored=access.getChannel().lock()){
+            return prepareLocked(context,id);
+        }
+    }
+    private static File prepareLocked(Context context,int id)throws IOException {
         File dir=installVocabulary(context);
         if(id<100){
             File model=new File(dir,"model.int8.onnx");
@@ -132,20 +140,29 @@ final class Neural {
         int request=generation;
         queue.execute(()->{
             if(request!=generation)return;
-            try{load(id);}catch(Exception|LinkageError e){recordFailure(e);/* Retry on play. */}
+            // No native initialization on book open; preparation is optional and off the UI thread.
+            if(VoicePacks.installed(context.getNoBackupFilesDir(),id))try{prepareFiles(context,id);}catch(Exception e){recordFailure(e);}
         });
     }
     void check(int id,String sample,java.util.function.Consumer<String> result){
         queue.execute(()->{
             String status;
             try{render(sample,id,1f);status="Speech engine successfully generated audio for "+name(id);}
-            catch(Exception|LinkageError e){recordFailure(e);status="Voice test failed: "+lastFailure;}
+            catch(Exception|LinkageError|OutOfMemoryError e){recordFailure(e);status="Voice test failed: "+lastFailure;}
             String finalStatus=status;main.post(()->result.accept(finalStatus));
         });
     }
     private Recording.Clip render(String text,int id,float speed)throws IOException{
         String key=id+"/"+speed+"/"+text;
-        if(key.equals(cacheKey))return cache;
+        if(key.equals(cacheKey)&&cache!=null)return cache;
+        if(speech==null)speech=new SpeechClient(context);
+        Recording.Clip result=speech.render(text,id,speed);
+        cacheKey=key;cache=result;lastFailure="";return result;
+    }
+    // Called only inside the dedicated :speech service process.
+    Recording.Clip renderLocal(String text,int id,float speed)throws IOException{
+        String key=id+"/"+speed+"/"+text;
+        if(key.equals(cacheKey)&&cache!=null)return cache;
         load(id);
         GeneratedAudio audio=model.generate(text,VoicePacks.speaker(id),speed);
         if(audio==null)throw new IOException("Speech engine returned no audio");
@@ -218,7 +235,8 @@ final class Neural {
         generation++;waiting=false;
         if(track!=null){track.release();track=null;}
     }
-    void close(){stop();queue.execute(this::unload);}
+    void close(){stop();queue.execute(()->{if(speech!=null){speech.close();speech=null;}unload();});}
+    void closeLocal(){unload();}
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                Runnable started,Runnable done,Runnable failed,Runnable warning){
         speakInternal(recording,index,archived,text,next,id,speed,null,null,started,done,failed,warning);
@@ -262,7 +280,7 @@ final class Neural {
                 if((next!=null||nextParts!=null) && request==generation){
                     try{if(nextParts!=null)obtainCast(recording,index+1,nextParts,speed,ticket,warning);else obtain(recording,index+1,next,id,speed,false,ticket,warning);}catch(Exception ignored){}
                 }
-            }catch(Exception|LinkageError e){recordFailure(e);main.post(()->{if(request==generation){waiting=false;failed.run();}});}
+            }catch(Exception|LinkageError|OutOfMemoryError e){recordFailure(e);main.post(()->{if(request==generation){waiting=false;failed.run();}});}
         });
     }
 }

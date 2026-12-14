@@ -362,15 +362,17 @@ public class Reader extends Activity {
         if(pageBook.getVisibility()==View.VISIBLE){pageBook.cancelTurn();pageBook.setVisibility(View.GONE);scroll.setVisibility(View.VISIBLE);shown=null;}
         boolean reopening=!n.id.equals(shown);
         if(reopening||n.pos<page*PAGE||n.pos>=page*PAGE+rows.size()){
-            shown=n.id;page=Math.max(0,n.pos/PAGE-1);selected=-1;track();render();notes.refresh();
+            shown=n.id;page=Math.max(0,n.pos/PAGE-1);selected=-1;current=null;track();render();notes.refresh();
         }
         if(wordSelection!=null)return;
         boolean changed=selected!=n.pos;
         if(changed){
-            if(selected>=0&&current!=null){
+            if(selected>=0&&selected<n.lines.size()&&current!=null){
                 notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff222222);current.setText(n.lines.get(selected));
             }
-            selected=n.pos;current=rows.get(selected-page*PAGE);
+            int row=n.pos-page*PAGE;
+            if(row<0||row>=rows.size()){shown=null;return;}
+            selected=n.pos;current=rows.get(row);
             current.setBackground(focusedReading?null:round(night?0xff33445b:0xffe8f0fc,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff222222):(night?Color.WHITE:INK));
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
@@ -736,8 +738,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup};
+        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void defaultVoiceMenu(){

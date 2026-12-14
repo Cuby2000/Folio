@@ -152,7 +152,7 @@ final class CastLab extends FolioScreen {
         status.setText(p.character+" · "+(cursor+1)+"/"+parts.size()+"\n"+p.text);
         n.neural.speakCast(null,0,Collections.singletonList(p),null,1f,()->{},()->{
                 if(request==serial&&active){cursor++;next(request);}
-            },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));},()->{});
+            },()->{if(request==serial&&active)fail((n.neural.lastFailure.isEmpty()?words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."):n.neural.lastFailure));},()->{});
     }
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){

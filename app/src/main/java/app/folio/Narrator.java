@@ -71,7 +71,7 @@ public class Narrator extends Service {
     private List<List<Cast.Part>> castParts;
     List<List<Cast.Part>> castPlan(){
         String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang);int narrator=castNarrator();for(List<Cast.Part> sentence:castParts)for(int i=0;i<sentence.size();i++){Cast.Part p=sentence.get(i);if("Narrator".equals(p.character))sentence.set(i,new Cast.Part(p.text,p.character,narrator,p.pace,p.pitch));}plannedLang=lang;plannedLines=lines;}
+        if(castParts==null||plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang);int narrator=castNarrator();for(List<Cast.Part> sentence:castParts)for(int i=0;i<sentence.size();i++){Cast.Part p=sentence.get(i);if("Narrator".equals(p.character))sentence.set(i,new Cast.Part(p.text,p.character,narrator,p.pace,p.pitch));}plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
@@ -185,7 +185,7 @@ public class Narrator extends Service {
         books=getSharedPreferences("books",0);
         neural=new Neural(this,main);
         speaker=defaultSpeaker();
-        if(speaker>=0 && VoicePacks.installed(getNoBackupFilesDir(),speaker))neural.warm(speaker);
+        // Natural speech is initialized lazily on playback, not during service startup.
         speed=prefs.getFloat("speed",1f);
         audio=getSystemService(AudioManager.class);
         lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:reading");
@@ -262,7 +262,7 @@ public class Narrator extends Service {
                 Recording rec=key.startsWith(Recording.PREFIX)?new Recording(new File(recordings(),key)):null;
                 int[] saved=rec==null?null:rec.indices();
                 String source=rec==null?key:rec.book;
-                String text=SAMPLE.equals(source)?STORY:new File(getFilesDir(),source).isFile()?
+                String text=SAMPLE.equals(source)?STORY:Cast.ES.equals(source)?Cast.ES_TEXT:Cast.EN.equals(source)?Cast.EN_TEXT:new File(getFilesDir(),source).isFile()?
                     Documents.read(openFileInput(source),Documents.MAX*4):"";
                 List<String> all=Passages.split(text);
                 String signature=Recording.key(source,"",1,all);
@@ -276,6 +276,7 @@ public class Narrator extends Service {
                 main.post(()->{
                     if(token!=loadCount)return;
                     loading=false;
+                    plannedLines=null;plannedLang="";castParts=null;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+Neural.displayRecordingName(rec.voice);
@@ -289,7 +290,7 @@ public class Narrator extends Service {
                     playbackFailure="";
                     if(rec!=null){speaker=-2;speed=rec.speed;}
                     if(speaker==-1 && ready)scanVoices();
-                    if(speaker>=0 && previous!=speaker)neural.warm(speaker);
+                    // Opening a book must never depend on native model initialization.
                     if(speaker<0 && previous>=0)neural.close();
                     saveSettings();
                     checkpoint(prefs.getBoolean("done."+key,false));
