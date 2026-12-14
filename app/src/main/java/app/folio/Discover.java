@@ -63,7 +63,7 @@ final class Discover extends FolioScreen {
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
         TextView title=r.label(s(R.string.ui_discover),30,INK,true);title.setTypeface(r.display);r.flex(head,title);
         title.setSingleLine();title.setAutoSizeTextTypeUniformWithConfiguration(16,30,1,2);
-        TextView more=r.chip(s(R.string.ui_sources),this::sources);more.setBackgroundColor(PAPER);head.addView(more);
+        TextView more=r.chip(s(R.string.ui_sources),this::sources);more.setBackgroundColor(Color.TRANSPARENT);head.addView(more);
         head.addView(r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         LinearLayout search=r.box(false);search.setBackground(r.round(Color.WHITE,16));r.pad(search,4,4);
         root.addView(search,-1,-2);
