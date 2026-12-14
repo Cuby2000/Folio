@@ -21,7 +21,19 @@ final class GlassUI {
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors);
         d.setCornerRadius(r.dp(radius));return d;
     }
-    static GradientDrawable backdrop(Reader r){return backdrop(r,Themes.current());}
+    private static String backdropId="";
+    private static android.graphics.Bitmap backdropBitmap;
+    static Drawable backdrop(Reader r){
+        GradientDrawable base=backdrop(r,Themes.current());
+        String id=Ui.prefs().getString("visualBackdrop","");
+        VisualAssets.Item item=VisualAssets.get(id);
+        if(!VisualAssets.installed(r,item))return base;
+        if(!id.equals(backdropId)||backdropBitmap==null){backdropBitmap=VisualAssets.bitmap(r,item);backdropId=id;}
+        if(backdropBitmap==null)return base;
+        BitmapDrawable photo=new BitmapDrawable(r.getResources(),backdropBitmap);
+        photo.setGravity(android.view.Gravity.FILL);photo.setAlpha(22);
+        return new LayerDrawable(new Drawable[]{base,photo});
+    }
     static GradientDrawable backdrop(Reader r,Themes.Theme t){return gradient(r,0,t.start,t.end);}
     static int radius(Themes.Theme t,int requested){return Math.max(0,Math.min(42,t.radius+requested-22));}
     static int alpha(int color,int opacity){return (Math.round(opacity*255/100f)<<24)|(color&0xffffff);}
