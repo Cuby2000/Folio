@@ -225,6 +225,7 @@ public class Reader extends Activity {
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();notes.refresh();
         }
+        if(wordSelection!=null)return;
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0){
@@ -236,7 +237,7 @@ public class Reader extends Activity {
         SpannableString s=new SpannableString(n.lines.get(selected));
         if(n.end>n.start && n.start>=0 && n.end<=s.length())
             s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        current.setText(s);
+        if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0)current.setText(s);
         if(tracking && (changed || n.end>0))center();
         notes.follow();
     }
@@ -265,6 +266,7 @@ public class Reader extends Activity {
     }
     private void showHomeNow(){
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
+        if(wordSelection!=null)wordSelection.finish();
         if(ink!=null&&ink.drawing)ink.setDrawing(false);
         showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
@@ -304,6 +306,29 @@ public class Reader extends Activity {
     LanguageResources languageScreen;
     void languageResources(){if(languageScreen!=null&&languageScreen.isShowing())return;languageScreen=new LanguageResources(this);languageScreen.show();}
     DictionaryScreen dictionaryScreen;
+    ActionMode wordSelection;
+    TextView selectedWordView;
+    void defineSelection(String word){String clean=WordLookup.clean(word);if(!WordLookup.valid(clean)){Ui.notifyUser(tr("Select a word or short phrase","Selecciona una palabra o frase breve","Selectează un cuvânt sau o expresie","Sélectionnez un mot ou une expression"));return;}if(n!=null)n.pause();tracking=false;new WordDefinition(this,clean).show();}
+    void installWordSelection(TextView t,int index){
+        t.setTextIsSelectable(true);
+        t.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
+            public boolean onCreateActionMode(ActionMode mode,Menu menu){
+                wordSelection=mode;selectedWordView=t;tracking=false;Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();if(n!=null)n.pause();
+                menu.add(0,7001,0,tr("Dictionary","Diccionario","Dicționar","Dictionnaire")).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                menu.add(0,7002,1,tr("Translate","Traducir","Tradu","Traduire")).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+                menu.add(0,7003,2,tr("Pronounce","Pronunciar","Pronunță","Prononcer"));
+                menu.add(0,7004,3,tr("Note / highlight","Nota / resaltar","Notiță / evidențiere","Note / surligner"));return true;
+            }
+            public boolean onPrepareActionMode(ActionMode mode,Menu menu){return false;}
+            public boolean onActionItemClicked(ActionMode mode,MenuItem item){
+                int action=item.getItemId();if(action<7001||action>7004)return false;
+                int a=t.getSelectionStart(),b=t.getSelectionEnd();if(a<0||b<0||a==b)return true;
+                String word=t.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString().trim();mode.finish();
+                t.post(()->{if(isDestroyed()||n==null)return;switch(action){case 7001:defineSelection(word);break;case 7002:if(!word.isEmpty())wordTranslation(word);break;case 7003:pronounce(word);break;case 7004:notes.open(index);break;}});return true;
+            }
+            public void onDestroyActionMode(ActionMode mode){if(wordSelection==mode){wordSelection=null;selectedWordView=null;}}
+        });
+    }
     void dictionary(String word){
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
         dictionaryScreen=new DictionaryScreen(this,word);dictionaryScreen.show();
@@ -313,7 +338,7 @@ public class Reader extends Activity {
         String[] labels=word.isEmpty()?new String[]{"Add note / highlight","Dictionary"}:new String[]{"Define · "+word,"Translate word","Highlight / add note","Pronounce","Copy word"};
         new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels,(d,i)->{
             if(word.isEmpty()){if(i==0)notes.open(index);else dictionary("");return;}
-            switch(i){case 0:dictionary(word);break;case 1:wordTranslation(word);break;case 2:notes.open(index);break;case 3:pronounce(word);break;
+            switch(i){case 0:defineSelection(word);break;case 1:wordTranslation(word);break;case 2:notes.open(index);break;case 3:pronounce(word);break;
                 case 4:((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Word",word));Ui.notifyUser("Word copied");break;}
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -546,6 +571,7 @@ public class Reader extends Activity {
     void render(){
         if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
         else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
+        if(wordSelection!=null)wordSelection.finish();
         body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
@@ -563,7 +589,7 @@ public class Reader extends Activity {
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+Neural.displayRecordingName(n.archive.voice)+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
-        if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word to define, translate, highlight or copy it.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
+        if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word, adjust the selection handles, then tap Dictionary.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
         TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
         pad(notebook,8,8);options.addView(notebook,-1,-2);
         LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
@@ -587,11 +613,9 @@ public class Reader extends Activity {
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
             t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
-            final int[] offset={0};
-            t.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_DOWN)offset[0]=t.getOffsetForPosition(event.getX(),event.getY());return false;});
-            t.setOnLongClickListener(v->{sentenceTools(index,wordAt(n.lines.get(index),offset[0]));return true;});
+            installWordSelection(t,index);
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
-            t.setOnClickListener(v->{if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
+            t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
             if(n.archive==null){FrameLayout layer=new FrameLayout(this);layer.addView(t,new FrameLayout.LayoutParams(-1,-2));
                 layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));body.addView(layer,-1,-2);
             }else body.addView(t,-1,-2);rows.add(t);
