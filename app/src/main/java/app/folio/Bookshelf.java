@@ -17,6 +17,8 @@ final class Bookshelf extends FolioScreen {
     private EditText search;
     private TextView recent,stars,az;
     private int mode;
+    private String collection="";
+    private TextView collectionButton;
     private Icons playingIcon;
     private TextView playingStatus;
     private View gauge;
@@ -50,6 +52,8 @@ final class Bookshelf extends FolioScreen {
         discover.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);root.addView(discover,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
+        collectionButton=r.actionButton("Collections: All books",this::chooseCollection,false);root.addView(collectionButton,-1,-2);
+        root.addView(r.actionButton("Saved audiobooks",()->{dismiss();r.audioLibrary();},false),-1,-2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(r.mainNavigation(1,this::dismiss),-1,-2);
@@ -89,7 +93,7 @@ final class Bookshelf extends FolioScreen {
         list.removeAllViews();scroll.scrollTo(0,0);
         String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<String> ids=new ArrayList<>(n.books.getAll().keySet());ids.add(Narrator.SAMPLE);
-        ids.removeIf(key->(mode==1 && !starred(key)) || !title(key).toLowerCase(Locale.ROOT).contains(query));
+        ids.removeIf(key->(mode==1 && !starred(key)) || !title(key).toLowerCase(Locale.ROOT).contains(query)||(!collection.isEmpty()&&!n.prefs.getStringSet("collection."+collection,Collections.emptySet()).contains(key)));
         Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
         if(mode==2)ids.sort(byTitle);
         else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
@@ -130,6 +134,30 @@ final class Bookshelf extends FolioScreen {
         gauge=new View(r);gauge.setBackground(r.round(0xffffca96,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
     }
+    private List<String> collections(){
+        List<String> names=new ArrayList<>();for(String key:n.prefs.getAll().keySet())if(key.startsWith("collection."))names.add(key.substring(11));
+        Collections.sort(names,String.CASE_INSENSITIVE_ORDER);return names;
+    }
+    private void chooseCollection(){
+        List<String> names=collections();names.add(0,"All books");
+        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    private void newCollection(String book){
+        EditText name=Controls.input(r);name.setSingleLine(true);name.setHint("Collection name");
+        new FolioSheet.Builder(r).setTitle("New collection").setView(name).setPositiveButton("Create",(d,i)->{
+            String value=name.getText().toString().trim();if(value.isEmpty()||value.length()>80)return;
+            Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+value,Collections.emptySet()));if(book!=null)ids.add(book);
+            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);render();
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    private void assignCollection(String key){
+        List<String> names=collections();String[] labels=new String[names.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=(n.prefs.getStringSet("collection."+names.get(i),Collections.emptySet()).contains(key)?"✓ ":"")+names.get(i);
+        new FolioSheet.Builder(r).setTitle("Add / remove from collection").setItems(labels,(d,i)->{
+            String name=names.get(i);Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+name,Collections.emptySet()));if(!ids.remove(key))ids.add(key);
+            n.prefs.edit().putStringSet("collection."+name,ids).apply();render();
+        }).setNeutralButton("New collection",(d,i)->newCollection(key)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     private void actions(LinearLayout l,String key,boolean dark){
         TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffffca96:INK,false);
         star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));
@@ -143,8 +171,8 @@ final class Bookshelf extends FolioScreen {
         menu.setContentDescription(Ui.s(R.string.ui_options_for)+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
             new FolioSheet.Builder(r).setTitle(title(key))
-                .setItems(new String[]{Ui.s(R.string.ui_rename),Ui.s(R.string.ui_remove_from_library)},(d,i)->{
-                    if(i==0)rename(key);else remove(key);
+                .setItems(new String[]{Ui.s(R.string.ui_rename),"Collections",Ui.s(R.string.ui_remove_from_library)},(d,i)->{
+                    if(i==0)rename(key);else if(i==1)assignCollection(key);else remove(key);
                 }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
     }
