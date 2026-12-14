@@ -78,6 +78,11 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/visual
           curl --fail --location --retry 2 --max-time 30 -A 'Folio Android (https://github.com/Cuby2000/Folio)' 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Still_Life_with_an_Open_Book_by_Jan_Vermeulen.jpg' -o /tmp/folio-openbook.jpg && python3 -c "from PIL import Image; im=Image.open('/tmp/folio-openbook.jpg'); im.thumbnail((1000,1000)); im.convert('RGB').save('app/src/main/assets/visual/default-openbook.jpg', quality=85)" || echo 'Artwork unavailable at build time; Folio downloads it on first launch.'
+      - name: Index official open-access book catalogs
+        run: |
+          mkdir -p app/src/main/assets/books
+          curl --fail --location --retry 1 --max-time 60 'https://memo.oapen.org/file/oapen/OAPENLibrary_KBART_books.tsv' -o /tmp/oapen.tsv && python3 scripts/open_book_indexes.py /tmp/oapen.tsv app/src/main/assets/books/oapen.tsv.gz || echo 'OAPEN index unavailable'
+          curl --fail --location --retry 1 --max-time 60 'https://memo.doabooks.org/file/oapen/DOAB_KBART_books_with_download_url.tsv' -o /tmp/doab.tsv && python3 scripts/open_book_indexes.py /tmp/doab.tsv app/src/main/assets/books/doab.tsv.gz || echo 'DOAB index unavailable'
       - name: Compile Android APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Definition extraction regression tests

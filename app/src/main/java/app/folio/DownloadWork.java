@@ -154,6 +154,7 @@ public final class DownloadWork extends Worker {
                 if(saved!=null&&c.getSharedPreferences("books",0).contains(saved)&&new File(c.getFilesDir(),saved).isFile())result=saved;
                 else{
                     if(id.startsWith("arxiv:")){result=ArxivCatalog.save(c,b);}
+                    else if(id.startsWith("ug:")||id.startsWith("oa:")||id.startsWith("doab:")){result=OpenBookCatalog.save(c,b); }
                     else{
                     String text=b.included()?b.body(Documents.read(new GZIPInputStream(c.getAssets().open("books/"+id+".pack")),2000000)):
                         id.startsWith("ia:")?ExtraCatalog.archiveText(b):id.startsWith("pmc:")?ResearchSource.text(b):id.startsWith("se:")?StandardCatalog.text(b,c.getCacheDir()):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();

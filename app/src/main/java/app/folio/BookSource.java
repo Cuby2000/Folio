@@ -25,7 +25,7 @@ final class BookSource {
         if(id.startsWith("ws:"))return "Wikisource";if(id.startsWith("pmc:"))return "Europe PMC";
         if(id.startsWith("ol:"))return "Open Library";if(id.startsWith("se:"))return "Standard Ebooks";
         if(id.startsWith("arxiv:"))return "arXiv";if(id.startsWith("ia:"))return "Internet Archive";
-        if(id.startsWith("ug:"))return "Unglue.it";return "Free book";
+        if(id.startsWith("ug:"))return "Unglue.it";if(id.startsWith("oa:"))return "OAPEN";if(id.startsWith("doab:"))return "DOAB";return "Free book";
     }
     boolean wiki(){return id.startsWith("ws:");}
     boolean included(){return id.equals("4507")||id.equals("1661")||id.equals("23");}
