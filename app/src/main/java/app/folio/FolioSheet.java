@@ -53,7 +53,8 @@ final class FolioSheet extends Dialog {
         w.setDimAmount(.38f);
         // Opaque content is intentional. Device-dependent blur must not determine text readability.
         if(android.os.Build.VERSION.SDK_INT>=31){w.setBackgroundBlurRadius(0);w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);}
-        LinearLayout root=r.box(true);r.pad(root,18,16);
+        LinearLayout root=r.box(true);r.pad(root,18,12);
+        View handle=new View(r);handle.setBackground(GlassUI.solid(r,0xffb8b9b3,3));LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(r.dp(32),r.dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.bottomMargin=r.dp(8);root.addView(handle,grip);
         if(spec.title!=null){
             TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
             title.setMaxLines(3);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -96,7 +97,7 @@ final class FolioSheet extends Dialog {
             dismiss();
             if(spec.callbacks[index]!=null)spec.callbacks[index].onClick(this,-1-index);
         });
-        b.setSingleLine(false);b.setTextSize(17);b.setMinHeight(r.dp(54));r.pad(b,8,12);
+        b.setSingleLine(false);b.setTextSize(16);b.setMinHeight(r.dp(48));r.pad(b,8,12);
         if(index==0){
             boolean delete=label.equals(Ui.s(R.string.ui_delete_137))||label.equals(Ui.s(R.string.ui_remove_81));
             b.setBackground(r.round(delete?ORANGE:INK,22));b.setTextColor(Color.WHITE);

@@ -32,7 +32,7 @@ final class DownloadsScreen extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
-        root.addView(r.actionButton("Automatic voice downloads",this::voiceSettings,false),-1,-2);
+        root.addView(Editorial.quiet(r,"Automatic voice downloads",this::voiceSettings),-1,-2);
         mobileButton=r.actionButton("Download queued voices using mobile data",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Voice packs can use hundreds of MB or several GB. Allow queued phone-language voices to download over mobile data?").setPositiveButton("Download now",(d,i)->DownloadWork.mobileVoices(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
@@ -65,7 +65,7 @@ final class DownloadsScreen extends FolioScreen {
         int running=0,queued=0,ready=0,failed=0;
         for(WorkInfo w:latest){if(w.getState()==WorkInfo.State.RUNNING)running++;else if(!w.getState().isFinished())queued++;else if(w.getState()==WorkInfo.State.SUCCEEDED)ready++;else failed++;}
         summary.setText(running+" downloading · "+queued+" queued\n"+ready+" completed · "+failed+" failed or cancelled");
-        activeTab.setSelected(filter==0);allTab.setSelected(filter==1);doneTab.setSelected(filter==2);
+        Editorial.select(r,activeTab,filter==0);Editorial.select(r,allTab,filter==1);Editorial.select(r,doneTab,filter==2);
         int oldScroll=scroll.getScrollY();rows.removeAllViews();
         if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
         ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
@@ -76,7 +76,7 @@ final class DownloadsScreen extends FolioScreen {
             if(!item.isEmpty()&&!seen.add(item))continue;
             if(filter==0&&w.getState().isFinished()||filter==2&&!w.getState().isFinished())continue;
             String title=DownloadWork.label(w,DownloadWork.TITLE);
-            LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
+            LinearLayout card=r.box(true);r.pad(card,14,12);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
             String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":"Resource";
             card.addView(r.label(kind,12,MUTED,true));card.addView(r.label(title,19,INK,true));
@@ -93,7 +93,7 @@ final class DownloadsScreen extends FolioScreen {
             if(!w.getState().isFinished()){
                 ProgressBar progress=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
                 progress.setMax(100);progress.setIndeterminate(p<0&&w.getState()==WorkInfo.State.RUNNING);if(p>=0)progress.setProgress(p);card.addView(progress,-1,r.dp(12));
-                card.addView(r.actionButton(Ui.s(R.string.ui_cancel),()->DownloadWork.cancel(r,w),false),-1,-2);
+                card.addView(Editorial.quiet(r,Ui.s(R.string.ui_cancel),()->DownloadWork.cancel(r,w)),-1,-2);
             }else if(w.getState()==WorkInfo.State.SUCCEEDED){
                 String key=w.getOutputData().getString("saved");
                 if(key!=null&&!"voice".equals(key)&&r.n!=null&&r.n.books.contains(key)){
@@ -109,6 +109,7 @@ final class DownloadsScreen extends FolioScreen {
                 String reason=w.getOutputData().getString("error");if(reason!=null)card.addView(r.label(reason,14,MUTED,false));
                 card.addView(r.actionButton(Ui.s(R.string.ui_retry),()->DownloadWork.retry(r,w),false),-1,-2);
             }
+            Editorial.rule(r,rows);
         }
         if(rows.getChildCount()==0)rows.addView(r.label(filter==0?"No active downloads.":filter==2?"No finished downloads.":"No downloads yet.",17,MUTED,false));
         scroll.post(()->scroll.scrollTo(0,oldScroll));

@@ -11,7 +11,7 @@ final class GlassUI {
     static boolean shadows(){return Themes.current().shadows;}
     static boolean blur(){return Themes.current().blur&&enabled();}
     static int accent(){return Themes.current().accent;}
-    static int tint(){return Themes.mix(accent(),Color.WHITE,.87f);}
+    static int tint(){return Themes.mix(accent(),Color.WHITE,.91f);}
     static int deep(){return Themes.mix(accent(),Color.BLACK,.18f);}
     static boolean compact(){return Themes.current().compact;}
     static GradientDrawable solid(Reader r,int color,int radius){
@@ -31,7 +31,7 @@ final class GlassUI {
         if(!id.equals(backdropId)||backdropBitmap==null){backdropBitmap=VisualAssets.bitmap(r,item);backdropId=id;}
         if(backdropBitmap==null)return base;
         BitmapDrawable photo=new BitmapDrawable(r.getResources(),backdropBitmap);
-        photo.setGravity(android.view.Gravity.FILL);photo.setAlpha("openbook".equals(id)?32:22);
+        photo.setGravity(android.view.Gravity.FILL);photo.setAlpha("openbook".equals(id)?13:22);
         return new LayerDrawable(new Drawable[]{base,photo});
     }
     static GradientDrawable backdrop(Reader r,Themes.Theme t){return gradient(r,0,t.start,t.end);}
@@ -40,10 +40,10 @@ final class GlassUI {
     static GradientDrawable themed(Reader r,Themes.Theme t,boolean primary,int requested){
         int radius=radius(t,requested);
         if(primary){
-            return t.glass?gradient(r,radius,Themes.darkEnough(Themes.mix(t.accent,Color.WHITE,.12f)),t.accent,Themes.mix(t.accent,Color.BLACK,.17f)):solid(r,t.accent,radius);
+            return solid(r,t.accent,radius);
         }
         GradientDrawable d=t.glass?gradient(r,radius,alpha(Themes.mix(t.surface,Color.WHITE,.6f),Math.max(95,Math.min(100,t.opacity+10))),alpha(t.surface,Math.max(88,t.opacity)),alpha(Themes.mix(t.surface,t.end,.25f),Math.max(88,t.opacity))):solid(r,t.surface,radius);
-        d.setStroke(r.dp(1),t.glass?0xfaffffff:Themes.mix(t.surface,Reader.INK,.15f));return d;
+        d.setStroke(Math.max(1,r.dp(1)),Themes.mix(t.surface,Reader.INK,.09f));return d;
     }
     static GradientDrawable surface(Reader r,int color,int radius){
         if(radius<12)return solid(r,color,radius);
@@ -67,7 +67,7 @@ final class GlassUI {
         GradientDrawable d=gradient(r,radius(t,24),alpha(Themes.mix(t.surface,Color.WHITE,.65f),Math.max(95,Math.min(100,t.opacity+10))),alpha(tint,Math.max(88,t.opacity)),alpha(t.surface,Math.max(88,t.opacity)));
         d.setStroke(r.dp(1),0xfaffffff);return d;
     }
-    static void raised(Reader r,View v,int radius){v.setBackground(surface(r,Color.WHITE,radius));v.setElevation(shadows()?r.dp(3):0);}
+    static void raised(Reader r,View v,int radius){v.setBackground(surface(r,Color.WHITE,radius));v.setElevation(shadows()?r.dp(1):0);}
     static void screen(Reader r,View root){
         if(root.getBackground() instanceof ColorDrawable){
             int color=((ColorDrawable)root.getBackground()).getColor();
@@ -75,6 +75,8 @@ final class GlassUI {
         }
     }
     static void floatBar(Reader r,View view){raised(r,view,30);view.setElevation(shadows()?r.dp(5):0);view.setTag(LiquidSurface.TAG);}
+    static GradientDrawable quiet(Reader r){return solid(r,0x00000000,10);}
+    static GradientDrawable separator(Reader r){return solid(r,Themes.mix(Themes.current().surface,Reader.INK,.13f),0);}
     static void pressMotion(View v){
         if(!enabled()||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
         android.animation.StateListAnimator states=new android.animation.StateListAnimator();

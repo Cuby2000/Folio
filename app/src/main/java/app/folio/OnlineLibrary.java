@@ -17,28 +17,29 @@ final class OnlineLibrary extends FolioScreen {
     int source=-1,revision;boolean popular=true;String language="",query="",cursor="";boolean loading,closed;
     final List<Future<?>> tasks=new ArrayList<>();final Map<Integer,String> cursors=new LinkedHashMap<>();int outstanding,failed,cachedCount;EditText search;TextView sourceButton,languageButton,status,more;LinearLayout rows;ScrollView scroll;
     final Set<String> seen=new HashSet<>();final Map<BookSource,TextView> bookButtons=new LinkedHashMap<>();
-    TextView downloadsShortcut,popularTab,searchTab;LinearLayout searchBox;
+    TextView downloadsShortcut,popularTab,searchTab;LinearLayout searchBox,gridRow;int gridCount;
     void refreshDownloads(){if(downloadsShortcut!=null)downloadsShortcut.setText(r.downloadsLabel());}
     OnlineLibrary(Reader r){super(r);this.r=r;}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(16),i.top+r.dp(12),i.right+r.dp(16),i.bottom+r.dp(12));return in;});
-        LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Online library",26,INK,true));head.addView(r.actionButton("Back",this::dismiss,false));
+        LinearLayout head=r.box(false);root.addView(head,-1,-2);TextView title=r.label("Discover",32,INK,true);title.setTypeface(r.display);r.flex(head,title);head.addView(Editorial.quiet(r,"Back",this::dismiss));
         TextView catalogInfo=r.label("Free books · all catalogs in one place",13,MUTED,true);r.pad(catalogInfo,2,5);root.addView(catalogInfo,-1,-2);
-        downloadsShortcut=r.actionButton(r.downloadsLabel(),r::downloads,false);root.addView(downloadsShortcut,-1,-2);
+        downloadsShortcut=Editorial.quiet(r,r.downloadsLabel(),r::downloads);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
-        popularTab=r.actionButton("Popular books",()->switchMode(true),true);r.flex(tabs,popularTab);tabs.addView(new Space(r),r.dp(6),1);
-        searchTab=r.actionButton("Search all books",()->switchMode(false),false);r.flex(tabs,searchTab);
+        popularTab=Editorial.tab(r,"Popular books",()->switchMode(true));r.flex(tabs,popularTab);tabs.addView(new Space(r),r.dp(6),1);
+        searchTab=Editorial.tab(r,"Search all books",()->switchMode(false));r.flex(tabs,searchTab);Editorial.select(r,popularTab,true);Editorial.select(r,searchTab,false);
         LinearLayout input=r.box(false);searchBox=input;root.addView(input,-1,-2);input.setVisibility(View.GONE);search=Controls.input(r);search.setSingleLine(true);search.setHint("Title, author or topic");search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);r.flex(input,search);
         input.addView(r.actionButton("Search",this::restart,true));search.setOnEditorActionListener((v,i,event)->{restart();return true;});
-        languageButton=r.actionButton("All languages ▾",this::chooseLanguage,false);root.addView(languageButton,-1,-2);
+        LinearLayout filters=r.box(false);root.addView(filters,-1,-2);languageButton=Editorial.quiet(r,"All languages ▾",this::chooseLanguage);r.flex(filters,languageButton);r.flex(filters,downloadsShortcut);
         LinearLayout state=r.box(false);root.addView(state,-1,-2);spinner=new ProgressBar(r);spinner.setVisibility(View.GONE);state.addView(spinner,r.dp(24),r.dp(24));status=r.label("",14,MUTED,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);r.pad(status,8,7);r.flex(state,status);
         scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         more=r.actionButton("Load more",()->load(false),false);root.addView(more,-1,-2);more.setVisibility(View.GONE);
+        root.addView(r.mainNavigation(2,this::dismiss),-1,-2);
         setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();restart();refreshBooks.run();
     }
     void switchMode(boolean value){
-        if(popular==value)return;popular=value;searchBox.setVisibility(value?View.GONE:View.VISIBLE);popularTab.setSelected(value);searchTab.setSelected(!value);restart();
+        if(popular==value)return;popular=value;searchBox.setVisibility(value?View.GONE:View.VISIBLE);Editorial.select(r,popularTab,value);Editorial.select(r,searchTab,!value);restart();
         if(!value){search.requestFocus();r.getSystemService(InputMethodManager.class).showSoftInput(search,InputMethodManager.SHOW_IMPLICIT);}
     }
     void chooseLanguage(){
@@ -48,7 +49,7 @@ final class OnlineLibrary extends FolioScreen {
     }
     void restart(){
         String value=popular?"":search.getText().toString().trim();if(value.length()>180){status.setText("Use a shorter search.");return;}
-        cancelRequest();revision++;loading=false;localMatches=null;query=value;cursor="";seen.clear();bookButtons.clear();rows.removeAllViews();scroll.scrollTo(0,0);cursors.clear();
+        cancelRequest();revision++;loading=false;localMatches=null;query=value;cursor="";seen.clear();bookButtons.clear();rows.removeAllViews();gridRow=null;gridCount=0;scroll.scrollTo(0,0);cursors.clear();
         search.clearFocus();r.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
         if(popular)cursors.put(-1,"");else for(int p=0;p<OnlineCatalog.NAMES.length;p++)if(!(p==3||p==5)||!query.isEmpty())cursors.put(p,"");
         if(cursors.isEmpty()){status.setText("Enter a title, author or research topic.");more.setVisibility(View.GONE);return;}load(true);
@@ -101,7 +102,8 @@ final class OnlineLibrary extends FolioScreen {
         if(seen.isEmpty()&&cursors.isEmpty())status.setText("No matching books. Try another search.");
     }
     void card(BookSource b){
-        LinearLayout card=r.box(true);r.pad(card,12,10);GlassUI.raised(r,card,20);
+        if(popular){coverTile(b);return;}
+        LinearLayout card=r.box(true);r.pad(card,2,10);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(8);rows.addView(card,lp);
         LinearLayout header=r.box(false);card.addView(header,-1,-2);
         header.addView(CoverArt.view(r,b.id,b.coverUrl()),r.dp(58),r.dp(82));header.addView(new Space(r),r.dp(10),1);
@@ -112,7 +114,25 @@ final class OnlineLibrary extends FolioScreen {
             String id=saved(b);
             if(id!=null){dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.openReader();r.n.open(id);}
             else{DownloadWork.book(r,b);Ui.notifyUser(b.included()?"Opening included book":"Downloading to My library");TextView pending=bookButtons.get(b);if(pending!=null)pending.setText("Downloading…");}
-        },true);card.addView(button,-1,-2);bookButtons.put(b,button);
+        },true);text.addView(button,-1,-2);bookButtons.put(b,button);Editorial.rule(r,rows);
+    }
+    void coverTile(BookSource b){
+        int columns=r.getResources().getConfiguration().screenWidthDp>=600?4:2;
+        if(gridRow==null||gridCount>=columns){
+            gridRow=r.box(false);gridRow.setGravity(Gravity.TOP);rows.addView(gridRow,-1,-2);gridCount=0;
+            for(int k=0;k<columns;k++){FrameLayout slot=new FrameLayout(r);gridRow.addView(slot,new LinearLayout.LayoutParams(0,-2,1));}
+        }
+        FrameLayout slot=(FrameLayout)gridRow.getChildAt(gridCount++);
+        LinearLayout tile=r.box(true);tile.setGravity(Gravity.TOP);r.pad(tile,6,8);slot.addView(tile,-1,-2);
+        int width=Math.max(60,Math.min(170,(r.getResources().getConfiguration().screenWidthDp-48)/columns-16));
+        FrameLayout cover=new FrameLayout(r);cover.setBackground(GlassUI.solid(r,GlassUI.tint(),5));cover.setClipToOutline(true);cover.setElevation(r.dp(2));
+        LinearLayout.LayoutParams coverParams=new LinearLayout.LayoutParams(r.dp(width),r.dp((int)(width*1.48f)));coverParams.gravity=Gravity.CENTER_HORIZONTAL;tile.addView(cover,coverParams);
+        cover.addView(CoverArt.view(r,b.id,b.coverUrl()),new FrameLayout.LayoutParams(-1,-1));
+        TextView title=r.label(b.title,16,INK,true);title.setTypeface(r.display);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);r.pad(title,0,5);tile.addView(title,-1,-2);
+        TextView author=r.label(b.author,12,MUTED,false);author.setMaxLines(1);author.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(author,-1,-2);
+        Runnable action=()->{String id=saved(b);if(id!=null){dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.openReader();r.n.open(id);}else{DownloadWork.book(r,b);TextView pending=bookButtons.get(b);if(pending!=null)pending.setText("Downloading…");}};
+        TextView button=Editorial.quiet(r,saved(b)!=null?"Read":"Download",action);button.setTextSize(14);tile.addView(button,-1,-2);bookButtons.put(b,button);
+        cover.setOnClickListener(v->action.run());cover.setContentDescription(b.title);
     }
     final Runnable refreshBooks=new Runnable(){public void run(){if(closed)return;for(Map.Entry<BookSource,TextView> e:bookButtons.entrySet())if(saved(e.getKey())!=null)e.getValue().setText("Read");main.postDelayed(this,1500);}};
     String saved(BookSource b){String id=Ui.prefs().getString("catalog."+b.id,null);return id!=null&&r.getSharedPreferences("books",0).contains(id)&&new File(r.getFilesDir(),id).isFile()?id:null;}

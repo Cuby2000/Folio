@@ -26,7 +26,8 @@ final class Themes {
         return new Theme(id,name,accent,a,b,card,radius,opacity,shadow,blur,glass,compact);
     }
     static List<Theme> presets(){return Arrays.asList(
-        preset("glass","Liquid glass",0xff234d66,0xffedf5fb,0xffd6e4f2,0xfff6fbff,16,92,true,true,true,false),
+        preset("glass","Liquid glass",0xff244e49,0xfff9f7f2,0xffeae9e0,0xfffffdf8,12,94,true,true,true,false),
+        preset("editorial","Editorial · paper and ink",0xff29564c,0xfff8f5ee,0xfff8f5ee,0xfffffcf6,10,100,false,false,false,false),
         preset("classic","Classic",0xff17263a,0xfffaf8f3,0xfffaf8f3,0xffffffff,12,100,false,false,false,false),
         preset("library","Old library",0xff69442d,0xfff4e9d4,0xffe9d8b6,0xfffff5e5,15,100,true,false,false,false),
         preset("ocean","Ocean glass",0xff20537c,0xffe0f2fa,0xffdce7f9,0xfff3faff,16,92,true,true,true,false),
