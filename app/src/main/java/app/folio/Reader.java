@@ -174,6 +174,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
         if(guide!=null&&guide.isShowing())guide.dismiss();
         if(vocabularyScreen!=null&&vocabularyScreen.isShowing())vocabularyScreen.dismiss();
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
@@ -299,9 +300,39 @@ public class Reader extends Activity {
         dictionaryScreen=new DictionaryScreen(this,word);dictionaryScreen.show();
     }
     void sentenceTools(int index,String word){
-        new FolioSheet.Builder(this).setTitle(tr("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"))
-            .setItems(new String[]{tr("Add or edit note","Añadir o editar nota","Adaugă sau editează notița","Ajouter ou modifier une note"),tr("Dictionary","Diccionario","Dicționar","Dictionnaire")+(word.isEmpty()?"":" · "+word)},(d,i)->{if(i==0)notes.open(index);else dictionary(word);})
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        String[] labels=word.isEmpty()?new String[]{"Add note / highlight","Dictionary"}:new String[]{"Define · "+word,"Translate word","Highlight / add note","Pronounce","Copy word"};
+        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels,(d,i)->{
+            if(word.isEmpty()){if(i==0)notes.open(index);else dictionary("");return;}
+            switch(i){case 0:dictionary(word);break;case 1:wordTranslation(word);break;case 2:notes.open(index);break;case 3:pronounce(word);break;
+                case 4:((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Word",word));Ui.notifyUser("Word copied");break;}
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void wordTranslation(String word){
+        List<String> codes=Languages.translations();if(codes.size()<2)return;
+        String preferred=n==null?"":n.language(n.id);if(!codes.contains(preferred))preferred=codes.contains(Ui.phone().getLanguage())?Ui.phone().getLanguage():"en";
+        LinearLayout panel=box(true);Spinner from=new Spinner(this),to=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes));
+        from.setAdapter(adapter);to.setAdapter(adapter);from.setSelection(Math.max(0,codes.indexOf(preferred)));to.setSelection(codes.indexOf(preferred)==0?1:0);
+        panel.addView(label("From",16,INK,true));panel.addView(from,-1,dp(54));panel.addView(label("To",16,INK,true));panel.addView(to,-1,dp(54));
+        new FolioSheet.Builder(this).setTitle("Translate: "+word).setView(panel).setPositiveButton("Translate",(d,i)->{
+            String src=codes.get(from.getSelectedItemPosition()),dst=codes.get(to.getSelectedItemPosition());if(src.equals(dst)){Ui.notifyUser("Choose different languages");return;}
+            com.google.mlkit.nl.translate.Translator client=com.google.mlkit.nl.translate.Translation.getClient(new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build());
+            client.translate(word).addOnCompleteListener(t->{client.close();if(isFinishing()||isDestroyed())return;
+                if(t.isSuccessful())new FolioSheet.Builder(this).setTitle(word).setMessage(t.getResult()).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+                else new FolioSheet.Builder(this).setTitle("Translation model needed").setMessage("Download the selected languages to translate offline.").setPositiveButton("Download",(a,k)->{DownloadWork.language(this,src,dst);downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            });
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    android.speech.tts.TextToSpeech wordSpeaker;
+    void pronounce(String word){
+        if(n!=null)n.pause();
+        if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
+        String lang=n==null?"":n.language(n.id);Locale locale=lang.isEmpty()?Ui.phone():Locale.forLanguageTag(lang);
+        wordSpeaker=new android.speech.tts.TextToSpeech(this,status->{
+            if(wordSpeaker==null||isDestroyed())return;
+            if(status!=android.speech.tts.TextToSpeech.SUCCESS||wordSpeaker.setLanguage(locale)<0){Ui.notifyUser("No installed phone voice for this language");return;}
+            wordSpeaker.speak(word,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"folio-word");
+        });
     }
     static String wordAt(String text,int offset){
         java.util.regex.Matcher m=java.util.regex.Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)*").matcher(text);
@@ -402,24 +433,27 @@ public class Reader extends Activity {
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
+        String[] themes={"White","Book paper","Sepia","Dark"};
+        TextView theme=actionButton("Page style · "+themes[pageTheme()],()->new FolioSheet.Builder(this).setTitle("Page style").setSingleChoiceItems(themes,pageTheme(),(d,i)->{n.prefs.edit().putInt("pageTheme",i).putBoolean("night",i==3).putBoolean("paperTexture",i==1||i==2).apply();paperTile=null;shown=null;show();dialog.dismiss();appearance();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false);panel.addView(theme,-1,-2);
         Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
         texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
-        texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().putBoolean("paperTexture",b).apply();shown=null;show();});
+        texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
         Switch dark=Controls.toggle(this);dark.setText(Ui.s(R.string.ui_dark_reading_page));dark.setTextSize(17);dark.setMinHeight(dp(56));
         dark.setChecked(n.prefs.getBoolean("night",false));panel.addView(dark,-1,-2);
-        dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().putBoolean("night",b).apply();shown=null;show();});
+        dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("night",b).apply();paperTile=null;shown=null;show();});
         dialog.show();
     }
     void resizeReading(int delta,TextView number){
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");shown=null;show();
     }
+    int pageTheme(){return Math.max(0,Math.min(3,n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0)));}
     Drawable paper(){
         if(paperTile==null){
             int w=256,h=256;paperTile=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
             Random random=new Random(134);int[] pixels=new int[w*h];
             for(int i=0;i<pixels.length;i++){
-                int grain=random.nextInt(9)-4;pixels[i]=Color.rgb(249+grain,244+grain,231+grain);
+                int grain=random.nextInt(9)-4;int fiber=(i%w+3*(i/w))%41==0?-3:0;boolean sepia=pageTheme()==2;pixels[i]=Color.rgb((sepia?239:249)+grain+fiber,(sepia?224:244)+grain+fiber,(sepia?195:231)+grain+fiber);
             }
             paperTile.setPixels(pixels,0,w,0,0,w,h);
         }
@@ -427,8 +461,8 @@ public class Reader extends Activity {
         tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
     }
     void render(){
-        if(!night && n.prefs.getBoolean("paperTexture",true))scroll.setBackground(paper());
-        else scroll.setBackgroundColor(night?0xff101b2a:PAPER);
+        if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
+        else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
         body.removeAllViews();rows.clear();
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
