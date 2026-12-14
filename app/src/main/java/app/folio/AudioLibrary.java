@@ -50,7 +50,7 @@ final class AudioLibrary extends FolioScreen {
         panel.addView(bar,-1,r.dp(16));
         make=r.chip(Ui.s(R.string.ui_make_full_audiobook),()->{
             if(running){cancelJob();return;}
-            if(n.archive!=null){dismiss();n.open(original(n.archive));return;}
+            if(n.archive!=null){dismiss();r.openReader();n.open(original(n.archive));return;}
             confirm();
         });
         make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
@@ -131,7 +131,7 @@ final class AudioLibrary extends FolioScreen {
         r.pad(sub,0,9);card.addView(sub);
         LinearLayout actions=r.box(false);card.addView(actions,-1,-2);
         String[] labels={Ui.s(R.string.ui_play),Ui.s(R.string.ui_export),Ui.s(R.string.ui_delete_137)};
-        Runnable[] ops={()->{dismiss();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
+        Runnable[] ops={()->{dismiss();r.openReader();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
         for(int i=0;i<3;i++){
             if(i>0)actions.addView(new Space(r),r.dp(6),1);
             TextView t=r.chip(labels[i],ops[i]);r.pad(t,1,12);r.flex(actions,t);
@@ -171,7 +171,7 @@ final class AudioLibrary extends FolioScreen {
                 String current=n.archive==null?n.edition().dir.getName():n.id;
                 for(Item item:items)if(current.equals(item.rec.dir.getName())){
                     n.pause();
-                    if(n.archive!=null){dismiss();n.open(original(item.rec));}
+                    if(n.archive!=null){dismiss();r.openReader();n.open(original(item.rec));}
                     break;
                 }
                 n.worker.execute(()->{
