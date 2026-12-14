@@ -32,10 +32,18 @@ jobs:
           javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java tests/NotesTest.java tests/TranslationTest.java
           java -cp /tmp/folio-tests app.folio.NotesTest
           java -cp /tmp/folio-tests app.folio.TranslationTest
+      - name: Fetch pinned native speech library
+        run: |
+          mkdir -p app/libs
+          curl --fail --location --retry 3 --output app/libs/sherpa.aar.tmp 'https://huggingface.co/csukuangfj2/sherpa-onnx-libs/resolve/e7bab38b7711b42a46122dab3f1bd50face8d3c5/android/aar/sherpa-onnx-1.12.29.aar'
+          echo '0eccfc130908235678c44f02a7099d68e656bc28733b00d03afb722bc68b7738  app/libs/sherpa.aar.tmp' | sha256sum --check
+          mv app/libs/sherpa.aar.tmp app/libs/sherpa.aar
       - name: Compile Android APK
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: folio-debug-test-only
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Android lint
+        run: gradle --no-daemon :app:lintDebug
