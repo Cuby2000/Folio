@@ -9,7 +9,7 @@ class Icons extends View {
     String type;
     Icons(Context c,String name,int color){
         super(c);type=name;p.setColor(color);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);
-        setContentDescription(name);
+        setContentDescription(Ui.icon(name));
         setFocusable(true);
     }
     protected void onDraw(Canvas c){

@@ -23,7 +23,7 @@ public class Reader extends Activity {
     TranslateBook translator;
     void translate(){
         if(n==null || n.id==null || n.loading || busy || n.making)return;
-        if(n.archive!=null){n.message("Open the source book to translate it.");return;}
+        if(n.archive!=null){n.message(Ui.s(R.string.ui_open_the_source_book_to_translate_it));return;}
         translator=new TranslateBook(this);translator.show();
     }
     String exportDir;
@@ -69,7 +69,7 @@ public class Reader extends Activity {
     }
     void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
     Icons icon(LinearLayout l,String type,int size,int bg,int fg,Runnable action){
-        Icons v=new Icons(this,type,fg);if(action!=null)v.setTooltipText(type);
+        Icons v=new Icons(this,type,fg);if(action!=null)v.setTooltipText(Ui.icon(type));
         if(bg!=0)v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33777777),round(bg,size),null));
         if(action!=null)v.setOnClickListener(b->action.run());
         l.addView(v,dp(size),dp(size));return v;
@@ -79,8 +79,10 @@ public class Reader extends Activity {
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
         v.setOnClickListener(b->action.run());return v;
     }
+    protected void attachBaseContext(Context base){super.attachBaseContext(Ui.localized(base));}
     protected void onCreate(Bundle b){
         super.onCreate(b);
+        Ui.prepare();
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
@@ -113,13 +115,13 @@ public class Reader extends Activity {
         LinearLayout panel=box(true);panel.setBackgroundColor(Color.WHITE);panel.setElevation(dp(5));pad(panel,20,10);
         root.addView(panel,-1,-2);
         LinearLayout info=box(false);panel.addView(info,-1,-2);
-        counter=label("Opening…",12,MUTED,true);flex(info,counter);
-        follow=label("Follow text",13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
+        counter=label(Ui.s(R.string.ui_opening),12,MUTED,true);flex(info,counter);
+        follow=label(Ui.s(R.string.ui_follow_text),13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);bar.setProgressTintList(ColorStateList.valueOf(ORANGE));
         bar.setThumbTintList(ColorStateList.valueOf(ORANGE));bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xffd9e2dd));
-        bar.setContentDescription("Reading position");panel.addView(bar,-1,dp(34));
+        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(34));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){dragging=false;jump(b.getProgress());}
@@ -137,10 +139,14 @@ public class Reader extends Activity {
             else{track();n.play();center();}
         });
         icon(controls,"Next sentence",48,0,INK,()->{if(n!=null)jump(n.pos+1);});
-        voice=chip("Voice",this::voices);
+        voice=chip(Ui.s(R.string.ui_voice),this::voices);
         voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
         voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
+        if(!Ui.prefs().getBoolean("firstImport",false)){
+            Ui.prefs().edit().putBoolean("firstImport",true).apply();
+            Imports.prompt(this);
+        }
     }
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder link){
@@ -148,7 +154,9 @@ public class Reader extends Activity {
         }
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
+    AlertDialog importProgress;
     protected void onDestroy(){
+        if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
         if(recordings!=null && recordings.isShowing())recordings.dismiss();
         if(discover!=null && discover.isShowing())discover.dismiss();
@@ -160,26 +168,26 @@ public class Reader extends Activity {
     void jump(int i){if(n!=null){track();n.seek(i);center();}}
     void progress(int i){
         int count=n.lines.size();
-        counter.setText("Sentence "+(i+1)+" of "+count);
+        counter.setText(Ui.s(R.string.ui_sentence)+(i+1)+Ui.s(R.string.ui_of)+count);
         percent.setText(Math.round(i*100f/Math.max(1,count-1))+"%");
     }
     void show(){
         if(n==null)return;
         if(shelf!=null && shelf.isShowing())shelf.update();
-        play.type=n.playing?"Pause":"Play";play.setContentDescription(play.type);play.invalidate();
+        play.type=n.playing?"Pause":"Play";play.setContentDescription(Ui.icon(play.type));play.invalidate();
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speed.setText(n.archive==null?rate(n.speed):"Audio");
         night=n.prefs.getBoolean("night",false);
-        if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?"Exporting WAV…":busy?"Importing…":"Opening…");return;}
+        if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
-        if(n.neural.waiting && n.archive==null)counter.setText("Preparing "+Neural.name(n.speaker)+"…");
+        if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
-        if(n.sleepAt>0 || n.afterSentence)percent.setText("Timer · "+percent.getText());
-        String voiceLabel=n.archive!=null?"Source":"Voice\n"+Neural.name(n.speaker);
+        if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
-        voice.setContentDescription(n.archive==null?"Choose voice · "+Neural.name(n.speaker):"Open source book");
+        voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();
         }
@@ -214,7 +222,7 @@ public class Reader extends Activity {
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
         LinearLayout captions=box(true);pad(captions,18,6);
-        TextView tag=label(n.id.equals(Narrator.SAMPLE)?"FOLIO ORIGINAL":"NOW READING",11,night?0xffffbc96:ORANGE,true);
+        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffffbc96:ORANGE,true);
         tag.setLetterSpacing(.13f);captions.addView(tag);
         TextView title=label(n.title,24,night?Color.WHITE:INK,true);title.setTypeface(display);
         title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
@@ -222,11 +230,11 @@ public class Reader extends Activity {
         flex(art,captions);
         art.setOnClickListener(v->library());
         LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
-        String hintText=n.archive!=null?"Saved audio · "+n.archive.voice+" · "+rate(n.speed):
-            !n.family(n.id).equals(n.id)?TranslationJob.language(n.language(n.id))+" · Translated by Google":"Tap a sentence to listen";
+        String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+n.archive.voice+" · "+rate(n.speed):
+            !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
-        if(n.archive==null)options.addView(chip("Translate",this::translate));
-        if(first>0)body.addView(chip("Previous section",()->jump(first-1)));
+        if(n.archive==null)options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
+        if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
@@ -236,7 +244,7 @@ public class Reader extends Activity {
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
             body.addView(t,-1,-2);rows.add(t);
         }
-        if(last<n.lines.size())body.addView(chip("Next section",()->jump(last)));
+        if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->jump(last)));
         body.addView(new Space(this),1,dp(40));scroll.scrollTo(0,0);
     }
     String rate(float f){return (f==1?"1":Float.toString(f))+"×";}
@@ -246,7 +254,7 @@ public class Reader extends Activity {
         float[] rates={.6f,.75f,.9f,1,1.1f,1.25f,1.5f,1.75f,2};
         String[] names=new String[rates.length];int sel=0;
         for(int i=0;i<rates.length;i++){names[i]=rate(rates[i]);if(rates[i]==n.speed)sel=i;}
-        new AlertDialog.Builder(this).setTitle("Reading speed").setSingleChoiceItems(names,sel,(d,i)->{
+        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_reading_speed)).setSingleChoiceItems(names,sel,(d,i)->{
             n.speed=rates[i];n.saveSettings();n.seek(n.pos);d.dismiss();
         }).show();
     }
@@ -263,7 +271,7 @@ public class Reader extends Activity {
         if(n==null || busy || n.choosing || n.making)return;
         if(n.archive!=null){
             if(n.books.contains(n.archive.book) || Narrator.SAMPLE.equals(n.archive.book))n.open(n.archive.book);
-            else n.message("The source book was removed. Your saved audio is still available.");
+            else n.message(Ui.s(R.string.ui_the_source_book_was_removed_your_sav));
             return;
         }
         picker=new VoicePicker(this,n);
@@ -290,9 +298,9 @@ public class Reader extends Activity {
     }
     void add(){
         if(n==null || busy || n.making)return;
-        new AlertDialog.Builder(this).setTitle("Add to library")
-            .setItems(new String[]{"Open a file\nPDF, EPUB, DOCX, ODT, HTML or text","Paste text","Discover books"},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else discover("");
+        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
+            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),Ui.s(R.string.import_files)},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)discover("");else Imports.prompt(this);
             }).show();
     }
     void pickFile(){
@@ -301,16 +309,17 @@ public class Reader extends Activity {
     }
     void pasteText(){
         LinearLayout l=box(true);pad(l,20,0);
-        EditText name=new EditText(this);name.setHint("Title");name.setSingleLine();l.addView(name,-1,-2);
-        EditText text=new EditText(this);text.setHint("Paste or type here");text.setMinLines(4);text.setMaxLines(8);
+        EditText name=new EditText(this);name.setHint(Ui.s(R.string.ui_title));name.setSingleLine();l.addView(name,-1,-2);
+        EditText text=new EditText(this);text.setHint(Ui.s(R.string.ui_paste_or_type_here));text.setMinLines(4);text.setMaxLines(8);
         l.addView(text,-1,-2);
-        new AlertDialog.Builder(this).setTitle("New text").setView(l).setPositiveButton("Save",(a,b)->{
+        new AlertDialog.Builder(this).setTitle(Ui.s(R.string.ui_new_text)).setView(l).setPositiveButton(Ui.s(R.string.ui_save),(a,b)->{
             String title=name.getText().toString().trim(),s=text.getText().toString();
-            importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?"Untitled":title,s));
-        }).setNegativeButton("Cancel",null).show();
+            importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?Ui.s(R.string.ui_untitled):title,s));
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if((request==41 || request==42) && result==RESULT_OK && data!=null)Imports.start(this,request,data);
         if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
             AudioLibrary.write(this,exportDir,data.getData());exportDir=null;
         }
@@ -324,12 +333,12 @@ public class Reader extends Activity {
         new Thread(()->{
             try{
                 String id=task.call();
-                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Toast.makeText(getApplicationContext(),"Saved to library",Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Toast.makeText(getApplicationContext(),Ui.s(R.string.ui_saved_to_library),Toast.LENGTH_SHORT).show();});
             }catch(Exception e){
                 runOnUiThread(()->{
                     busy=false;show();
-                    Toast.makeText(getApplicationContext(),e.getClass()==IOException.class && e.getMessage()!=null?e.getMessage():
-                        "Cannot read this file. Try an unlocked document with selectable text.",Toast.LENGTH_LONG).show();
+                    Toast.makeText(getApplicationContext(),e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
+                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke),Toast.LENGTH_LONG).show();
                 });
             }
         }).start();

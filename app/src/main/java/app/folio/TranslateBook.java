@@ -14,7 +14,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static app.folio.Reader.*;
-import static app.folio.TranslationJob.language;
+import static app.folio.Ui.language;
 
 final class TranslateBook extends Dialog {
     final Reader r;
@@ -34,7 +34,7 @@ final class TranslateBook extends Dialog {
         base=n.books.getString(root,n.prefs.getString("base."+sourceId,n.title));
         known=n.language(sourceId);
         sources.addAll(TranslateLanguage.getAllLanguages());
-        sources.sort(Comparator.comparing(TranslationJob::language));
+        sources.sort(Comparator.comparing(Ui::language));
         for(Voice v:n.voices){
             String code=v.getLocale().getLanguage();
             if(sources.contains(code))localVoices.putIfAbsent(code,v.getName());
@@ -76,24 +76,24 @@ final class TranslateBook extends Dialog {
         });
         LinearLayout body=r.box(true);r.pad(body,20,16);scroll.addView(body,-1,-2);setContentView(scroll);
         LinearLayout top=r.box(false);body.addView(top,-1,-2);
-        TextView title=r.label("Translate book",25,INK,true);title.setTypeface(r.display);r.flex(top,title);
-        close=r.chip("Close",this::dismiss);top.addView(close);
+        TextView title=r.label(Ui.s(R.string.ui_translate_book),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
+        close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
         String target=n.prefs.getString("to","es");
         if(target.equals(start)||!targets.contains(target))target=start.equals("en")?"es":"en";
-        heading(body,"BOOK LANGUAGE");from=field(body,sources,start);
+        heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
-        heading(body,"LISTEN IN");to=field(body,targets,target);
+        heading(body,Ui.s(R.string.ui_listen_in));to=field(body,targets,target);
         notice=r.label("",15,INK,true);r.pad(notice,4,16);body.addView(notice,-1,-2);
         bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);
         body.addView(bar,-1,r.dp(14));bar.setVisibility(View.GONE);
         status=r.label("",14,MUTED,false);r.pad(status,4,12);body.addView(status,-1,-2);
-        listen=r.chip("Translate & listen",()->start(true));listen.setTextSize(16);listen.setTextColor(Color.WHITE);
+        listen=r.chip(Ui.s(R.string.ui_translate_listen),()->start(true));listen.setTextSize(16);listen.setTextColor(Color.WHITE);
         listen.setBackground(r.round(INK,28));r.pad(listen,4,16);body.addView(listen,-1,-2);
         body.addView(new Space(r),1,r.dp(10));
-        save=r.chip("Save translated text",()->start(false));r.pad(save,4,14);body.addView(save,-1,-2);
-        TextView help=r.label("Translated by Google on this phone. The first translation may need a language download of about 30 MB per language. Keep this screen open. You can pause and resume later.\n\nFind translations in Library. To save every sentence, open the translation and choose Audio → Make full audiobook.",14,MUTED,false);
+        save=r.chip(Ui.s(R.string.ui_save_translated_text),()->start(false));r.pad(save,4,14);body.addView(save,-1,-2);
+        TextView help=r.label(Ui.s(R.string.ui_translated_by_google_on_this_phone_t),14,MUTED,false);
         r.pad(help,4,18);body.addView(help,-1,-2);describe();
     }
     String source(){return sources.get(from.getSelectedItemPosition());}
@@ -113,13 +113,13 @@ final class TranslateBook extends Dialog {
         String code=target();
         boolean same=code.equals(source()),exists=versions.containsKey(code);
         int voice=speaker(code);
-        String name=voice<0?"Phone voice":Neural.name(voice);
+        String name=voice<0?Ui.s(R.string.ui_phone_voice):Neural.name(voice);
         boolean available=VoicePacks.installed(r.getNoBackupFilesDir(),voice);
-        notice.setText(language(code)+"  ·  "+name+(available?"  ·  On device":"  ·  "+((VoicePacks.size(voice)+999999)/1000000)+" MB voice"));
-        status.setText(same?"Choose a different language.":exists?"This version is already in your library.":
-            "A new copy will be saved. Your original stays unchanged.");
-        listen.setText(exists?"Open & listen":"Translate & listen");
-        save.setText(exists?"Open book":"Save translated text");
+        notice.setText(language(code)+"  ·  "+name+(available?Ui.s(R.string.ui_on_device):"  ·  "+((VoicePacks.size(voice)+999999)/1000000)+Ui.s(R.string.ui_mb_voice)));
+        status.setText(same?Ui.s(R.string.ui_choose_a_different_language):exists?Ui.s(R.string.ui_this_version_is_already_in_your_libr):
+            Ui.s(R.string.ui_a_new_copy_will_be_saved_your_origin));
+        listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
+        save.setText(exists?Ui.s(R.string.ui_open_book):Ui.s(R.string.ui_save_translated_text));
         save.setEnabled(!same);listen.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
@@ -144,10 +144,10 @@ final class TranslateBook extends Dialog {
         List<String> lines=n.lines;
         n.pause();n.finishSession();n.making=true;running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
-        from.setEnabled(false);to.setEnabled(false);close.setText("Pause");
+        from.setEnabled(false);to.setEnabled(false);close.setText(Ui.s(R.string.ui_pause));
         listen.setVisibility(View.GONE);save.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        update("Preparing language models…",-1);
+        update(Ui.s(R.string.ui_preparing_language_models),-1);
         n.worker.execute(()->{
             String book=existing;
             String error=null;
@@ -160,7 +160,7 @@ final class TranslateBook extends Dialog {
                         await(translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()),600);
                         result=TranslationJob.run(log,lines,
                             text->await(translator.translate(text),90),
-                            ()->canceled,i->update("Translating sentence "+i+" of "+lines.size(),(int)(i*100L/lines.size())));
+                            ()->canceled,i->update(Ui.s(R.string.ui_translating_sentence)+i+Ui.s(R.string.ui_of)+lines.size(),(int)(i*100L/lines.size())));
                     }
                     if(canceled)throw new CancellationException();
                     book=Documents.save(r,base+" · "+language(dst),result);
@@ -171,10 +171,10 @@ final class TranslateBook extends Dialog {
                 }
                 if(play && !canceled){
                     if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
-                        update("Getting "+Neural.name(voice)+"…",0);
+                        update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
                         VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
                             if(canceled)throw new CancellationException();
-                            update("Downloading "+Neural.name(voice)+" · "+p+"%",p);
+                            update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"%",p);
                         });
                     }
                     android.content.SharedPreferences.Editor edit=n.prefs.edit().putInt("speaker."+book,voice);
@@ -182,8 +182,8 @@ final class TranslateBook extends Dialog {
                     edit.apply();
                 }
             }catch(Exception e){
-                error=book==null?"Translation stopped. Check your connection and free space, then retry to resume.":
-                    "Text saved. Voice download failed. "+VoicePacks.failure(e);
+                error=book==null?Ui.s(R.string.ui_translation_stopped_check_your_conne):
+                    Ui.s(R.string.ui_text_saved_voice_download_failed)+VoicePacks.failure(e);
             }
             String key=book,problem=error;
             n.main.post(()->{
@@ -196,7 +196,7 @@ final class TranslateBook extends Dialog {
         });
     }
     public void dismiss(){
-        if(running){canceled=true;n.message("Pausing. Choose the same languages to resume.");}
+        if(running){canceled=true;n.message(Ui.s(R.string.ui_pausing_choose_the_same_languages_to));}
         super.dismiss();
     }
 }

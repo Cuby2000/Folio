@@ -26,7 +26,8 @@ final class VoicePacks {
     static File file(File dir,int id){return new File(dir,id<100?"english.xz":pack(id)+".onnx");}
     static boolean installed(File dir,int id){return id<0 || file(dir,id).length()==size(id) ||
         (id<100 && new File(dir,"kokoro-v1-en8/model.int8.onnx").length()==114202993);}
-    static void download(File dir,int id,IntConsumer progress) throws Exception {
+    static synchronized void download(File dir,int id,IntConsumer progress) throws Exception {
+        if(installed(dir,id))return;
         int key=pack(id);
         Catalog pack=Catalog.of(id);
         URL url=new URL(pack!=null?pack.source()+"/resolve/main/"+pack.key+".onnx":
@@ -54,11 +55,11 @@ final class VoicePacks {
     }
     static String failure(Exception e){
         String msg=String.valueOf(e.getMessage());
-        if(e instanceof SocketTimeoutException)return "The voice host timed out.";
-        if(e instanceof UnknownHostException || e instanceof SocketException)return "Check your internet connection.";
-        if(msg.contains("ENOSPC") || msg.contains("free storage"))return "Free up storage and try again.";
+        if(e instanceof SocketTimeoutException)return Ui.s(R.string.ui_the_voice_host_timed_out);
+        if(e instanceof UnknownHostException || e instanceof SocketException)return Ui.s(R.string.ui_check_your_internet_connection);
+        if(msg.contains("ENOSPC") || msg.contains("free storage"))return Ui.s(R.string.ui_free_up_storage_and_try_again);
         if(msg.startsWith("Host returned") || msg.startsWith("Voice file"))return msg+".";
-        return "Check your connection and storage, then try again.";
+        return Ui.s(R.string.ui_check_your_connection_and_storage_th);
     }
     static void store(File dir,int id,InputStream in,IntConsumer progress) throws Exception {
         File temp=File.createTempFile("voice",".part",dir);

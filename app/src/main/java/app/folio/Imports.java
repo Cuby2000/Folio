@@ -1,0 +1,114 @@
+package app.folio;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static android.provider.DocumentsContract.Document.*;
+
+final class Imports {
+    private static final AtomicBoolean active=new AtomicBoolean();
+    static void prompt(Reader r){
+        if(active.get()){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
+        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files))
+            .setMessage(Ui.s(R.string.setup)+"\n\nPDF · EPUB · TXT · DOCX · ODT · HTML · MD")
+            .setPositiveButton(Ui.s(R.string.folder),(d,i)->choose(r,true))
+            .setNeutralButton(Ui.s(R.string.files),(d,i)->choose(r,false))
+            .setNegativeButton(Ui.s(R.string.later),null).show();
+    }
+    static void choose(Reader r,boolean tree){
+        Intent intent=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
+        intent.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        if(!tree)intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        try{r.startActivityForResult(intent,tree?41:42);}
+        catch(ActivityNotFoundException e){Ui.notifyUser(Ui.s(R.string.ui_could_not_open_this_document));}
+    }
+    final Context context;
+    final SharedPreferences imported,books;
+    final Handler main=new Handler(Looper.getMainLooper());
+    volatile boolean canceled;
+    int added,duplicates,errors;
+    Imports(Context c){
+        context=c.getApplicationContext();
+        imported=context.getSharedPreferences("imports",0);
+        books=context.getSharedPreferences("books",0);
+    }
+    String summary(){return Ui.format(R.string.summary,added,duplicates,errors);}
+    static void start(Reader r,int request,Intent result){
+        if(!active.compareAndSet(false,true)){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
+        Imports job=new Imports(r);
+        AlertDialog progress=new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files))
+            .setMessage(Ui.s(R.string.scan)).setCancelable(false)
+            .setNegativeButton(Ui.s(R.string.ui_stop),(d,i)->job.canceled=true).show();
+        r.importProgress=progress;
+        new Thread(()->{
+            try{
+                if(request==41)job.scan(result.getData(),progress);
+                else{
+                    ClipData clips=result.getClipData();
+                    if(clips==null)job.single(result.getData(),progress);
+                    else for(int i=0;i<clips.getItemCount() && !job.canceled;i++)
+                        job.single(clips.getItemAt(i).getUri(),progress);
+                }
+            }catch(Exception e){job.errors++;}
+            finally{
+                active.set(false);
+                job.main.post(()->{
+                    String msg=job.added+job.duplicates+job.errors==0&&!job.canceled?Ui.s(R.string.empty):job.summary();
+                    if(r.isDestroyed()||r.isFinishing()){Ui.notifyUser(msg);return;}
+                    progress.dismiss();r.importProgress=null;
+                    new AlertDialog.Builder(r).setTitle(Ui.s(R.string.import_files)).setMessage(msg)
+                        .setPositiveButton(Ui.s(R.string.ui_library),(d,i)->r.library())
+                        .setNegativeButton(Ui.s(R.string.ui_done),null).show();
+                });
+            }
+        },"Folio import").start();
+    }
+    void single(Uri uri,AlertDialog progress){
+        try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
+            if(c==null||!c.moveToFirst()){errors++;return;}
+            if(!SetupRules.supported(c.getString(0))){errors++;return;}
+            file(uri,c.getString(0),c.getLong(1),progress);
+        }catch(Exception e){errors++;}
+    }
+    void scan(Uri tree,AlertDialog progress){
+        ArrayDeque<String> pending=new ArrayDeque<>();
+        Set<String> visited=new HashSet<>();
+        pending.add(DocumentsContract.getTreeDocumentId(tree));
+        while(!pending.isEmpty()&&!canceled){
+            String parent=pending.remove();
+            if(!visited.add(parent))continue;
+            Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
+            try(Cursor c=context.getContentResolver().query(children,new String[]{COLUMN_DOCUMENT_ID,COLUMN_DISPLAY_NAME,COLUMN_MIME_TYPE,COLUMN_SIZE},null,null,null)){
+                if(c==null){errors++;continue;}
+                while(!canceled && c.moveToNext()){
+                    String id=c.getString(0),name=c.getString(1);
+                    if(id==null||name==null||name.startsWith("."))continue;
+                    if(MIME_TYPE_DIR.equals(c.getString(2)))pending.add(id);
+                    else if(SetupRules.supported(name))file(DocumentsContract.buildDocumentUriUsingTree(tree,id),name,c.getLong(3),progress);
+                }
+            }catch(Exception e){errors++;}
+        }
+    }
+    void file(Uri uri,String name,long size,AlertDialog progress){
+        try{
+            String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
+            String key=path+"#"+size,old=imported.getString(key,null);
+            if(old!=null && books.contains(old) && new File(context.getFilesDir(),old).isFile()){duplicates++;return;}
+            if(size>100*1024*1024){errors++;return;}
+            if(context.getFilesDir().getUsableSpace()<Math.max(0,size)+32000000){errors++;canceled=true;return;}
+            String status=summary()+"\n"+name;
+            main.post(()->{if(progress.isShowing())progress.setMessage(status);});
+            String id=Documents.load(context,uri);
+            imported.edit().putString(key,id).apply();
+            added++;
+        }catch(Exception e){errors++;}
+    }
+}

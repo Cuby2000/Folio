@@ -38,26 +38,26 @@ final class Bookshelf extends Dialog {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView heading=r.label("My library",29,INK,true);heading.setTypeface(r.display);
+        TextView heading=r.label(Ui.s(R.string.ui_my_library),29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
-        TextView close=r.label("Reader  ›",15,INK,true);r.pad(close,8,15);
+        TextView close=r.label(Ui.s(R.string.ui_reader),15,INK,true);r.pad(close,8,15);
         close.setOnClickListener(v->dismiss());top.addView(close);
-        search=new EditText(r);search.setTypeface(r.regular);search.setHint("Search your library");search.setTextSize(16);
+        search=new EditText(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
-        TextView discover=r.chip("Discover books  ›",()->{String q=search.getText().toString().trim();dismiss();r.discover(q);});
+        TextView discover=r.chip(Ui.s(R.string.ui_discover_books_54),()->{String q=search.getText().toString().trim();dismiss();r.discover(q);});
         discover.setBackgroundColor(PAPER);discover.setTextColor(ORANGE);
         discover.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);root.addView(discover,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
-        recent=filter(tabs,"Recent",0);stars=filter(tabs,"★ Saved",1);az=filter(tabs,"A–Z",2);
+        recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
-        TextView file=r.chip("+  Open file",()->{dismiss();r.pickFile();});
+        TextView file=r.chip(Ui.s(R.string.ui_open_file),()->{dismiss();r.pickFile();});
         file.setBackground(r.round(INK,12));file.setTextColor(Color.WHITE);file.setTextSize(15);
         r.pad(file,4,14);r.flex(actions,file);
         actions.addView(new Space(r),r.dp(10),1);
-        TextView paste=r.chip("Paste text",()->{dismiss();r.pasteText();});
+        TextView paste=r.chip(Ui.s(R.string.ui_paste_text),()->{dismiss();r.pasteText();});
         paste.setTextSize(15);r.pad(paste,4,14);r.flex(actions,paste);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -73,10 +73,10 @@ final class Bookshelf extends Dialog {
     private String title(String id){return n.books.getString(id,"The Lighthouse Keeper");}
     private boolean starred(String id){return n.prefs.getBoolean("star."+id,false);}
     private String progress(String id){
-        if(n.prefs.getBoolean("done."+id,false))return "Finished · Replay";
+        if(n.prefs.getBoolean("done."+id,false))return Ui.s(R.string.ui_finished_replay);
         int pos=n.prefs.getInt(id,0),size=n.prefs.getInt("count."+id,0);
-        if(size==0)return pos>0?"Sentence "+(pos+1):"Not started";
-        return Math.round(100f*pos/size)+"%  ·  "+(pos+1)+" of "+size;
+        if(size==0)return pos>0?Ui.s(R.string.ui_sentence)+(pos+1):Ui.s(R.string.ui_not_started);
+        return Math.round(100f*pos/size)+"%  ·  "+(pos+1)+Ui.s(R.string.ui_of)+size;
     }
     private void render(){
         int i=0;
@@ -94,12 +94,12 @@ final class Bookshelf extends Dialog {
         else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
         if(mode==0 && query.isEmpty() && ids.remove(n.id))feature();
         if(!ids.isEmpty()){
-            TextView count=r.label(mode==0 && query.isEmpty()?"MORE TO READ":"BOOKS  ·  "+ids.size(),11,MUTED,true);
+            TextView count=r.label(mode==0 && query.isEmpty()?Ui.s(R.string.ui_more_to_read):Ui.s(R.string.ui_books)+ids.size(),11,MUTED,true);
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
             for(String id:ids)book(id);
         }else{
-            String hint=!query.isEmpty()?"No local match. Tap Discover books to search the catalogs.":mode==1?
-                "Tap the star on a book to save it here.":"Open a PDF, EPUB or text document, or paste something to listen to.";
+            String hint=!query.isEmpty()?Ui.s(R.string.ui_no_local_match_tap_discover_books_to):mode==1?
+                Ui.s(R.string.ui_tap_the_star_on_a_book_to_save_it_he):Ui.s(R.string.ui_open_a_pdf_epub_or_text_document_or);
             TextView t=r.label(hint,16,MUTED,false);r.pad(t,12,26);t.setGravity(Gravity.CENTER);list.addView(t);
         }
         update();
@@ -107,8 +107,8 @@ final class Bookshelf extends Dialog {
     void update(){
         if(playingIcon==null)return;
         playingIcon.type=n.playing?"Pause":"Play";
-        playingIcon.setContentDescription(playingIcon.type+" "+n.title);playingIcon.invalidate();
-        playingStatus.setText((n.playing?"Playing  ·  ":"")+progress(n.id));
+        playingIcon.setContentDescription(Ui.icon(playingIcon.type)+" "+n.title);playingIcon.invalidate();
+        playingStatus.setText((n.playing?Ui.s(R.string.ui_playing):"")+progress(n.id));
         gauge.setScaleX(n.prefs.getBoolean("done."+n.id,false)?1f:(float)n.pos/Math.max(1,n.lines.size()));
     }
     private void feature(){
@@ -116,7 +116,7 @@ final class Bookshelf extends Dialog {
         LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
         list.addView(card,-1,-2);card.setOnClickListener(v->dismiss());
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
-        TextView label=r.label("CURRENT BOOK",11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
+        TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffffcb96,true);label.setLetterSpacing(.14f);r.flex(tools,label);
         actions(tools,id,true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         core.addView(new Artwork(r,id),r.dp(52),r.dp(72));
@@ -131,19 +131,19 @@ final class Bookshelf extends Dialog {
     }
     private void actions(LinearLayout l,String key,boolean dark){
         TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffffca96:INK,false);
-        star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?"Unsave":"Save to favorites");
+        star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));
         l.addView(star,r.dp(48),r.dp(48));
         star.setOnClickListener(v->{
             boolean on=!starred(key);n.prefs.edit().putBoolean("star."+key,on).apply();
-            if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?"Unsave":"Save to favorites");}
+            if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));}
         });
         if(Narrator.SAMPLE.equals(key))return;
         TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
-        menu.setContentDescription("Options for "+title(key));l.addView(menu,r.dp(48),r.dp(48));
+        menu.setContentDescription(Ui.s(R.string.ui_options_for)+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
             PopupMenu options=new PopupMenu(r,v);
-            options.getMenu().add("Rename").setOnMenuItemClickListener(item->{rename(key);return true;});
-            options.getMenu().add("Remove from library").setOnMenuItemClickListener(item->{remove(key);return true;});
+            options.getMenu().add(Ui.s(R.string.ui_rename)).setOnMenuItemClickListener(item->{rename(key);return true;});
+            options.getMenu().add(Ui.s(R.string.ui_remove_from_library)).setOnMenuItemClickListener(item->{remove(key);return true;});
             options.show();
         });
     }
@@ -164,12 +164,12 @@ final class Bookshelf extends Dialog {
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
         String lang=n.language(key);
-        r.flex(footer,r.label((lang.isEmpty()?"":TranslationJob.language(lang)+" · ")+Neural.name(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
+        r.flex(footer,r.label((lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
     }
     private void rename(String key){
         EditText input=new EditText(r);input.setSingleLine();input.setText(title(key));input.selectAll();
-        new AlertDialog.Builder(r).setTitle("Rename book").setView(input).setNegativeButton("Cancel",null)
-            .setPositiveButton("Save",(d,i)->{
+        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_rename_book)).setView(input).setNegativeButton(Ui.s(R.string.ui_cancel),null)
+            .setPositiveButton(Ui.s(R.string.ui_save),(d,i)->{
                 String text=input.getText().toString().trim();if(text.isEmpty())return;
                 n.books.edit().putString(key,text).apply();
                 if(key.equals(n.id)){n.title=text;r.shown=null;n.metadata();n.refresh();}
@@ -177,9 +177,9 @@ final class Bookshelf extends Dialog {
             }).show();
     }
     private void remove(String key){
-        new AlertDialog.Builder(r).setTitle("Remove “"+title(key)+"”?")
-            .setMessage("This deletes the local text and listening history. Saved audio and the original file stay on your phone.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{
+        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_remove)+title(key)+"”?")
+            .setMessage(Ui.s(R.string.ui_this_deletes_the_local_text_and_list))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_remove_81),(d,i)->{
                 if(key.equals(n.id)){dismiss();n.open(Narrator.SAMPLE);}
                 n.books.edit().remove(key).apply();
                 android.content.SharedPreferences.Editor e=n.prefs.edit().remove(key);

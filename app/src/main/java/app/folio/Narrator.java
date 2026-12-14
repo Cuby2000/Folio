@@ -49,7 +49,7 @@ public class Narrator extends Service {
     void saveWarning(){
         if(!warned){
             warned=true;
-            message("Audio could not be saved. Check storage or try a Natural voice.");
+            message(Ui.s(R.string.ui_audio_could_not_be_saved_check_stora));
         }
     }
     long sleepAt;
@@ -83,7 +83,7 @@ public class Narrator extends Service {
         prefs=getSharedPreferences("state",0);
         books=getSharedPreferences("books",0);
         neural=new Neural(this,main);
-        speaker=prefs.getInt("neuralVoice",Locale.getDefault().getLanguage().equals("en")?3:-1);
+        speaker=prefs.getInt("neuralVoice",Ui.preferredVoice());
         if(speaker>=0 && VoicePacks.installed(getNoBackupFilesDir(),speaker))neural.warm(speaker);
         speed=prefs.getFloat("speed",1f);
         audio=getSystemService(AudioManager.class);
@@ -93,7 +93,7 @@ public class Narrator extends Service {
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener(change->{if(change<0){pause();if(previewFinished!=null)previewFinished.run();}},main).build();
         registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("read","Narration",NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("read",Ui.s(R.string.ui_narration),NotificationManager.IMPORTANCE_LOW));
         session=new MediaSession(this,"Folio");
         session.setCallback(new MediaSession.Callback(){
             public void onPlay(){play();}
@@ -109,7 +109,7 @@ public class Narrator extends Service {
                 engine.setOnUtteranceProgressListener(listener);
                 scanVoices();
             }
-            if(!ready)error="Install an offline voice in Android text-to-speech settings, then reopen Folio.";
+            if(!ready)error=Ui.s(R.string.ui_install_an_offline_voice_in_android);
             if(voicesUpdated!=null)voicesUpdated.run();
             if(phonePending){phonePending=false;if(ready)play();else message(error);}
             refresh();
@@ -126,10 +126,10 @@ public class Narrator extends Service {
                 !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) voices.add(v);
         voices.sort(Comparator.comparingInt((Voice v)->rank(v)).reversed().thenComparing(Voice::getName));
         for(Voice v:voices) if(engine.setVoice(v)==0){voice=v;ready=true;break;}
-        error=ready?null:"Install an offline voice in Android text-to-speech settings, then reopen Folio.";
+        error=ready?null:Ui.s(R.string.ui_install_an_offline_voice_in_android);
     }
     int rank(Voice v){
-        Locale l=v.getLocale(), here=Locale.getDefault();
+        Locale l=v.getLocale(), here=Ui.preferred();
         return (v.getName().equals(prefs.getString("phone."+id,prefs.getString("voice","")))?100000:0)
             +(l.getLanguage().equals(here.getLanguage())?10000:0)
             +(l.getCountry().equals(here.getCountry())?1000:0)+v.getQuality();
@@ -168,7 +168,7 @@ public class Narrator extends Service {
                 if(rec==null)parts.addAll(all);
                 else{
                     boolean match=new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
-                    for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):"Saved sentence "+(idx+1));
+                    for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }
                 if(parts.isEmpty()) throw new IOException();
                 main.post(()->{
@@ -181,7 +181,13 @@ public class Narrator extends Service {
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
-                    speaker=prefs.getInt("speaker."+key,prefs.getInt("neuralVoice",speaker));
+                    int defaultVoice=Ui.preferredVoice();
+                    String language=language(key);
+                    if(!language.isEmpty() && !language.equals(Ui.preferred().getLanguage())){
+                        int matching=SetupRules.narrator(Locale.forLanguageTag(language));
+                        if(matching>=0 && VoicePacks.installed(getNoBackupFilesDir(),matching))defaultVoice=matching;
+                    }
+                    speaker=prefs.getInt("speaker."+key,defaultVoice);
                     if(rec!=null){speaker=-2;speed=rec.speed;}
                     if(speaker==-1 && ready)scanVoices();
                     if(speaker>=0 && previous!=speaker)neural.warm(speaker);
@@ -195,7 +201,7 @@ public class Narrator extends Service {
             }catch(Exception x){main.post(()->{
                 if(token!=loadCount)return;
                 loading=false;
-                message("Could not open this document.");
+                message(Ui.s(R.string.ui_could_not_open_this_document));
                 if(id==null && !SAMPLE.equals(key))open(SAMPLE);
                 else refresh();
             });}
@@ -213,37 +219,37 @@ public class Narrator extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
         return new Notification.Builder(this,"read").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title).setContentText((playing?"Reading":"Paused")+" · "+(archive==null?Neural.name(speaker):"Saved audio"))
+            .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?Ui.voice(speaker):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_media_previous,"Previous",command("previous"))
+            .addAction(android.R.drawable.ic_media_previous,Ui.s(R.string.ui_previous),command("previous"))
             .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
-                playing?"Pause":"Play",command(playing?"pause":"play"))
-            .addAction(android.R.drawable.ic_media_next,"Next",command("next"))
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command("stop"))
+                playing?Ui.s(R.string.ui_pause):Ui.s(R.string.ui_play),command(playing?"pause":"play"))
+            .addAction(android.R.drawable.ic_media_next,Ui.s(R.string.ui_next),command("next"))
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Ui.s(R.string.ui_stop),command("stop"))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
             .setOngoing(playing).build();
     }
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
         if(speaker==-1 && ready && !family(id).equals(id) && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
-            message("Select a phone voice in "+TranslationJob.language(language(id))+" first.");return;
+            message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
         }
         if(speaker==-1 && !ready){
-            phonePending=error==null;message(phonePending?"Preparing offline voices…":error);return;
+            phonePending=error==null;message(phonePending?Ui.s(R.string.ui_preparing_offline_voices):error);return;
         }
-        if(!VoicePacks.installed(getNoBackupFilesDir(),speaker)){message("Open Voice to download this voice again.");return;}
+        if(!VoicePacks.installed(getNoBackupFilesDir(),speaker)){message(Ui.s(R.string.ui_open_voice_to_download_this_voice_ag));return;}
         main.removeCallbacks(expire);
         try{
             startForegroundService(new Intent(this,Narrator.class).setAction("started"));
         }catch(IllegalStateException e){
-            message("Open Folio to resume playback.");return;
+            message(Ui.s(R.string.ui_open_folio_to_resume_playback));return;
         }
         playing=true;sessionStarted=true;
         session.setActive(true);
         state();
         startForeground(1,notification());
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
-            pause();message("Audio is currently in use.");return;
+            pause();message(Ui.s(R.string.ui_audio_is_currently_in_use));return;
         }
         prefs.edit().putBoolean("active",true).apply();
         checkpoint(false);
@@ -358,14 +364,14 @@ public class Narrator extends Service {
                 }
                 if(pos+1<lines.size())seek(pos+1);
                 else if(prefs.getBoolean("repeat",false))seek(0);
-                else {timer(0);pause();finishSession();pos=0;checkpoint(true);refresh();message("Finished reading");}
+                else {timer(0);pause();finishSession();pos=0;checkpoint(true);refresh();message(Ui.s(R.string.ui_finished_reading));}
             });
         }
         public void onError(String token){
             complete(token,false);
             main.post(()->{
                 finishPreview(token);
-                if(current(token)){pause();message("Playback failed. Try a phone voice or check free storage.");}
+                if(current(token)){pause();message(Ui.s(R.string.ui_playback_failed_try_a_phone_voice_or));}
             });
         }
     };

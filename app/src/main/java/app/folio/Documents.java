@@ -33,10 +33,15 @@ final class Documents {
             return s.replace("\uFEFF","");
         }
     }
+    static String error(String reason){
+        if("Document too large".equals(reason))return Ui.s(R.string.ui_document_too_large);
+        if("Unsupported binary document".equals(reason))return Ui.s(R.string.ui_unsupported_binary_document);
+        return reason;
+    }
     static String save(Context c,String title,String text) throws IOException {
         text=text.trim();
-        if(text.isEmpty()) throw new IOException("No readable text. Scanned pages need OCR first.");
-        if(text.length()>MAX) throw new IOException("Please split this into smaller documents.");
+        if(text.isEmpty()) throw new IOException(Ui.s(R.string.ui_no_readable_text_scanned_pages_need));
+        if(text.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
         String id=UUID.randomUUID().toString();
         Files.write(new File(c.getFilesDir(),id).toPath(),text.getBytes(StandardCharsets.UTF_8));
         c.getSharedPreferences("books",0).edit().putString(id,title).commit();
@@ -44,7 +49,7 @@ final class Documents {
     }
     static String load(Context c,Uri uri) throws Exception {
         ContentResolver cr=c.getContentResolver();
-        String name="Document";
+        String name=Ui.s(R.string.ui_document);
         try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(cur!=null && cur.moveToFirst() && !cur.isNull(0)) name=cur.getString(0);
         }
@@ -55,7 +60,7 @@ final class Documents {
                 byte[] buf=new byte[32768];
                 int total=0;
                 for(int n;(n=in.read(buf))!=-1;){
-                    if((total+=n)>100*1024*1024) throw new IOException("Maximum file size is 100 MB.");
+                    if((total+=n)>100*1024*1024) throw new IOException(Ui.s(R.string.ui_maximum_file_size_is_100_mb));
                     out.write(buf,0,n);
                 }
             }
@@ -63,7 +68,7 @@ final class Documents {
             if(ext.endsWith(".pdf") || "application/pdf".equals(mime)){
                 PDFBoxResourceLoader.init(c);
                 try(PDDocument doc=PDDocument.load(tmp,MemoryUsageSetting.setupMixed(16000000).setTempDir(c.getCacheDir()))){
-                    if(!doc.getCurrentAccessPermission().canExtractContent()) throw new IOException("Text extraction is disabled for this PDF.");
+                    if(!doc.getCurrentAccessPermission().canExtractContent()) throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
                     PDFTextStripper stripper=new PDFTextStripper();
                     stripper.setSortByPosition(true);
                     stripper.setParagraphEnd("\n\n");
@@ -72,7 +77,7 @@ final class Documents {
                         stripper.setStartPage(i);
                         stripper.setEndPage(i+24);
                         result.append(stripper.getText(doc)).append("\n\n");
-                        if(result.length()>MAX) throw new IOException("Please split this PDF into smaller files.");
+                        if(result.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));
                     }
                     s=result.toString().replaceAll("(?<=\\p{L})-\\r?\\n(?=\\p{Ll})","");
                 }

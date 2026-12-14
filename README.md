@@ -1,8 +1,18 @@
 # Folio for Android
 
-[Download Folio 1.6 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.6/downloads/Folio-1.6.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.5)
+[Download Folio 1.7 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.7/downloads/Folio-1.7.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.6)
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.6 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.7 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+
+## Language and document setup in Folio 1.7
+
+On first launch, Folio follows the phone’s main language. The interface supports English, Spanish, Romanian and French, with English as the fallback. Tap the sliders in the reader and choose **App language** to override the setting or return to **Follow phone**. On Android 13 and later the choice is shared with Android’s app language settings. This changes interface labels. Books, catalog titles and the original sample story keep their own text. Use **Translate** to create a translated copy.
+
+**Automatic offline voice** starts enabled. Folio checks for a matching narrator when opened or after a language change. It downloads one pack if missing, including over mobile data. English uses Kokoro (87 MB), Spanish uses the Spain pack (22 MB), Romanian uses Mihai (19 MB) and French uses Siwis (64 MB). Other phone languages can use the wider voice catalog when available. Books with a saved voice keep that choice. In the sliders menu, tap the voice status to retry after a failure, or turn automatic downloads off for future selections.
+
+The first time you open 1.7, choose **Choose folder** to search that folder and its subfolders and import the supported files, or **Select files** to pick several documents at once. Android limits access to the root of Downloads on recent devices. In that case use the file picker and long-press a file to begin a multiple selection. You can skip this step and reopen it with **+ → Import documents** or via the sliders. Access is limited to your selection. There is no continuing background scan.
+
+Folio imports readable PDF, EPUB, DOCX, ODT, plain text, Markdown and HTML files privately on the device. Existing files stay where they are. Repeat batch imports skip the same document ID and size while the library copy exists. A replacement of exactly the same size can be opened separately with **Open file**. Hidden files, locked documents, image-only scans and oversized files may be skipped or fail. The import summary reports saved, repeated and failed items.
 
 ## Discover books in Folio 1.6
 

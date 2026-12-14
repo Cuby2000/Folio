@@ -38,17 +38,17 @@ final class AudioLibrary extends Dialog {
         });
         setContentView(root);
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
-        TextView title=r.label("Saved audio",28,INK,true);title.setTypeface(r.display);r.flex(head,title);
-        head.addView(r.chip("Done",this::dismiss));
-        summary=r.label("Checking recordings…",14,MUTED,false);r.pad(summary,0,12);root.addView(summary,-1,-2);
+        TextView title=r.label(Ui.s(R.string.ui_saved_audio),28,INK,true);title.setTypeface(r.display);r.flex(head,title);
+        head.addView(r.chip(Ui.s(R.string.ui_done),this::dismiss));
+        summary=r.label(Ui.s(R.string.ui_checking_recordings),14,MUTED,false);r.pad(summary,0,12);root.addView(summary,-1,-2);
         LinearLayout panel=r.box(true);panel.setBackground(r.round(INK,20));r.pad(panel,16,14);root.addView(panel,-1,-2);
-        TextView caption=r.label(n.archive==null?"CURRENT BOOK":"PLAYING FROM STORAGE",11,0xffffce9e,true);
+        TextView caption=r.label(n.archive==null?Ui.s(R.string.ui_current_book):Ui.s(R.string.ui_playing_from_storage),11,0xffffce9e,true);
         caption.setLetterSpacing(.13f);panel.addView(caption);
         TextView book=r.label(n.title,19,Color.WHITE,true);book.setMaxLines(2);r.pad(book,0,6);panel.addView(book);
         progress=r.label("",14,0xffdae3ef,false);panel.addView(progress);
         bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(n.lines.size());
         panel.addView(bar,-1,r.dp(16));
-        make=r.chip("Make full audiobook",()->{
+        make=r.chip(Ui.s(R.string.ui_make_full_audiobook),()->{
             if(running){cancelJob();return;}
             if(n.archive!=null){dismiss();n.open(original(n.archive));return;}
             confirm();
@@ -89,19 +89,19 @@ final class AudioLibrary extends Dialog {
                     groupHeader(group);
                     for(Item item:group)row(item);
                 }
-                summary.setText(size(total)+" saved  ·  "+size(r.getFilesDir().getUsableSpace())+" free");
-                TextView note=r.label("Folio keeps generated sentences until you delete that recording. Export a WAV to keep a copy outside the app.",14,MUTED,false);
+                summary.setText(size(total)+Ui.s(R.string.ui_saved_125)+size(r.getFilesDir().getUsableSpace())+Ui.s(R.string.ui_free));
+                TextView note=r.label(Ui.s(R.string.ui_folio_keeps_generated_sentences_unti),14,MUTED,false);
                 r.pad(note,4,16);list.addView(note);
-                progress.setText(target.voice+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+" saved");
+                progress.setText(target.voice+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+Ui.s(R.string.ui_saved_128));
                 bar.setMax(target.total);bar.setProgress(count);
                 make.setEnabled(true);
-                if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?"Open source book":"Open sample book");
-                else if(count==target.total){make.setText("Audiobook complete");make.setEnabled(false);}
-                else make.setText(count==0?"Make full audiobook":"Generate remaining audio");
+                if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?Ui.s(R.string.ui_open_source_book):Ui.s(R.string.ui_open_sample_book));
+                else if(count==target.total){make.setText(Ui.s(R.string.ui_audiobook_complete));make.setEnabled(false);}
+                else make.setText(count==0?Ui.s(R.string.ui_make_full_audiobook):Ui.s(R.string.ui_generate_remaining_audio));
             });
         });
     }
-    String language(Recording rec){return TranslationJob.language(n.language(rec.book));}
+    String language(Recording rec){return Ui.language(n.language(rec.book));}
     String rootName(Recording rec){
         return n.books.getString(n.family(rec.book),n.prefs.getString("base."+rec.book,rec.title));
     }
@@ -115,9 +115,9 @@ final class AudioLibrary extends Dialog {
         LinearLayout text=r.box(true);r.flex(head,text);
         TextView title=r.label(rootName(first),16,INK,true);title.setMaxLines(2);text.addView(title);
         text.addView(r.label(language(first)+" · "+size(total),14,MUTED,true));
-        TextView remove=r.chip("Delete audio",()->removeGroup(group,true));
+        TextView remove=r.chip(Ui.s(R.string.ui_delete_audio),()->removeGroup(group,true));
         remove.setTextColor(0xff913b27);remove.setBackground(r.round(0xfffcece5,18));
-        remove.setContentDescription("Delete "+language(first)+" audio for "+rootName(first));head.addView(remove);
+        remove.setContentDescription(Ui.s(R.string.ui_delete)+language(first)+Ui.s(R.string.ui_audio_for)+rootName(first));head.addView(remove);
     }
     void row(Item item){
         Recording rec=item.rec;
@@ -127,10 +127,10 @@ final class AudioLibrary extends Dialog {
         long seconds=item.bytes/(2*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
-            item.indices.length+" of "+rec.total+" sentences  ·  "+size(item.bytes),14,MUTED,false);
+            item.indices.length+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences)+size(item.bytes),14,MUTED,false);
         r.pad(sub,0,9);card.addView(sub);
         LinearLayout actions=r.box(false);card.addView(actions,-1,-2);
-        String[] labels={"Play","Export","Delete"};
+        String[] labels={Ui.s(R.string.ui_play),Ui.s(R.string.ui_export),Ui.s(R.string.ui_delete_137)};
         Runnable[] ops={()->{dismiss();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
         for(int i=0;i<3;i++){
             if(i>0)actions.addView(new Space(r),r.dp(6),1);
@@ -139,11 +139,11 @@ final class AudioLibrary extends Dialog {
         }
     }
     void export(Item item){
-        if(item.bytes>0xffffffffL-36){n.message("This recording exceeds the 4 GB WAV limit.");return;}
+        if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
         String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
-        if(item.indices.length!=rec.total)file+=" (partial)";
+        if(item.indices.length!=rec.total)file+=Ui.s(R.string.ui_partial);
         dismiss();
         r.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("audio/wav").putExtra(Intent.EXTRA_TITLE,file.replace('/','-')+".wav"),13);
@@ -156,18 +156,18 @@ final class AudioLibrary extends Dialog {
             try(OutputStream out=c.getContentResolver().openOutputStream(uri,"wt")){
                 Recording rec=new Recording(new File(new File(c.getFilesDir(),"recordings"),key));
                 rec.wav(out,rec.indices());
-                message="WAV export complete";
-            }catch(Exception ex){message="Export failed. Check available space and try again.";}
+                message=Ui.s(R.string.ui_wav_export_complete);
+            }catch(Exception ex){message=Ui.s(R.string.ui_export_failed_check_available_space);}
             String result=message;
             r.runOnUiThread(()->{r.busy=false;r.exporting=false;if(!r.isDestroyed())r.show();Toast.makeText(c,result,Toast.LENGTH_LONG).show();});
-        },"WAV export").start();
+        },Ui.s(R.string.ui_wav_export)).start();
     }
     void removeGroup(List<Item> items,boolean wholeLanguage){
         Recording first=items.get(0).rec;
-        String description=wholeLanguage?language(first)+" · "+items.size()+" recording(s)":first.voice+" · "+r.rate(first.speed);
-        new AlertDialog.Builder(r).setTitle(wholeLanguage?"Delete all "+language(first)+" audio?":"Delete recording?")
-            .setMessage(rootName(first)+"\n"+description+"\n\nThe text, other languages and exported files stay on your phone. This cannot be undone.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
+        String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):first.voice+" · "+r.rate(first.speed);
+        new AlertDialog.Builder(r).setTitle(wholeLanguage?Ui.s(R.string.ui_delete_all)+language(first)+Ui.s(R.string.ui_audio):Ui.s(R.string.ui_delete_recording))
+            .setMessage(rootName(first)+"\n"+description+Ui.s(R.string.ui_n_nthe_text_other_languages_and_expo))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_delete_137),(d,i)->{
                 String current=n.archive==null?n.edition().dir.getName():n.id;
                 for(Item item:items)if(current.equals(item.rec.dir.getName())){
                     n.pause();
@@ -184,7 +184,7 @@ final class AudioLibrary extends Dialog {
                             for(String prefix:new String[]{"count.","recent.","done.","marks."})edit.remove(prefix+key);
                             if(key.equals(n.prefs.getString("last","")))edit.putString("last",original(rec));
                             edit.apply();
-                        }catch(IOException e){n.main.post(()->n.message("Could not delete all audio."));}
+                        }catch(IOException e){n.main.post(()->n.message(Ui.s(R.string.ui_could_not_delete_all_audio)));}
                     }
                     n.main.post(()->{if(isShowing())reload();});
                 });
@@ -194,16 +194,16 @@ final class AudioLibrary extends Dialog {
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
             dismiss();r.voices();return;
         }
-        if(n.speaker<0 && !n.ready){n.message("Select a working offline voice first.");return;}
-        new AlertDialog.Builder(r).setTitle("Generate missing sentences?")
-            .setMessage("Playback will pause. Keep this screen open while Folio works. You can stop and resume later. Allow about 175 MB per hour of audio.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Generate",(d,i)->generate()).show();
+        if(n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
+        new AlertDialog.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
+            .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
     }
     void generate(){
         n.pause();n.finishSession();n.making=true;running=true;canceled=false;
         int request=++revision;
         Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
-        make.setText("Stop generating");list.removeAllViews();
+        make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         n.worker.execute(()->{
             boolean error=false;
@@ -216,7 +216,7 @@ final class AudioLibrary extends Dialog {
                     int done=i+1;
                     if(done%25==0 || done==text.size() || !rec.part(done).exists())
                         n.main.post(()->{if(isShowing() && request==revision){
-                            bar.setProgress(done);progress.setText(done+" of "+rec.total+" sentences ready");
+                            bar.setProgress(done);progress.setText(done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready));
                         }});
                 }
             }catch(Exception ex){error=true;}
@@ -226,7 +226,7 @@ final class AudioLibrary extends Dialog {
                 if(isShowing()){
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     reload();
-                    n.message(canceled?"Progress saved":failed?"Stopped. Check storage or try another voice.":"Audiobook saved");
+                    n.message(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
                 }
             });
         });
@@ -249,7 +249,7 @@ final class AudioLibrary extends Dialog {
             n.engine.stop();
             if(pending!=null)pending.done.countDown();
         }
-        make.setText("Finishing sentence…");
+        make.setText(Ui.s(R.string.ui_finishing_sentence));
     }
     public void dismiss(){
         if(running)cancelJob();

@@ -15,7 +15,6 @@ final class BookSource {
     }
     boolean wiki(){return id.startsWith("ws:");}
     boolean included(){return id.equals("4507")||id.equals("1661")||id.equals("23");}
-    static final String[] shelves={"Starter books","Self-help","Memoirs","Stories","Ideas"};
     static final String[] picks={"4507 23 1661","4507 2274 2680 1570 16317 8581 368 59844 205",
         "23 148 2376 2397 2010 17976 245 7452 408",
         "1661 35 1184 84 1342 11 36 174 345 2701 98 120 43 2600 5200 2814 1727 1260 76 74 1400 2591 55 46 28054 215 996 2000 236 514 4217 7849",
