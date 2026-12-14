@@ -36,7 +36,7 @@ final class DictionaryScreen extends FolioScreen {
         r.flex(head,r.label(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),26,INK,true));
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         codes=Languages.dictionaryCodes();language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));
-        String lang=r.n==null||r.n.id==null?"":r.n.language(r.n.id);
+        String lang=r.n==null||r.n.id==null?"":Locale.forLanguageTag(r.n.language(r.n.id)).getLanguage();
         language.setSelection(Languages.preferredIndex(codes,initial==null||initial.isEmpty()?Ui.phone().getLanguage():lang));
         root.addView(language,-1,r.dp(54));
         download=r.actionButton(tr("Download offline dictionary","Descargar diccionario sin conexión","Descarcă dicționar offline","Télécharger le dictionnaire hors ligne"),()->LanguageResources.offerDictionary(r,codes.get(language.getSelectedItemPosition())),false);root.addView(download,-1,-2);
@@ -69,25 +69,16 @@ final class DictionaryScreen extends FolioScreen {
         r.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);
         status.setText(tr("Searching…","Buscando…","Se caută…","Recherche…"));answer.setText("");source.setVisibility(View.GONE);saveWord.setVisibility(View.GONE);
         worker.execute(()->{
-            String result=null;boolean offline=false;String error=null;
-            File dir=new File(r.getApplicationContext().getFilesDir(),"dictionary");
-            File file=new File(dir,java.util.UUID.nameUUIDFromBytes((lang+"\n"+word).getBytes(StandardCharsets.UTF_8))+".txt");
-            try{
-                result=DictionaryPack.lookup(r,lang,word);offline=result!=null;
-                if(result==null&&file.isFile()&&file.length()<=100000){try{result=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);if(result.trim().isEmpty())result=null;else offline=true;}catch(IOException ignored){}}
-                if(result==null)result=fetch(lang,word);
-                if(result==null&&!word.equals(word.toLowerCase(Locale.ROOT)))result=fetch(lang,word.toLowerCase(Locale.ROOT));
-                if(result!=null&&!offline){try{dir.mkdirs();File temp=File.createTempFile("entry-",".tmp",dir);try{Files.write(temp.toPath(),result.getBytes(StandardCharsets.UTF_8));Files.move(temp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}finally{temp.delete();}}catch(IOException ignored){}}
-            }catch(Exception e){
-                try{if(file.isFile()){result=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);offline=true;}}catch(IOException ignored){}
-                if(result==null)error=tr("Could not connect. Check your internet.","No se pudo conectar. Comprueba internet.","Verifică internetul.","Vérifiez votre connexion.");
-            }
-            String text=result,problem=error;boolean cached=offline;
+            WordLookup.Result result=null;String error=null;
+            try{result=WordLookup.find(r.getApplicationContext(),lang,word);}
+            catch(Exception e){error=tr("Could not connect. Check your internet.","No se pudo conectar. Comprueba internet.","Verifică internetul.","Vérifiez votre connexion.");}
+            String text=result==null?null:result.text,problem=error;boolean cached=result!=null&&result.offline;
+            String entry=result==null?word:result.sourceWord;
             r.runOnUiThread(()->{
                 if(!isShowing()||token!=generation||r.isDestroyed())return;
                 if(text==null){status.setText(problem!=null?problem:tr("No entry found in this language. Try the base form or another language.","No se encontró una entrada. Prueba la forma básica u otro idioma.","Nu s-a găsit cuvântul.","Aucune entrée. Essayez une autre forme."));return;}
                 status.setText(cached?tr("Offline entry","Entrada sin conexión","Intrare offline","Entrée hors ligne"):"Wiktionary · "+lang.toUpperCase(Locale.ROOT));refreshDownload();
-                answer.setText(text);saveWord.setVisibility(View.VISIBLE);saveWord.setOnClickListener(v->VocabularyScreen.save(r,lang,word,text));source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,url));
+                answer.setText(text);saveWord.setVisibility(View.VISIBLE);saveWord.setOnClickListener(v->VocabularyScreen.save(r,lang,word,text));source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,"https://"+lang+".wiktionary.org/wiki/"+android.net.Uri.encode(entry)));
             });
         });
     }
