@@ -69,6 +69,7 @@ final class VoicePacks {
             try(FileOutputStream out=new FileOutputStream(temp)){
                 byte[] bytes=new byte[65536];
                 for(int n;(n=in.read(bytes))!=-1;){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                     read+=n;
                     if(read>size(id))throw new IOException("Voice file exceeds expected size");
                     md.update(bytes,0,n);out.write(bytes,0,n);
@@ -80,6 +81,7 @@ final class VoicePacks {
             StringBuilder hash=new StringBuilder();
             for(byte b:md.digest())hash.append(Integer.toHexString(256+(b&255)).substring(1));
             if(read!=size(id) || !sha(id).contentEquals(hash))throw new IOException("Voice file incomplete or changed");
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             Files.move(temp.toPath(),file(dir,id).toPath(),StandardCopyOption.ATOMIC_MOVE);
         }finally{temp.delete();}
     }
