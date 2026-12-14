@@ -359,7 +359,7 @@ final class Discover extends FolioScreen {
         if(known!=null){dismiss();r.openReader();n.open(known);return;}
         DownloadWork.book(r,b);
         n.message(Reader.tr("Download added. You can leave Folio.","Descarga añadida.","Descărcare adăugată.","Téléchargement ajouté."));
-        dismiss();r.downloads();
+        r.downloads();
     }
     public void dismiss(){
         revision++;
