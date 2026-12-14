@@ -168,7 +168,7 @@ final class VoicePicker extends FolioScreen {
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         languageButton.setText(tr("Language: ","Idioma: ","Limbă: ","Langue : ")+languageLabel(languageFilter)+" ▾");
         favoritesButton.setText((favoritesOnly?"★ ":"☆ ")+tr("Favorites","Favoritas","Favorite","Favoris"));
-        favoritesButton.setSelected(favoritesOnly);favoritesButton.setBackground(r.round(favoritesOnly?(GlassUI.enabled()?GlassUI.TINT:0xffffe7d7):MINT,20));
+        favoritesButton.setSelected(favoritesOnly);favoritesButton.setBackground(r.round(favoritesOnly?(GlassUI.enabled()?GlassUI.tint():0xffffe7d7):MINT,20));
         if(!phone){
             for(int id:new int[]{3,16,21,26,2,14,22,24,101,100,102,103}){
                 String region=id==103?Ui.s(R.string.ui_romanian_rom_n):id>=100?Ui.s(R.string.ui_spanish_spain_espa_a):id<20?Ui.s(R.string.ui_english_united_states):Ui.s(R.string.ui_english_united_kingdom);
@@ -364,7 +364,7 @@ final class VoicePicker extends FolioScreen {
         for(Map.Entry<View,String> item:options.entrySet()){
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
-            android.graphics.drawable.GradientDrawable bg=GlassUI.enabled()&&picked?GlassUI.gradient(r,24,0xfff6fcf6,0xffd9ebdd):r.round(picked?0xffffe7d7:Color.WHITE,20);bg.setStroke(r.dp(picked?2:1),picked?(GlassUI.enabled()?GlassUI.GREEN:ORANGE):0xffdfe2e4);row.setBackground(bg);if(GlassUI.enabled())row.setElevation(r.dp(2));
+            android.graphics.drawable.GradientDrawable bg=picked?GlassUI.gradient(r,GlassUI.radius(Themes.current(),24),0xfffdfdfd,GlassUI.tint()):r.round(Color.WHITE,20);bg.setStroke(r.dp(picked?2:1),picked?GlassUI.accent():0xffdfe2e4);row.setBackground(bg);if(GlassUI.shadows())row.setElevation(r.dp(2));
             View check=row.findViewWithTag("selected-check");if(check!=null)check.setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
