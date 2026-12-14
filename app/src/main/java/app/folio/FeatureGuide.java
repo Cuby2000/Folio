@@ -45,6 +45,8 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("simple","Settings","Simple mode","Use a shorter home screen with large buttons. Switch back any time.","older accessible easy advanced",r::interfaceMode));
         a.add(new Feature("storage","Offline","Storage","Review local storage used by Folio resources.","space memory storage",r::storageSummary));
         a.add(new Feature("vocabulary","Languages","Vocabulary notebook","Review words saved from the dictionary.","saved vocabulary definitions",r::vocabulary));
+        a.add(new Feature("shortcuts","Settings","Customize home shortcuts","Choose the features you want at the top of Home.","personalize shortcuts",r::customizeShortcuts));
+        a.add(new Feature("backup","Settings","Export backup","Save a copy of books, notes, vocabulary and reading settings to a ZIP file.","backup export save files",r::backup));
         return a;
     }
     @Override protected void onCreate(Bundle b){
@@ -60,7 +62,7 @@ final class FeatureGuide extends FolioScreen {
     LinearLayout base(String title){
         LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(18),i.top+r.dp(12),i.right+r.dp(18),i.bottom+r.dp(12));return in;});
-        LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label(title,25,INK,true));head.addView(r.actionButton(intro?"Skip":"Back",this::dismiss,false));setContentView(root);return root;
+        LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label(title,25,INK,true));head.addView(r.actionButton(intro?"Skip":"Back",()->{if(intro)Ui.prefs().edit().putBoolean("guideSeen",true).apply();dismiss();},false));setContentView(root);return root;
     }
     void render(){
         rows.removeAllViews();String q=BookSource.norm(search.getText().toString().trim()).replaceAll("[^\\p{L}\\p{N} ]"," ");
@@ -69,12 +71,20 @@ final class FeatureGuide extends FolioScreen {
         List<Feature> found=new ArrayList<>();List<Feature> catalog=features(r);
         for(Feature f:catalog)if(terms.isEmpty()||f.matches(String.join(" ",terms)))found.add(f);
         if(found.isEmpty())for(Feature f:catalog)for(String term:terms)if(f.matches(term)){found.add(f);break;}
+        if(!q.isEmpty()&&r.n!=null){
+            for(String key:r.n.books.getAll().keySet()){String title=r.n.books.getString(key,"");if(BookSource.norm(title).contains(q))found.add(new Feature("book:"+key,"Your library",title,"Open this saved book.","",()->{r.openReader();r.n.open(key);}));}
+            if(r.notes!=null&&r.notes.ready)for(NoteStore.Entry note:r.notes.entries)if(note.matches(q))found.add(new Feature("note:"+note.key(),"Your notes",r.notes.title(note),note.text.isEmpty()?note.quote:note.text.substring(0,Math.min(160,note.text.length())),"",()->{r.notes.open(Notebook.LIST);if(r.notes.isShowing())r.notes.edit(note,true);}));
+            String word=search.getText().toString().trim();
+            if(word.length()<=80)found.add(new Feature("define-query","Dictionary","Define "+word,"Look up this word in your selected dictionary.","",()->r.dictionary(word)));
+            found.add(new Feature("discover-query","Discover","Search catalogs for "+word,"Search book titles and authors online.","",()->r.discover(word)));
+            found.add(new Feature("voice-query","Voices","Search voices for "+word,"Filter the narrator catalog by name, region or language.","",()->r.findVoices(word)));
+        }
         if(found.isEmpty()){rows.addView(r.label("No matching feature. Try a word such as download, voice, notes or translate.",16,MUTED,false));return;}
         Set<String> tried=Ui.prefs().getStringSet("featuresTried",Collections.emptySet());
         for(Feature f:found){
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,15));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(9);rows.addView(card,lp);
             card.addView(r.label(f.group+(tried.contains(f.id)?" · Opened":""),13,MUTED,false));card.addView(r.label(f.title,20,INK,true));card.addView(r.label(f.description,16,INK,false));
-            card.addView(r.actionButton("Try it now",()->launch(f),false),-1,-2);
+            LinearLayout actions=r.box(false);card.addView(actions,-1,-2);r.flex(actions,r.actionButton("Try it now",()->launch(f),false));r.flex(actions,r.actionButton("Read aloud",()->r.pronounceInLanguage(f.title+". "+f.description,Locale.ENGLISH),false));
         }
     }
     void launch(Feature f){
@@ -87,6 +97,7 @@ final class FeatureGuide extends FolioScreen {
         Feature chosen=a.get(0);for(Feature f:a)if(f.id.equals(ids[step]))chosen=f;final Feature f=chosen;
         root.addView(r.label((step+1)+" / "+ids.length,16,MUTED,true));
         root.addView(r.label(f.title,29,INK,true));TextView description=r.label(f.description,21,INK,false);r.pad(description,0,18);root.addView(description,-1,-2);
+        root.addView(r.actionButton("Read instructions aloud",()->r.pronounceInLanguage(f.title+". "+f.description,Locale.ENGLISH),false),-1,-2);
         root.addView(r.actionButton("Try it now",()->launch(f),false),-1,-2);
         LinearLayout buttons=r.box(false);root.addView(buttons,-1,-2);
         TextView back=r.actionButton("Previous",()->{step--;tutorial();},false);back.setEnabled(step>0);r.flex(buttons,back);
