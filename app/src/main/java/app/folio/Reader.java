@@ -134,10 +134,15 @@ public class Reader extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
         scroll.setOnTouchListener((v,e)->{
-            if(e.getAction()==MotionEvent.ACTION_MOVE && n!=null && n.playing){
-                tracking=false;follow.setVisibility(View.VISIBLE);
+            if(e.getActionMasked()==MotionEvent.ACTION_MOVE && n!=null){
+                tracking=false;
+                if(n.playing){manualReadingScroll=false;follow.setVisibility(View.VISIBLE);}
+                else if(n.archive==null&&!ink.drawing){manualReadingScroll=true;queueReadingCheckpoint();}
             }
             return false;
+        });
+        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
+            if(manualReadingScroll&&y!=oldY)queueReadingCheckpoint();
         });
         LinearLayout panel=box(true);readerPanel=panel;GlassUI.floatBar(this,panel);pad(panel,20,10);
         LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));root.addView(panel,floating);
@@ -163,7 +168,7 @@ public class Reader extends Activity {
             if(n.playing)n.pause();
             else if(n.castEnabled()&&!n.castReady())confirmCastDownload(n.castLang());
             else if(!n.castEnabled()&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
-            else{track();n.play();center();}
+            else{saveVisibleReading();track();n.play();center();}
         },true);flex(controls,playLabel);
         controls.addView(new Space(this),dp(8),1);
         flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
@@ -205,7 +210,28 @@ public class Reader extends Activity {
         if(n!=null)n.update=null;
         unbindService(connection);super.onDestroy();
     }
-    void track(){tracking=true;follow.setVisibility(View.GONE);}
+    // Save silent reading independently of programmatic scrolling and audio following.
+    boolean manualReadingScroll;
+    final Runnable readingCheckpoint=this::saveVisibleReading;
+    void queueReadingCheckpoint(){
+        scroll.removeCallbacks(readingCheckpoint);
+        scroll.postDelayed(readingCheckpoint,180);
+    }
+    void saveVisibleReading(){
+        if(scroll==null)return;
+        scroll.removeCallbacks(readingCheckpoint);
+        if(!manualReadingScroll||showingHome||n==null||n.loading||n.playing||n.making||n.archive!=null||
+            !Objects.equals(shown,n.id)||rows.isEmpty()||page<0)return;
+        int line=scroll.getScrollY()+dp(12),visible=0;
+        for(int i=0;i<rows.size();i++){
+            View row=rows.get(i);View outer=row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+            visible=i;
+            if(outer.getBottom()>line)break;
+        }
+        int index=Math.min(n.lines.size()-1,page*PAGE+visible);
+        if(index!=n.pos)n.seek(index);
+    }
+    void track(){manualReadingScroll=false;if(scroll!=null)scroll.removeCallbacks(readingCheckpoint);tracking=true;follow.setVisibility(View.GONE);}
     void jump(int i){if(n!=null){track();n.seek(i);center();}}
     void progress(int i){
         int count=n.lines.size();
@@ -232,7 +258,8 @@ public class Reader extends Activity {
         if(n.castDownloading)counter.setText(n.castStatus);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(voiceLabel);
-        if(!n.id.equals(shown)||page!=n.pos/PAGE){
+        boolean reopening=!n.id.equals(shown);
+        if(reopening||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();notes.refresh();
         }
         if(wordSelection!=null)return;
@@ -248,8 +275,19 @@ public class Reader extends Activity {
         if(n.end>n.start && n.start>=0 && n.end<=s.length())
             s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
-        if(tracking && (changed || n.end>0))center();
+        if(reopening&&!n.playing&&n.archive==null)restoreReadingPosition();
+        else if(tracking && (changed || n.end>0))center();
         notes.follow();
+    }
+    void restoreReadingPosition(){
+        final String book=n.id;final int at=n.pos;
+        scroll.post(()->{
+            if(n==null||n.loading||n.playing||!book.equals(n.id)||n.pos!=at||manualReadingScroll||
+                at/PAGE!=page||at%PAGE>=rows.size())return;
+            if(at==0){scroll.scrollTo(0,0);return;}
+            View row=rows.get(at%PAGE);View outer=row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+            scroll.scrollTo(0,Math.max(0,outer.getTop()-dp(12)));
+        });
     }
     void center(){
         scroll.post(()->{
@@ -275,6 +313,7 @@ public class Reader extends Activity {
         showHomeNow();
     }
     private void showHomeNow(){
+        saveVisibleReading();manualReadingScroll=false;
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
         if(wordSelection!=null)wordSelection.finish();
         if(ink!=null&&ink.drawing)ink.setDrawing(false);
@@ -634,7 +673,7 @@ public class Reader extends Activity {
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
-            t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
+            t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
             installWordSelection(t,index);
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
@@ -711,7 +750,7 @@ public class Reader extends Activity {
         openReader();picker=new VoicePicker(this,n);
         picker.show();
     }
-    protected void onPause(){notes.flush();super.onPause();}
+    protected void onPause(){saveVisibleReading();notes.flush();super.onPause();}
     protected void onStop(){
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();

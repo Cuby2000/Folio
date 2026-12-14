@@ -96,14 +96,10 @@ final class DictionaryScreen extends FolioScreen {
             String nativeName=Locale.forLanguageTag(lang).getDisplayLanguage(Locale.forLanguageTag(lang)).toLowerCase(Locale.ROOT);
             if(heading.equals(nativeName)||(lang.equals("es")&&heading.equals("castellano"))){section=s.getString("index");break;}
         }
-        // Edition layouts vary; when a native-language heading is absent, show the entry as published rather than invent a definition.
         JSONObject response=new JSONObject(BookSource.get(api+"&prop=text"+(section==null?"":"&section="+BookSource.encode(section)),2000000,15000));
         if(response.has("error"))return null;
         String html=response.getJSONObject("parse").getString("text");
-        html=html.replaceAll("(?is)<(script|style|table)[^>]*>.*?</\\1>","").replaceAll("(?is)<sup[^>]*>.*?</sup>","");
-        String text=Html.fromHtml(html,Html.FROM_HTML_MODE_LEGACY).toString().replaceAll("\\n{3,}","\n\n").trim();
-        if(text.isEmpty())return null;
-        return text.substring(0,Math.min(text.length(),24000));
+        return DefinitionParser.parse(html,lang,section!=null);
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&download!=null)refreshDownload();}
     @Override public void dismiss(){generation++;worker.shutdownNow();super.dismiss();}

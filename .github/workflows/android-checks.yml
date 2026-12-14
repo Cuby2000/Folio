@@ -80,6 +80,12 @@ jobs:
           curl --fail --location --retry 2 --max-time 30 -A 'Folio Android (https://github.com/Cuby2000/Folio)' 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Still_Life_with_an_Open_Book_by_Jan_Vermeulen.jpg' -o /tmp/folio-openbook.jpg && python3 -c "from PIL import Image; im=Image.open('/tmp/folio-openbook.jpg'); im.thumbnail((1000,1000)); im.convert('RGB').save('app/src/main/assets/visual/default-openbook.jpg', quality=85)" || echo 'Artwork unavailable at build time; Folio downloads it on first launch.'
       - name: Compile Android APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Definition extraction regression tests
+        run: |
+          JAR="$(find ~/.gradle/caches/modules-2/files-2.1/org.jsoup/jsoup/1.18.3 -name 'jsoup-1.18.3.jar' | head -1)"
+          test -f "$JAR"
+          javac -cp "$JAR" -d /tmp/folio-tests app/src/main/java/app/folio/DefinitionParser.java tests/DefinitionTest.java
+          java -cp "/tmp/folio-tests:$JAR" app.folio.DefinitionTest
       - name: Verify actual Android installer
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk

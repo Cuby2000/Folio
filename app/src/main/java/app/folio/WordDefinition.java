@@ -19,7 +19,7 @@ final class WordDefinition {
         String bookLang=r.n==null||r.n.id==null?"":Locale.forLanguageTag(r.n.language(r.n.id)).getLanguage();
         language.setSelection(Languages.preferredIndex(codes,bookLang));panel.addView(language,-1,r.dp(50));
         status=r.label("",14,MUTED,true);r.pad(status,0,7);panel.addView(status,-1,-2);
-        answer=r.label("",19,INK,false);answer.setTextIsSelectable(true);answer.setLineSpacing(r.dp(3),1.08f);answer.setMaxLines(12);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(answer,-1,-2);
+        answer=r.label("",19,INK,false);answer.setTextIsSelectable(true);answer.setLineSpacing(r.dp(3),1.08f);ScrollView definitions=new ScrollView(r);definitions.setFillViewport(false);definitions.addView(answer,-1,-2);panel.addView(definitions,new LinearLayout.LayoutParams(-1,r.dp(180)));
         LinearLayout actions=r.box(false);panel.addView(actions,-1,-2);
         r.flex(actions,r.actionButton(tr("Pronounce","Pronunciar","Pronunță","Prononcer"),()->r.pronounceInLanguage(word,Locale.forLanguageTag(codes.get(language.getSelectedItemPosition()))),false));
         save=r.actionButton(tr("Save word","Guardar","Salvează","Enregistrer"),()->{},false);r.flex(actions,save);save.setEnabled(false);
@@ -48,8 +48,7 @@ final class WordDefinition {
                 if(closed||ticket!=generation||r.isDestroyed())return;
                 if(found==null){status.setText(problem!=null?problem:tr("No definition found","No se encontró una definición","Nicio definiție găsită","Aucune définition trouvée"));answer.setText(tr("Try the base form of the word or a different language in the full dictionary.","Prueba otra forma o idioma.","Încearcă forma de bază sau altă limbă.","Essayez une autre forme ou langue."));return;}
                 status.setText(Languages.label(code)+" · "+(found.offline?tr("Offline","Sin conexión","Offline","Hors ligne"):"Wiktionary")+" · CC BY-SA");
-                String text=found.text;int max=Math.min(text.length(),1600);
-                answer.setText(text.substring(0,max)+(max<text.length()?"…":""));save.setEnabled(true);save.setOnClickListener(v->VocabularyScreen.save(r,code,word,found.text));
+                answer.setText(found.text);save.setEnabled(true);save.setOnClickListener(v->VocabularyScreen.save(r,code,word,found.text));
             });
         });
     }

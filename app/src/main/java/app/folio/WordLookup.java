@@ -18,7 +18,7 @@ final class WordLookup {
     }
     static boolean valid(String word){return word.length()<=80&&word.matches("[\\p{L}\\p{M}][\\p{L}\\p{M}’' -]*");}
     static File cache(Context context,String lang,String word){
-        String key=lang+"\n"+word;
+        String key="definition-v2\n"+lang+"\n"+word;
         return new File(new File(context.getFilesDir(),"dictionary"),UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8))+".txt");
     }
     static String cached(Context c,String lang,String word){

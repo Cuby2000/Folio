@@ -228,7 +228,7 @@ public class Narrator extends Service {
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+Neural.displayRecordingName(rec.voice);
                     lines=parts;
-                    pos=Math.min(parts.size()-1,prefs.getInt(key,0));
+                    pos=Math.max(0,Math.min(parts.size()-1,prefs.getInt(key,0)));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
                     int defaultVoice=Ui.preferredVoice();
