@@ -16,7 +16,7 @@ import static app.folio.Reader.*;
  * Only the requested word is sent to the service, never the surrounding note or book. */
 final class DictionaryScreen extends FolioScreen {
     final Reader r;
-    final String initial;
+    final String initial,preferredLanguage;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     EditText field;
     Spinner language;
@@ -24,7 +24,8 @@ final class DictionaryScreen extends FolioScreen {
     TextView download;
     TextView answer,status,source,saveWord;
     int generation;
-    DictionaryScreen(Reader r,String initial){super(r);this.r=r;this.initial=initial;}
+    DictionaryScreen(Reader r,String initial){this(r,initial,null);}
+    DictionaryScreen(Reader r,String initial,String preferredLanguage){super(r);this.r=r;this.initial=initial;this.preferredLanguage=preferredLanguage;}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         LinearLayout root=r.box(true);r.pad(root,18,12);root.setBackgroundColor(PAPER);
@@ -37,7 +38,7 @@ final class DictionaryScreen extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         codes=Languages.dictionaryCodes();language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));
         String lang=r.n==null||r.n.id==null?"":Locale.forLanguageTag(r.n.language(r.n.id)).getLanguage();
-        language.setSelection(Languages.preferredIndex(codes,initial==null||initial.isEmpty()?Ui.phone().getLanguage():lang));
+        language.setSelection(Languages.preferredIndex(codes,preferredLanguage!=null?preferredLanguage:initial==null||initial.isEmpty()?Ui.phone().getLanguage():lang));
         root.addView(language,-1,r.dp(54));
         download=r.actionButton(tr("Download offline dictionary","Descargar diccionario sin conexión","Descarcă dicționar offline","Télécharger le dictionnaire hors ligne"),()->LanguageResources.offerDictionary(r,codes.get(language.getSelectedItemPosition())),false);root.addView(download,-1,-2);
         language.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){refreshDownload();}public void onNothingSelected(AdapterView<?> p){}});refreshDownload();
