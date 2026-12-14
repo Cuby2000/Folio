@@ -51,6 +51,9 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("trouble-download","Troubleshooting","Downloads not working?","Open Downloads, check your connection and free storage, then retry a failed item. Android may pause background work.","download error stuck failed network",r::downloads));
         a.add(new Feature("trouble-audio","Troubleshooting","Cannot hear a book?","Check media volume, choose an installed narrator and tap Play. Phone voices depend on Android speech settings.","sound audio not working voice",r::voices));
         a.add(new Feature("trouble-translate","Troubleshooting","Translation is not ready?","Check the source and target languages and download models from Language resources. Reopen the translation screen to resume interrupted translation.","translation error failed offline",r::languageResources));
+        a.add(new Feature("pdf","Reading","Original PDF","View original pages with figures and formulas for PDFs imported with the updated app.","pdf diagrams original pages",r::originalPdf));
+        a.add(new Feature("study","Study","Study this book","Search passages, extract key sentences and practice recall. Results quote the source text rather than generating an answer.","research summary study quiz questions",()->new StudyScreen(r).show()));
+        a.add(new Feature("diagnostics","Settings","Diagnostics","Copy a local diagnostic report when something fails.","crash report error",()->Diagnostics.show(r)));
         a.add(new Feature("backup","Settings","Backup and restore","Export books, notes and vocabulary or import missing items from a backup without overwriting existing content.","backup export save files",r::backup));
         return a;
     }
