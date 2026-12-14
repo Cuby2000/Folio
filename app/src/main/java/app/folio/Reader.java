@@ -102,7 +102,7 @@ public class Reader extends Activity {
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
-        getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
+        getWindow().setStatusBarColor(Themes.current().start);getWindow().setNavigationBarColor(Themes.current().end);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         navigationRoot=new FrameLayout(this);navigationRoot.setBackground(GlassUI.backdrop(this));
         LinearLayout root=box(true);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
@@ -175,6 +175,7 @@ public class Reader extends Activity {
     FolioSheet importProgress;
     protected void onDestroy(){
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
+        if(themeStudio!=null&&themeStudio.isShowing())themeStudio.dismiss();
         if(guide!=null&&guide.isShowing())guide.dismiss();
         if(vocabularyScreen!=null&&vocabularyScreen.isShowing())vocabularyScreen.dismiss();
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
@@ -364,10 +365,8 @@ public class Reader extends Activity {
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
     void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.speaker>=0&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();else n.play();}
-    void interfaceStyle(){
-        boolean glass=GlassUI.enabled();new FolioSheet.Builder(this).setTitle(tr("Interface appearance","Apariencia de la interfaz","Aspectul interfeței","Apparence de l’interface"))
-            .setSingleChoiceItems(new String[]{tr("Glass — soft translucent surfaces","Cristal — superficies translúcidas","Sticlă — suprafețe translucide","Verre — surfaces translucides"),tr("Classic — solid, high contrast","Clásico — sólido y contrastado","Clasic — contrast ridicat","Classique — opaque et contrasté")},glass?0:1,(d,i)->{Ui.prefs().edit().putBoolean("glassInterface",i==0).apply();recreate();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-    }
+    ThemeStudio themeStudio;
+    void interfaceStyle(){if(themeStudio!=null&&themeStudio.isShowing())return;themeStudio=new ThemeStudio(this);themeStudio.show();}
     void interfaceMode(){
         boolean simple=Ui.prefs().getBoolean("simpleHome",false);
         new FolioSheet.Builder(this).setTitle("Interface mode").setSingleChoiceItems(new String[]{"Simple — larger buttons","Full — all shortcuts"},simple?0:1,(d,i)->{
@@ -434,11 +433,11 @@ public class Reader extends Activity {
         for(int i=0;i<names.length;i++){
             final int dest=i;boolean chosen=i==active;
             LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(60));
-            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.enabled()?GlassUI.gradient(this,22,0xfff4fbf5,0xffd0e7d6):round(MINT,16)));
+            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
             else item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24245843),null,GlassUI.solid(this,Color.WHITE,20)));
-            Icons icon=new Icons(this,symbols[i],chosen&&GlassUI.enabled()?GlassUI.GREEN:INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            Icons icon=new Icons(this,symbols[i],chosen?GlassUI.accent():INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             item.addView(icon,dp(27),dp(27));
-            TextView caption=label(names[i],12,chosen&&GlassUI.enabled()?GlassUI.DEEP:INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
+            TextView caption=label(names[i],12,chosen?GlassUI.deep():INK,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
                 close.run();showHomeNow();switch(dest){case 1:library();break;case 2:discover("");break;case 3:notes.open(Notebook.LIST);break;case 4:moreMenu();break;default:break;}
@@ -467,7 +466,7 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Interface appearance","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Theme studio","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
         Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::interfaceStyle,this::customizeShortcuts,this::bookTrash,this::backup,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
