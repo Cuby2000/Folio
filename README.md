@@ -4,6 +4,16 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Accessibility update (source branch; not yet a published APK)
+
+The app opens a labeled menu when a new reading session is ready (ongoing playback is not interrupted). The menu remains available at the top of the reader. **Voices** opens the downloaded list when the current narrator is installed. Filter by language, search words without accents, star favorites, and browse or preview individual speakers in large downloaded collections. Previews do not change the selected narrator; **Use** confirms it. Preview text is in the selected language where available. Favorites for multi-speaker collections are stored by pack.
+
+The Spanish Sharvard voices now display **Sol** (male, speaker 0, Folio ID 100) and **Luna** (female, speaker 1, Folio ID 101), as specified in the [upstream model card](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/sharvard/medium/MODEL_CARD). Existing recording keys and speaker IDs are intentionally unchanged. Unknown speaker genders are not guessed.
+
+**Text and paper** offers the bundled Source Serif 4 and DM Sans fonts plus built-in Android serif, sans and monospace, text size and an optional offline paper texture. **Translate & read** opens the translated version in the reader while preserving the source, and **Original text** returns to the source. **Discover → Sources** offers browser shortcuts to Standard Ebooks, ManyBooks, Open Library, Europe PMC and arXiv. Other languages opens an Open Library edition search. External authorized downloads can be imported through Folio's existing document picker; these additional providers are not yet direct-download integrations.
+
+This branch needs an Android build and device testing before release. Existing signed APK downloads below are unchanged.
+
 ## Discover and settings in Folio 1.9
 
 Folio opens directly in the reader. To import a folder or multiple documents, tap the **sliders → Import documents**. The **+** menu still lets you open a single file, paste text or discover books.
