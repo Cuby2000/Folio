@@ -48,6 +48,7 @@ final class BackupTools {
             }
             File root=c.getFilesDir();File[] notes=new File(root,"notes").listFiles((d,n)->n.endsWith(".note"));
             if(notes!=null)for(File note:notes)add(zip,note,"notes/"+note.getName());
+            File[] removed=new File(root,"notes/trash").listFiles((d,n)->n.endsWith(".note"));if(removed!=null)for(File note:removed)add(zip,note,"notes/trash/"+note.getName());
             Set<String> bookIds=new HashSet<>(c.getSharedPreferences("books",0).getAll().keySet());bookIds.addAll(c.getSharedPreferences("bookTrash",0).getAll().keySet());
             if(books)for(String id:bookIds)if(id.matches("[0-9a-fA-F-]{36}")){
                 File book=new File(root,id);if(book.isFile())add(zip,book,"books/"+id+".txt");
