@@ -5,7 +5,7 @@ import java.util.*;
 import org.json.*;
 
 final class OnlineCatalog {
-    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv","Internet Archive · public domain","Unglue.it · free ebooks","OAPEN · open access","DOAB · open access"};
+    static final String[] NAMES={"Project Gutenberg","Wikisource","Europe PMC","Open Library","Standard Ebooks · new releases","arXiv","Internet Archive · public domain","Unglue.it · free ebooks","OAPEN · open access","DOAB · open access","Textos.info · Spanish","Ebooks libres et gratuits · French"};
     static final String[] WIKI_LANGS={"en","es","ro","fr","de","it","pt","ar","ru","zh","ja","nl","sv","pl","el","uk","fa","he","ca","fi","tr","hu"};
     static final class Page {
         final List<BookSource> books;final String next;
@@ -54,6 +54,7 @@ final class OnlineCatalog {
         if(source==5)return ArxivCatalog.search(query,cursor);
         if(source==6)return ExtraCatalog.archive(query,language,cursor);
         if(source==7)return ExtraCatalog.unglue(query,cursor);
+        if(source==10||source==11)return PublicOpds.search(source,query,language,cursor);
         throw new IOException("Unknown catalog");
     }
 }

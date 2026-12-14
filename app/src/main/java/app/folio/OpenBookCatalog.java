@@ -96,6 +96,7 @@ final class OpenBookCatalog {
     static String save(Context c,BookSource book)throws Exception{
         String link;
         if(book.id.startsWith("ug:"))link=resolveUnglue(book.id.substring(3));
+        else if(book.id.startsWith("ti:")||book.id.startsWith("elg:"))link=PublicOpds.download(book.id);
         else{
             String encoded=book.id.substring(book.id.indexOf(':')+1);
             String location=new String(android.util.Base64.decode(encoded,android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING),StandardCharsets.UTF_8);

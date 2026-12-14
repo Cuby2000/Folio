@@ -11,7 +11,7 @@ import static app.folio.Reader.*;
 
 /** Browse complete available result pages, without loading a whole remote catalog at once. */
 final class OnlineLibrary extends FolioScreen {
-    final Reader r;ExecutorService executor=Executors.newFixedThreadPool(10);
+    final Reader r;ExecutorService executor=Executors.newFixedThreadPool(12);
     final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     Runnable deadline;ProgressBar spinner;List<BookSource> localMatches;
     int source=-1,revision;String language="",query="",cursor="";boolean loading,closed;
@@ -45,7 +45,7 @@ final class OnlineLibrary extends FolioScreen {
     }
     void cancelRequest(){
         if(deadline!=null){main.removeCallbacks(deadline);deadline=null;}
-        for(Future<?> f:tasks)f.cancel(true);tasks.clear();executor.shutdownNow();executor=Executors.newFixedThreadPool(10);
+        for(Future<?> f:tasks)f.cancel(true);tasks.clear();executor.shutdownNow();executor=Executors.newFixedThreadPool(12);
         if(spinner!=null)spinner.setVisibility(View.GONE);
     }
     void load(boolean initial){
