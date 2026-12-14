@@ -4,6 +4,10 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Dictionary integrated into the reader (unreleased)
+
+Press and hold a word in the book text, adjust the native Android selection handles, and choose Dictionary. A readable bottom sheet opens without navigating away from the book, pauses narration and retains the reading position. Definitions use the book's recorded language when supported, with a language selector for corrections. Pronounce, Save word, Full definition and offline dictionary download options are available. The full dictionary and inline sheet share a local-first lookup path: downloaded dictionary, cached entries (including lowercase variants), then Wiktionary. Native selection also supports translation, sentence notes/highlights and copy. This applies to reflowed reader text, not the bitmap-based original PDF viewer. Device selection behavior and remote lookups still need verification.
+
 ## Live glass navigation (unreleased)
 
 The earlier glass theme used mostly gradients and solid tints. The new Android-native LiquidSurface material samples only the scrolling sibling behind floating navigation and playback controls, downscales and blurs the sampled pixels, adds a subtle magnified rim and directional specular highlight, and leaves text/icons sharp. Home, Library, Discover, Notes and the reading playback bar overlay their scrolling content; bottom padding keeps the last item reachable. Capture is local, bounded, rate-limited and discarded, never recorded or uploaded. Press animations honor Android's animation setting. The default glass palette is cooler and more translucent, and Home includes a larger current book cover, side-by-side actions and fewer prominent help buttons. Theme Studio retains the option to disable live blur or use Classic.
