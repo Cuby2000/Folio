@@ -32,6 +32,8 @@ final class HomeScreen extends LinearLayout {
         space(resume,12);
         continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
         continueButton.setTextColor(INK);continueButton.setBackground(r.round(0xffffd1ad,14));resume.addView(continueButton,-1,-2);
+        space(content,12);
+        content.addView(r.actionButton(tr("Downloads","Descargas","Descărcări","Téléchargements"),r::downloads,false),-1,-2);
         heading(tr("Books and documents","Libros y documentos","Cărți și documente","Livres et documents"));
         pair(tile("Library",tr("My library","Mi biblioteca","Biblioteca mea","Ma bibliothèque"),tr("Open a saved book","Abre un libro guardado","Deschide o carte salvată","Ouvrir un livre enregistré"),r::library),
             tile("Search",tr("Find books","Buscar libros","Caută cărți","Chercher des livres"),tr("Search and download","Busca y descarga","Caută și descarcă","Rechercher et télécharger"),()->r.discover("")));
@@ -51,7 +53,9 @@ final class HomeScreen extends LinearLayout {
         refresh();
     }
     void refresh(){
-        if(r.n==null||r.n.id==null||r.n.loading)return;
+        boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
+        continueButton.setEnabled(ready);
+        if(!ready){book.setText(Ui.s(R.string.ui_opening));return;}
         String title=r.n.title==null?"":r.n.title;
         int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
         String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";
@@ -82,7 +86,7 @@ final class HomeScreen extends LinearLayout {
         TextView name=r.label(title,19,INK,true);r.pad(name,0,3);card.addView(name,-1,-2);
         TextView desc=r.label(detail,14,MUTED,false);card.addView(desc,-1,-2);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);desc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.setContentDescription(title+". "+detail);card.setFocusable(true);card.setOnClickListener(v->action.run());
+        card.setContentDescription(title+". "+detail);card.setFocusable(true);card.setOnClickListener(v->{if(r.n==null||r.n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}action.run();});
         return card;
     }
 }
