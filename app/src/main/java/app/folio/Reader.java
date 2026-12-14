@@ -541,7 +541,7 @@ public class Reader extends Activity {
         }
         new FolioSheet.Builder(this).setTitle("Fonts · available offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
-    void redrawReading(){int y=scroll.getScrollY();shown=null;show();scroll.post(()->scroll.scrollTo(0,y));}
+    void redrawReading(){int y=scroll.getScrollY();boolean following=tracking;shown=null;show();tracking=following;scroll.post(()->scroll.scrollTo(0,y));}
     void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");redrawReading();}
     void resizeReading(int delta,TextView number){
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
