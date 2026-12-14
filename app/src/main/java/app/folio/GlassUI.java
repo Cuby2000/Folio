@@ -68,5 +68,15 @@ final class GlassUI {
         }
     }
     static void floatBar(Reader r,View view){raised(r,view,30);view.setElevation(shadows()?r.dp(5):0);view.setTag(LiquidSurface.TAG);}
+    static void pressMotion(View v){
+        if(!enabled()||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        android.animation.StateListAnimator states=new android.animation.StateListAnimator();
+        android.animation.AnimatorSet down=new android.animation.AnimatorSet();
+        down.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",.97f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",.97f));down.setDuration(105);
+        android.animation.AnimatorSet up=new android.animation.AnimatorSet();
+        up.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",1f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",1f));up.setDuration(190);
+        up.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        states.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},down);states.addState(new int[]{},up);v.setStateListAnimator(states);
+    }
     static RippleDrawable ripple(Reader r,GradientDrawable background){return new RippleDrawable(ColorStateList.valueOf((accent()&0xffffff)|0x28000000),background,null);}
 }
