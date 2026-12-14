@@ -1,0 +1,108 @@
+package app.folio;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import androidx.work.*;
+import java.io.*;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+import java.util.concurrent.TimeUnit;
+
+/** Persistent, deduplicated downloads owned by WorkManager, not a screen. */
+public final class DownloadWork extends Worker {
+    static final String TAG="folio.download", CHANNEL="folio_downloads", OPEN="app.folio.DOWNLOADS";
+    static final String TITLE="title:", ITEM="item:";
+    public DownloadWork(Context c,WorkerParameters p){super(c,p);}
+    static String voiceKey(int id){return "voice:"+VoicePacks.pack(id);}
+    static String bookKey(BookSource b){return "book:"+b.id;}
+    static void voice(Context c,int id){
+        if(id<0||VoicePacks.installed(c.getNoBackupFilesDir(),id))return;
+        enqueue(c,voiceKey(id),Neural.name(id),new Data.Builder().putString("kind","voice").putInt("voice",id));
+    }
+    static void book(Context c,BookSource b){
+        enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
+            .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)));
+    }
+    static String limit(String s,int max){return s==null?"":s.substring(0,Math.min(s.length(),max));}
+    private static void enqueue(Context c,String key,String title,Data.Builder data){
+        title=limit(title,300);
+        OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(DownloadWork.class)
+            .setInputData(data.putString("title",title).build()).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title)
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
+            .keepResultsForAtLeast(7,TimeUnit.DAYS).build();
+        WorkManager.getInstance(c).enqueueUniqueWork(key,ExistingWorkPolicy.KEEP,work);
+    }
+    static String label(WorkInfo info,String prefix){
+        for(String tag:info.getTags())if(tag.startsWith(prefix))return tag.substring(prefix.length());
+        return "";
+    }
+    private int notificationId(){return 20000+(getId().hashCode()&0x3fffffff);}
+    private Notification.Builder notification(String title,String text){
+        Context c=getApplicationContext();
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Folio downloads",NotificationManager.IMPORTANCE_LOW));
+        Intent intent=new Intent(c,Reader.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent open=PendingIntent.getActivity(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title).setContentText(text).setContentIntent(open).setOnlyAlertOnce(true);
+    }
+    private ForegroundInfo foreground(String title,int p){
+        Notification n=notification(title, p<0?"Downloading…":p+"% downloaded").setOngoing(true)
+            .setProgress(100,Math.max(0,p),p<0)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Cancel",WorkManager.getInstance(getApplicationContext()).createCancelPendingIntent(getId())).build();
+        return Build.VERSION.SDK_INT>=29?new ForegroundInfo(notificationId(),n,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC):new ForegroundInfo(notificationId(),n);
+    }
+    private void progress(String title,int p){
+        if(isStopped()||Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
+        setProgressAsync(new Data.Builder().putInt("percent",p).build());
+        setForegroundAsync(foreground(title,p));
+    }
+    @Override public Result doWork(){
+        Context c=getApplicationContext();Data input=getInputData();String title=input.getString("title"),kind=input.getString("kind");
+        if(title==null)return Result.failure();
+        try{
+            setForegroundAsync(foreground(title,-1)).get(20,TimeUnit.SECONDS);
+            if(isStopped())return Result.retry();
+            String result="";
+            if("voice".equals(kind)){
+                int id=input.getInt("voice",-1);
+                if(id<0)return Result.failure();
+                VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
+                result="voice";
+            }else if("book".equals(kind)){
+                String id=input.getString("id");
+                if(id==null)return Result.failure();
+                BookSource b=new BookSource(id,title,input.getString("author"),input.getString("lang"));
+                android.content.SharedPreferences prefs=Ui.prefs();
+                String saved=prefs.getString("catalog."+id,null);
+                if(saved!=null&&c.getSharedPreferences("books",0).contains(saved)&&new File(c.getFilesDir(),saved).isFile())result=saved;
+                else{
+                    String text=b.included()?b.body(Documents.read(new GZIPInputStream(c.getAssets().open("books/"+id+".pack")),2000000)):
+                        id.startsWith("pmc:")?ResearchSource.text(b):b.wiki()?b.wikiText(c.getCacheDir()):b.gutenberg();
+                    if(isStopped()||Thread.currentThread().isInterrupted())return Result.retry();
+                    if(c.getFilesDir().getUsableSpace()<text.length()*4L+1000000L)throw new IOException("Not enough free storage");
+                    result=Documents.save(c,title,text);
+                    prefs.edit().putLong("acquired."+id,System.currentTimeMillis()).putString("catalog."+id,result)
+                        .putString("lang."+result,b.lang.split(",")[0]).commit();
+                }
+            }else return Result.failure();
+            if(isStopped())return Result.retry();
+            complete(title,"Download complete");
+            return Result.success(new Data.Builder().putString("saved",result).build());
+        }catch(Exception e){
+            if(isStopped()||e instanceof InterruptedException||e instanceof java.util.concurrent.CancellationException)return Result.retry();
+            String reason=e.getMessage()==null?"Check your connection and storage":limit(e.getMessage(),200);
+            if(getRunAttemptCount()<2&&(e instanceof IOException||e instanceof java.util.concurrent.ExecutionException||e instanceof java.util.concurrent.TimeoutException))return Result.retry();
+            complete(title,"Download failed — open Folio to retry");
+            return Result.failure(new Data.Builder().putString("error",reason).build());
+        }
+    }
+    private void complete(String title,String text){
+        try{getApplicationContext().getSystemService(NotificationManager.class).notify(notificationId()^0x40000000,
+            notification(title,text).setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true).build());}
+        catch(SecurityException ignored){}
+    }
+}
