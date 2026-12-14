@@ -1,13 +1,9 @@
 package app.folio;
 
-import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.speech.tts.Voice;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
@@ -23,13 +19,23 @@ final class CastLab extends FolioScreen {
     private EditText input;
     private TextView status, action, english, spanish, engineLabel;
     private LinearLayout roles;
-    private TextToSpeech phone;
-    private boolean ready, active, focusHeld, closed, neuralMode;
+    private boolean active, focusHeld, closed, waitingForModels;
     private int serial, cursor;
-    private String pendingToken;
     private List<Cast.Part> parts=Collections.emptyList();
-    private List<Voice> voices=Collections.emptyList();
-    private Map<String,Voice> assignments=new HashMap<>();
+    private final Runnable downloadCheck=new Runnable(){
+        public void run(){
+            if(closed||!waitingForModels)return;
+            if(models()){
+                waitingForModels=false;updateEngine();play();
+            }else if(n.castDownloading){
+                status.setText(n.castStatus);
+                main.postDelayed(this,500);
+            }else{
+                waitingForModels=false;updateEngine();
+                status.setText(words("Download incomplete. Tap to retry.","Descarga incompleta. Pulsa para reintentar."));
+            }
+        }
+    };
     private boolean esUi(){return Ui.locale().getLanguage().equals("es");}
     private String words(String en,String es){return esUi()?es:en;}
     CastLab(Reader r,Narrator n,String lang){super(r);this.r=r;this.n=n;this.lang=lang;}
@@ -65,29 +71,10 @@ final class CastLab extends FolioScreen {
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
         status=r.label("",14,MUTED,true);r.pad(status,4,12);root.addView(status);
-        action=r.chip(words("Play test","Escuchar prueba"),()->{if(active)stop();else play();});
+        action=r.chip(words("Play test","Escuchar prueba"),()->{if(active)stop();else if(waitingForModels)stop();else play();});
         action.setTextColor(android.graphics.Color.WHITE);action.setBackground(r.round(ORANGE,14));
         r.pad(action,12,15);root.addView(action,-1,-2);
         choose(lang);
-        phone=new TextToSpeech(r.getApplicationContext(),result->main.post(()->{
-            if(closed||phone==null)return;
-            ready=result==TextToSpeech.SUCCESS;
-            if(ready){
-                phone.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                phone.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-                    public void onStart(String token){}
-                    public void onDone(String token){main.post(()->{if(active&&token.equals(pendingToken)){cursor++;next(serial);}});}
-                    public void onError(String token){main.post(()->{if(active&&token.equals(pendingToken))fail(words("Voice playback failed.","Error de reproducción."));});}
-                    public void onStop(String token,boolean interrupted){}
-                });
-                Set<Voice> set=phone.getVoices();
-                List<Voice> available=new ArrayList<>();
-                if(set!=null)for(Voice v:set)if(!v.isNetworkConnectionRequired()&&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)))available.add(v);
-                available.sort(Comparator.comparingInt(Voice::getQuality).reversed().thenComparing(Voice::getName));
-                voices=available;
-            }
-            updateEngine();
-        }));
     }
     void choose(String language){
         if(closed||input==null)return;
@@ -104,17 +91,13 @@ final class CastLab extends FolioScreen {
         for(int id:Cast.packs(lang))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))return false;
         return true;
     }
-    private List<Voice> matching(){
-        List<Voice> match=new ArrayList<>();
-        for(Voice v:voices)if(lang.equals(v.getLocale().getLanguage()))match.add(v);
-        return match;
-    }
     private void updateEngine(){
         if(closed||engineLabel==null)return;
-        if(models())engineLabel.setText(words("Folio neural voices · ready","Voces neuronales de Folio · listas"));
-        else if(!ready)engineLabel.setText(words("Checking phone voices…","Buscando voces del teléfono…"));
-        else if(matching().isEmpty())engineLabel.setText(words("No offline phone voice for this language","No hay voz sin conexión para este idioma"));
-        else engineLabel.setText(words("Instant preview · Android voices (pitch and speed adjusted)","Prueba rápida · voces de Android (tono y velocidad ajustados)"));
+        boolean installed=models();
+        engineLabel.setText(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
+            words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas"));
+        if(!active&&action!=null)action.setText(waitingForModels?words("Cancel auto-play","Cancelar reproducción automática"):
+            installed?words("Play test","Escuchar prueba"):words("Download natural voices & play","Descargar voces naturales y escuchar"));
     }
     private List<Cast.Part> parse(){
         String text=input.getText().toString();
@@ -139,21 +122,20 @@ final class CastLab extends FolioScreen {
         if(closed||active)return;
         parts=parse();
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
-        neuralMode=models();List<Voice> available=matching();
-        if(!neuralMode&&available.isEmpty()){
-            status.setText(words("Install an offline phone voice or download the Folio cast.","Instala una voz sin conexión o descarga las voces de Folio."));
-            new FolioSheet.Builder(r).setTitle(words("Voice needed","Se necesita una voz"))
-                .setMessage(words("Use Android voice settings or download Folio's neural voice pack from Character voices.","Usa los ajustes de voz de Android o descarga las voces neuronales de Folio."))
-                .setNegativeButton(words("Close","Cerrar"),null)
-                .setPositiveButton(words("Voice settings","Ajustes de voz"),(d,i)->{
-                    try{r.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(Exception ignored){r.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
-                }).show();return;
-        }
-        assignments.clear();
-        if(!neuralMode){
-            // Android does not expose verified age/gender metadata. Distinct available voices
-            // are assigned consistently, then adjusted using the detected character style.
-            for(Cast.Part p:parts)if(!assignments.containsKey(p.character))assignments.put(p.character,available.get(assignments.size()%available.size()));
+        if(!models()){
+            long bytes=0;
+            for(int id:Cast.packs(lang))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
+            final String requested=lang;
+            new FolioSheet.Builder(r).setTitle(words("Download natural voices","Descargar voces naturales"))
+                .setMessage(((bytes+999999)/1000000)+" MB · "+words("Downloads once and works offline. Playback starts when ready.","Se descarga una vez y funciona sin conexión. La reproducción comienza al terminar."))
+                .setNegativeButton(words("Cancel","Cancelar"),null)
+                .setPositiveButton(words("Download & play","Descargar y escuchar"),(d,i)->{
+                    if(closed||!requested.equals(lang))return;
+                    waitingForModels=true;updateEngine();
+                    n.downloadCast(requested);
+                    main.post(downloadCheck);
+                }).show();
+            return;
         }
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(words("Audio is in use.","Audio en uso."));return;}
         focusHeld=true;active=true;cursor=0;
@@ -168,32 +150,22 @@ final class CastLab extends FolioScreen {
         if(cursor>=parts.size()){stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));return;}
         Cast.Part p=parts.get(cursor);
         status.setText(p.character+" · "+(cursor+1)+"/"+parts.size()+"\n"+p.text);
-        if(neuralMode){
-            n.neural.speakCast(null,0,Collections.singletonList(p),null,1f,()->{},()->{
+        n.neural.speakCast(null,0,Collections.singletonList(p),null,1f,()->{},()->{
                 if(request==serial&&active){cursor++;next(request);}
             },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));},()->{});
-        }else{
-            Voice selected=assignments.get(p.character);
-            if(phone==null||selected==null||phone.setVoice(selected)!=TextToSpeech.SUCCESS){fail(words("Voice unavailable.","Voz no disponible."));return;}
-            phone.setSpeechRate(p.pace);phone.setPitch(p.pitch);
-            pendingToken="cast-lab-"+request+"-"+cursor;
-            if(phone.speak(p.text,TextToSpeech.QUEUE_FLUSH,null,pendingToken)!=TextToSpeech.SUCCESS)fail(words("Voice playback failed.","Error de reproducción."));
-        }
     }
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){
-        serial++;pendingToken=null;
-        if(active&&neuralMode)n.neural.stop();
+        serial++;waitingForModels=false;main.removeCallbacks(downloadCheck);
+        if(active)n.neural.stop();
         active=false;
-        if(phone!=null)phone.stop();
         if(focusHeld){focusHeld=false;n.audio.abandonAudioFocusRequest(n.focus);}
-        if(action!=null)action.setText(words("Play test","Escuchar prueba"));
+        updateEngine();
         if(status!=null)status.setText(words("Ready to test","Listo para probar"));
     }
     public void dismiss(){
         if(closed)return;
         stop();closed=true;
-        if(phone!=null){phone.shutdown();phone=null;}
         n.previewFinished=null;n.choosing=false;
         super.dismiss();n.refresh();
     }
