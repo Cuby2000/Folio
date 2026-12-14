@@ -29,10 +29,20 @@ jobs:
       - name: Standalone storage and translation tests
         run: |
           mkdir -p /tmp/folio-tests
-          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/InkStore.java tests/InkTest.java tests/NotesTest.java tests/TranslationTest.java
+          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/InkStore.java app/src/main/java/app/folio/PaperPatterns.java tests/PaperTest.java tests/InkTest.java tests/NotesTest.java tests/TranslationTest.java
           java -cp /tmp/folio-tests app.folio.NotesTest
           java -cp /tmp/folio-tests app.folio.TranslationTest
           java -cp /tmp/folio-tests app.folio.InkTest
+          java -cp /tmp/folio-tests app.folio.PaperTest
+          python3 - <<'PY'
+          import gzip
+          with gzip.open('app/src/main/assets/books/index.pack', 'rt', encoding='utf-8') as f:
+              rows = [line.rstrip('\n').split('\t') for line in f]
+          valid = [r for r in rows if len(r) >= 4 and r[0].isdigit() and r[1]]
+          assert len(valid) > 1000, 'Bundled catalog missing or too small'
+          assert {'4507','23','1661'}.issubset({r[0] for r in valid}), 'Included books missing from catalog'
+          print('Bundled Gutenberg metadata:', len(valid), 'valid rows')
+          PY
       - name: Fetch pinned native speech library
         run: |
           mkdir -p app/libs
