@@ -27,13 +27,18 @@ public class Narrator extends Service {
     TextToSpeech engine;
     List<Voice> voices=new ArrayList<>();
     Voice voice;
+    Neural neural;
+    int speaker;
+    Runnable previewFinished,voicesUpdated;
+    String previewToken;
+    boolean choosing;
     float speed;
     MediaSession session;
     AudioManager audio;
     AudioFocusRequest focus;
     PowerManager.WakeLock lock;
     final BroadcastReceiver noisy=new BroadcastReceiver(){
-        public void onReceive(Context c,Intent i){pause();}
+        public void onReceive(Context c,Intent i){pause();if(previewFinished!=null)previewFinished.run();}
     };
     void refresh(){if(update!=null)update.run();}
     void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
@@ -41,13 +46,16 @@ public class Narrator extends Service {
         super.onCreate();
         prefs=getSharedPreferences("state",0);
         books=getSharedPreferences("books",0);
+        neural=new Neural(this,main);
+        speaker=prefs.getInt("neuralVoice",Locale.getDefault().getLanguage().equals("en")?3:-1);
+        if(speaker>=0)neural.warm(speaker);
         speed=prefs.getFloat("speed",1f);
         audio=getSystemService(AudioManager.class);
         lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:reading");
         lock.setReferenceCounted(false);
         AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
-            .setOnAudioFocusChangeListener(change->{if(change<0)pause();},main).build();
+            .setOnAudioFocusChangeListener(change->{if(change<0){pause();if(previewFinished!=null)previewFinished.run();}},main).build();
         registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("read","Narration",NotificationManager.IMPORTANCE_LOW));
         session=new MediaSession(this,"Folio");
@@ -66,12 +74,13 @@ public class Narrator extends Service {
                 scanVoices();
             }
             if(!ready)error="Install an offline voice in Android text-to-speech settings, then reopen Folio.";
+            if(voicesUpdated!=null)voicesUpdated.run();
             refresh();
         }));
         open(prefs.getString("last",SAMPLE));
     }
     void scanVoices(){
-        if(engine==null || playing)return;
+        if(engine==null || (playing && speaker<0))return;
         ready=false;
         voices.clear();
         Set<Voice> all=engine.getVoices();
@@ -120,8 +129,8 @@ public class Narrator extends Service {
         });
     }
     void play(){
-        if(playing||loading||lines.isEmpty())return;
-        if(!ready){message(error==null?"Preparing offline voices…":error);return;}
+        if(choosing||playing||loading||lines.isEmpty())return;
+        if(speaker<0 && !ready){message(error==null?"Preparing offline voices…":error);return;}
         startService(new Intent(this,Narrator.class));
         playing=true;
         session.setActive(true);
@@ -154,6 +163,7 @@ public class Narrator extends Service {
         start=end=0;
         if(playing){
             playing=false;
+            neural.stop();
             engine.stop();
             if(lock.isHeld())lock.release();
             audio.abandonAudioFocusRequest(focus);
@@ -174,7 +184,10 @@ public class Narrator extends Service {
         lock.acquire(300000L);
         engine.setSpeechRate(speed);
         String token="read"+(++revision);
-        if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+        if(speaker>=0){
+            neural.speak(lines.get(pos),pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
+                this::refresh,()->listener.onDone(token),()->listener.onError(token));
+        }else if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
         refresh();
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
@@ -183,21 +196,29 @@ public class Narrator extends Service {
         public void onRangeStart(String token,int a,int b,int frame){
             main.post(()->{if(current(token)){start=a;end=b;refresh();}});
         }
+        void finishPreview(String token){
+            if(token!=null && token.equals(previewToken) && previewFinished!=null)previewFinished.run();
+        }
         public void onDone(String token){
             main.post(()->{
+                finishPreview(token);
                 if(!current(token))return;
                 if(pos+1<lines.size())seek(pos+1);
                 else {pause();seek(0);message("Finished reading");}
             });
         }
         public void onError(String token){
-            main.post(()->{if(current(token)){pause();message("Playback failed. Try another installed offline voice.");}});
+            main.post(()->{
+                finishPreview(token);
+                if(current(token)){pause();message("Playback failed. Try a phone voice or check free storage.");}
+            });
         }
     };
     public void onDestroy(){
         loadCount++;
         update=null;
         pause();
+        neural.close();
         unregisterReceiver(noisy);
         session.release();
         engine.shutdown();

@@ -7,7 +7,7 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.*;
-import android.speech.tts.Voice;
+
 import android.text.*;
 import android.text.style.BackgroundColorSpan;
 import android.view.*;
@@ -102,7 +102,9 @@ public class Reader extends Activity {
             if(n.playing)n.pause();else{track();n.play();center();}
         });
         icon(controls,"Next sentence",46,0,INK,()->{if(n!=null)jump(n.pos+1);});
-        voice=chip("Voice",this::voices);flex(controls,voice);
+        voice=chip("Voice",this::voices);
+        pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
+        voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -130,6 +132,10 @@ public class Reader extends Activity {
         speed.setText(rate(n.speed));
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(busy?"Importing…":"Opening…");return;}
         if(!dragging){bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);}
+        if(n.neural.waiting)counter.setText("Preparing "+Neural.name(n.speaker)+"…");
+        String voiceLabel="Voice\n"+Neural.name(n.speaker);
+        if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
+        voice.setContentDescription("Choose voice · "+Neural.name(n.speaker));
         if(!n.id.equals(shown)||page!=n.pos/PAGE){
             shown=n.id;page=n.pos/PAGE;selected=-1;track();render();
         }
@@ -199,28 +205,15 @@ public class Reader extends Activity {
         }
         checkingVoices=false;
     }
+    VoicePicker picker;
     void voices(){
-        if(n==null)return;
-        String[] items=new String[n.voices.size()];
-        for(int i=0;i<items.length;i++){
-            Voice v=n.voices.get(i);
-            items[i]=v.getLocale().getDisplayName()+(v.getQuality()>=Voice.QUALITY_HIGH?" · High quality":"")+"\n"+v.getName();
-        }
-        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Offline voices");
-        if(!n.ready)dialog.setMessage(n.error==null?"Checking installed voices…":n.error);
-        else dialog.setSingleChoiceItems(items,n.voices.indexOf(n.voice),(d,i)->{
-            Voice v=n.voices.get(i);
-            if(n.engine.setVoice(v)==0){
-                n.voice=v;n.prefs.edit().putString("voice",v.getName()).apply();n.seek(n.pos);
-            }else n.message("Voice unavailable.");
-            d.dismiss();
-        });
-        dialog.setPositiveButton("Done",null).setNeutralButton("Voice settings",(d,i)->{
-            n.pause();
-            checkingVoices=true;
-            try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
-            catch(ActivityNotFoundException e){startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
-        }).show();
+        if(n==null || busy || n.choosing)return;
+        picker=new VoicePicker(this,n);
+        picker.show();
+    }
+    protected void onStop(){
+        if(picker!=null && picker.isShowing())picker.dismiss();
+        super.onStop();
     }
     void library(){
         if(n==null||busy)return;

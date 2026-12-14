@@ -1,0 +1,11 @@
+Kokoro-82M v1.0 by hexgrad (Apache 2.0), quantized by the sherpa-onnx project.
+https://huggingface.co/hexgrad/Kokoro-82M
+The English voice table retains eight of the original embeddings and zeroes unused entries.
+sherpa-onnx 1.12.29 (Apache 2.0), Xiaomi Corporation and contributors
+https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.29
+eSpeak NG pronunciation runtime and English data subset (GPL v3 or later)
+https://github.com/csukuangfj/espeak-ng/tree/f6fed6c58b5e0998b8e68c6610125e2d07d595a7
+ONNX Runtime (MIT) https://github.com/microsoft/onnxruntime
+Kotlin 2.0.21 (Apache 2.0) https://github.com/JetBrains/kotlin
+XZ for Java 1.10, Lasse Collin (0BSD) https://tukaani.org/xz/java.html
+Build instructions and source https://github.com/Cuby2000/Folio
