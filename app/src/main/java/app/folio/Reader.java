@@ -29,6 +29,9 @@ public class Reader extends Activity {
     Notebook notes;
     String exportDir;
     boolean night;
+    boolean startupMenu=true;
+    FolioSheet home;
+    Bitmap paperTile;
     void audioLibrary(){
         if(n==null || busy || n.loading || n.id==null || n.making)return;
         recordings=new AudioLibrary(this);
@@ -88,7 +91,7 @@ public class Reader extends Activity {
         Ui.prepare();
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
-        if(b!=null)exportDir=b.getString("export");
+        if(b!=null){exportDir=b.getString("export");startupMenu=false;}
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout root=box(true);root.setBackgroundColor(PAPER);
@@ -98,14 +101,10 @@ public class Reader extends Activity {
         });
         setContentView(root);
         LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
-        if(getResources().getConfiguration().screenWidthDp>=380)icon(top,"Brand",36,0,ORANGE,null);
         TextView name=label("Folio",26,INK,true);name.setTypeface(display);flex(top,name);
-        icon(top,"Saved audio",48,0,INK,this::audioLibrary);
-        icon(top,"Reading tools",48,0,INK,this::tools);
+        TextView menu=chip("☰  "+tr("Menu","Menú","Meniu","Menu"),this::homeMenu);menu.setTextSize(17);top.addView(menu);
+        top.addView(new Space(this),dp(8),1);
         icon(top,"Library",48,0,INK,this::library);
-        name.setSingleLine();name.setAutoSizeTextTypeUniformWithConfiguration(12,26,1,2);
-
-        icon(top,"Add document",48,INK,Color.WHITE,this::add);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
@@ -155,6 +154,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(home!=null && home.isShowing())home.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
@@ -180,6 +180,10 @@ public class Reader extends Activity {
         speed.setText(n.archive==null?rate(n.speed):"Audio");
         night=n.prefs.getBoolean("night",false);
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
+        if(startupMenu){
+            startupMenu=false;
+            if(!n.playing)scroll.post(()->{if(!isFinishing()&&!isDestroyed()&&!n.playing)homeMenu();});
+        }
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
@@ -216,8 +220,77 @@ public class Reader extends Activity {
             else if(local<8 || local>height*.65f)scroll.smoothScrollTo(0,Math.max(0,y-height/4));
         });
     }
+    static String tr(String en,String es,String ro,String fr){
+        switch(Ui.locale().getLanguage()){case "es":return es;case "ro":return ro;case "fr":return fr;default:return en;}
+    }
+    void homeMenu(){
+        if(n==null || n.loading || busy || n.making || n.id==null)return;
+        if(home!=null && home.isShowing())return;
+        String[] names={
+            tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture")+"\n"+n.title,
+            Ui.s(R.string.ui_library),Ui.s(R.string.ui_discover_books),
+            Ui.s(R.string.ui_add_document),Ui.s(R.string.import_files),
+            Ui.s(R.string.ui_voice_library),Ui.s(R.string.ui_translate_book),
+            tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),
+            Ui.s(R.string.ui_saved_audio),Ui.s(R.string.notes),Ui.s(R.string.settings)};
+        home=new FolioSheet.Builder(this).setTitle("Folio").setItems(names,(d,i)->{
+            switch(i){
+                case 1:library();break;case 2:discover("");break;case 3:add();break;
+                case 4:Imports.prompt(this);break;case 5:voices();break;case 6:translate();break;
+                case 7:appearance();break;case 8:audioLibrary();break;
+                case 9:notes.open(Notebook.LIST);break;case 10:tools();break;
+                default:break;
+            }
+        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
+    Typeface readingFace(int i){
+        switch(i){case 1:return regular;case 2:return Typeface.SERIF;
+            case 3:return Typeface.create("sans-serif",Typeface.NORMAL);
+            case 4:return Typeface.MONOSPACE;default:return prose;}
+    }
+    void appearance(){
+        if(n==null || n.loading || n.making)return;
+        LinearLayout panel=box(true);pad(panel,4,8);
+        String[] names={"Source Serif 4","DM Sans","Android Serif","Android Sans","Monospace"};
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
+            .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
+        for(int i=0;i<names.length;i++){
+            final int index=i;TextView choice=chip((readerFont()==i?"✓  ":"")+names[i],()->{
+                n.prefs.edit().putInt("readerTypeface",index).putBoolean("serif",index==0||index==2).apply();
+                shown=null;show();dialog.dismiss();appearance();
+            });choice.setTypeface(readingFace(i));choice.setTextSize(20);choice.setSingleLine(false);panel.addView(choice,-1,-2);
+        }
+        LinearLayout size=box(false);panel.addView(size,-1,-2);
+        TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
+        size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
+        Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
+        texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
+        texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().putBoolean("paperTexture",b).apply();shown=null;show();});
+        Switch dark=Controls.toggle(this);dark.setText(Ui.s(R.string.ui_dark_reading_page));dark.setTextSize(17);dark.setMinHeight(dp(56));
+        dark.setChecked(n.prefs.getBoolean("night",false));panel.addView(dark,-1,-2);
+        dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().putBoolean("night",b).apply();shown=null;show();});
+        dialog.show();
+    }
+    void resizeReading(int delta,TextView number){
+        int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
+        n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");shown=null;show();
+    }
+    Drawable paper(){
+        if(paperTile==null){
+            int w=256,h=256;paperTile=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            Random random=new Random(134);int[] pixels=new int[w*h];
+            for(int i=0;i<pixels.length;i++){
+                int grain=random.nextInt(9)-4;pixels[i]=Color.rgb(249+grain,244+grain,231+grain);
+            }
+            paperTile.setPixels(pixels,0,w,0,0,w,h);
+        }
+        BitmapDrawable tile=new BitmapDrawable(getResources(),paperTile);
+        tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
+    }
     void render(){
-        scroll.setBackgroundColor(night?0xff101b2a:PAPER);
+        if(!night && n.prefs.getBoolean("paperTexture",true))scroll.setBackground(paper());
+        else scroll.setBackgroundColor(night?0xff101b2a:PAPER);
         body.removeAllViews();rows.clear();
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
@@ -236,12 +309,21 @@ public class Reader extends Activity {
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
         TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
         pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
-        if(n.archive==null)options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
+        if(n.archive==null){
+            TextView translate=chip(Ui.s(R.string.ui_translate),this::translate);translate.setTextSize(16);options.addView(translate);
+            LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
+            TextView font=chip(tr("Aa  Text & paper","Aa  Texto y papel","Aa  Text și hârtie","Aa  Texte et papier"),this::appearance);font.setSingleLine(false);font.setTextSize(15);flex(quick,font);
+            quick.addView(new Space(this),dp(6),1);
+            String original=n.family(n.id);
+            if(!original.equals(n.id)&&(n.books.contains(original)||Narrator.SAMPLE.equals(original))){
+                TextView source=chip(tr("Original text","Texto original","Text original","Texte original"),()->n.open(original));source.setSingleLine(false);source.setTextSize(15);flex(quick,source);
+            }else{TextView narrator=chip(Ui.s(R.string.ui_voice_library),this::voices);narrator.setSingleLine(false);narrator.setTextSize(15);flex(quick,narrator);}
+        }
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
-            t.setTypeface(n.prefs.getBoolean("serif",true)?prose:regular);
+            t.setTypeface(readingFace(readerFont()));
             t.setOnLongClickListener(v->{notes.open(index);return true;});
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
