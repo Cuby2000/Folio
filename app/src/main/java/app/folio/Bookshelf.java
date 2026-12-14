@@ -52,6 +52,7 @@ final class Bookshelf extends FolioScreen {
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(r.mainNavigation(1,this::dismiss),-1,-2);
         LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
         TextView file=r.chip(Ui.s(R.string.ui_open_file),()->{dismiss();r.pickFile();});
         file.setBackground(r.round(INK,12));file.setTextColor(Color.WHITE);file.setTextSize(15);
