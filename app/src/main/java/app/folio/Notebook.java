@@ -56,6 +56,9 @@ final class Notebook extends FolioScreen {
             b.putString("notes",editor==null?"list":editor.entry.key());
         }
     }
+    void reloadAfterRestore(){
+        IO.execute(()->{NoteStore.Result result=store.load();main.post(()->{if(r.isDestroyed())return;entries.clear();entries.addAll(result.entries);ready=true;refresh();if(isShowing()&&editor==null)list();});});
+    }
     void refresh(){
         Narrator n=r.n;
         if(!ready||n==null||n.loading||n.id==null||r.shown==null||!r.shown.equals(n.id))return;
