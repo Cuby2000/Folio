@@ -269,7 +269,7 @@ public class Narrator extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
         return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
-            .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?Ui.voice(speaker):Ui.s(R.string.ui_saved_audio)))
+            .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?(castEnabled()?"Character cast":Ui.voice(speaker)):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
             .addAction(R.drawable.notification_previous,Ui.s(R.string.ui_previous),command("previous"))
             .addAction(playing?R.drawable.notification_pause:R.drawable.notification_play,

@@ -186,7 +186,7 @@ public class Reader extends Activity {
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?"Character cast":Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?(Ui.locale().getLanguage().equals("es")?"Personajes":"Character cast"):Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));

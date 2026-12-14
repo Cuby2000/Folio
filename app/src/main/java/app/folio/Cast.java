@@ -21,7 +21,7 @@ final class Cast {
     }
     private static final String NAME="([\\p{Lu}][\\p{L}'’\\-]{1,35})";
     private static final String VERB="(?i:said|asked|replied|answered|whispered|shouted|cried|murmured|exclaimed|yelled|dijo|preguntó|respondió|contestó|susurró|gritó|exclamó|murmuró)";
-    private static final String DESC="(?i:young woman|young man|little girl|little boy|elderly woman|elderly man|old woman|old man|woman|man|girl|boy|child|teenager|joven|niña|niño|anciana|anciano|mujer|hombre|adolescente)";
+    private static final String DESC="(?i:young woman|young man|little girl|little boy|elderly woman|elderly man|old woman|old man|woman|man|girl|boy|child|teenager|joven llamada|joven llamado|joven|niña|niño|anciana|anciano|mujer|hombre|adolescente)";
     private static final Pattern PROFILE=Pattern.compile("("+DESC+")\\s+(?:(?i:named|called|llamada|llamado)\\s+)?"+NAME);
     private static final Pattern BEFORE=Pattern.compile(NAME+"\\s+"+VERB+"\\s*[,;:]?\\s*$");
     private static final Pattern AFTER=Pattern.compile("^\\s*[,;:—-]?\\s*(?:"+VERB+"\\s+"+NAME+"|"+NAME+"\\s+"+VERB+")");
@@ -47,8 +47,8 @@ final class Cast {
         if(text.isEmpty())return;
         if(p==null){out.add(new Part(text,"Narrator",narrator(lang),1,1));return;}
         String d=p.desc.toLowerCase(Locale.ROOT), mood=context.toLowerCase(Locale.ROOT);
-        boolean female=d.contains("woman")||d.contains("girl")||d.contains("mujer")||d.contains("niña")||d.contains("anciana")||d.equals("joven");
-        boolean male=d.contains("man")&&!d.contains("woman")||d.contains("boy")||d.contains("niño")||d.contains("anciano")||d.contains("hombre");
+        boolean female=d.contains("woman")||d.contains("girl")||d.contains("mujer")||d.contains("niña")||d.contains("anciana")||d.equals("joven llamada");
+        boolean male=d.contains("man")&&!d.contains("woman")||d.contains("boy")||d.contains("niño")||d.contains("anciano")||d.contains("hombre")||d.equals("joven llamado");
         boolean young=d.contains("young")||d.contains("little")||d.contains("boy")||d.contains("girl")||d.contains("child")||d.contains("niñ")||d.contains("joven")||d.contains("teen")||d.contains("adolescente");
         boolean old=d.contains("elderly")||d.contains("old")||d.contains("ancian");
         int hash=Math.floorMod(p.name.hashCode(),4);
@@ -109,6 +109,7 @@ final class Cast {
                 Matcher dash=DASH.matcher(tail);
                 if(dash.matches()){
                     String tag=dash.group(2), name=tag==null?null:attribution("",tag);
+                    if(tag!=null)tag=tail.substring(dash.start(2));
                     Person who=person(people,name==null?"Unknown":name);
                     add(out,dash.group(1),who,tail,lang);
                     if(tag!=null)add(out,tag,null,tag,lang);

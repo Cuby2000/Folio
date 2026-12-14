@@ -11,6 +11,7 @@ public class CastTest {
         p=Cast.plan(Arrays.asList("Un niño llamado Leo conoció a una anciana llamada Ana.", "Leo dijo: «Hola.»", "—Bienvenido —dijo Ana."),"es");
         check(p.get(1).get(1).character.equals("Leo"));
         check(p.get(2).get(0).character.equals("Ana"));
+        check(p.get(2).get(1).text.endsWith("."));
         check(p.get(1).get(1).voice!=p.get(2).get(0).voice);
         p=Cast.plan(Arrays.asList("Mara said, “First sentence.", "Second sentence.”", "Normal narration."),"en");
         check(p.get(1).get(0).character.equals("Mara"));
