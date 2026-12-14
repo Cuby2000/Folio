@@ -386,6 +386,27 @@ public class Reader extends Activity {
             for(int i=0;i<n.lines.size();i+=step){titles.add("Section "+(i/PAGE+1)+" · "+n.lines.get(i).substring(0,Math.min(65,n.lines.get(i).length())));positions.add(i);}}
         new FolioSheet.Builder(this).setTitle("Chapters / reading sections").setItems(titles.toArray(new String[0]),(d,i)->jump(positions.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    void compareTranslation(){
+        if(n==null||n.loading||n.archive!=null)return;String root=n.family(n.id),currentId=n.id;
+        ArrayList<String> ids=new ArrayList<>();for(String key:n.books.getAll().keySet())if(!key.equals(currentId)&&n.family(key).equals(root))ids.add(key);if(Narrator.SAMPLE.equals(root)&&!currentId.equals(root)&&!ids.contains(root))ids.add(root);
+        if(ids.isEmpty()){Ui.notifyUser("Translate this book first to compare versions.");return;}
+        String[] names=new String[ids.size()];for(int i=0;i<names.length;i++)names[i]=n.books.getString(ids.get(i),"Original text");
+        new FolioSheet.Builder(this).setTitle("Compare language versions").setItems(names,(d,i)->comparison(ids.get(i),currentId)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void comparison(String other,String currentId){
+        if(!currentId.equals(n.id))return;List<String> currentLines=new ArrayList<>(n.lines);String currentName=n.title,otherName=n.books.getString(other,"Original text");int position=n.pos;
+        new Thread(()->{try{
+            if(Narrator.SAMPLE.equals(other)){Ui.notifyUser("Open the original sample separately to compare it.");return;}
+            List<String> otherLines=Passages.split(Documents.read(openFileInput(other),Documents.MAX*4));if(otherLines.isEmpty())throw new IOException();
+            runOnUiThread(()->{if(isDestroyed()||!currentId.equals(n.id))return;
+                LinearLayout panel=box(true);panel.addView(label("Approximate matching sections; sentences can split differently after translation.",14,MUTED,false));
+                SeekBar seek=new SeekBar(this);seek.setMax(Math.max(0,(currentLines.size()-1)/8));seek.setProgress(position/8);panel.addView(seek,-1,dp(48));
+                LinearLayout columns=box(false);panel.addView(columns,-1,-2);TextView left=label("",17,INK,false),right=label("",17,INK,false);pad(left,8,8);pad(right,8,8);left.setTextIsSelectable(true);right.setTextIsSelectable(true);flex(columns,left);flex(columns,right);
+                Runnable update=()->{int start=seek.getProgress()*8;int otherStart=(int)((long)start*otherLines.size()/Math.max(1,currentLines.size()));left.setText(currentName+"\n\n"+String.join("\n\n",currentLines.subList(start,Math.min(start+8,currentLines.size()))));right.setText(otherName+"\n\n"+String.join("\n\n",otherLines.subList(Math.min(otherStart,otherLines.size()-1),Math.min(otherStart+8,otherLines.size()))));};
+                seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean user){update.run();}});update.run();ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);new FolioSheet.Builder(this).setTitle("Compare versions").setView(sc).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+            });
+        }catch(Exception e){Ui.notifyUser("Could not open the other edition.");}},"Compare versions").start();
+    }
     void vocabulary(){if(vocabularyScreen!=null&&vocabularyScreen.isShowing())return;vocabularyScreen=new VocabularyScreen(this);vocabularyScreen.show();}
     static long bytes(File f){if(f.isFile())return f.length();long total=0;File[] list=f.listFiles();if(list!=null)for(File child:list)total+=bytes(child);return total;}
     void storageSummary(){
@@ -505,7 +526,7 @@ public class Reader extends Activity {
             }else{TextView narrator=chip(Ui.s(R.string.ui_voice_library),this::voices);narrator.setSingleLine(false);narrator.setTextSize(15);flex(quick,narrator);}
         }
         if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
-        else{options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
+        else{if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
             final int index=i;
