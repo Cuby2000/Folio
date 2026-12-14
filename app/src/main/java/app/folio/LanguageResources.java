@@ -9,13 +9,13 @@ import static app.folio.Reader.*;
 /** One place to select optional language resources, without a first-launch download. */
 final class LanguageResources extends FolioScreen {
     final Reader r;
-    final List<String> codes;
+    final List<String> codes,inkTags;
     Spinner choice;
     LinearLayout cards;
     LanguageResources(Reader r){super(r);this.r=r;
         Set<String> all=new HashSet<>(Languages.dictionaryCodes());
         all.addAll(Languages.translations());
-        for(String tag:Languages.handwriting())all.add(Locale.forLanguageTag(tag).getLanguage());
+        inkTags=Languages.handwriting();for(String tag:inkTags)all.add(Locale.forLanguageTag(tag).getLanguage());
         for(Catalog pack:Catalog.packs.values())all.add(pack.locale.getLanguage());
         codes=Languages.ordered(all,Ui.phone().getLanguage());
     }
@@ -52,7 +52,7 @@ final class LanguageResources extends FolioScreen {
         card(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),
             installed?tr("Installed on this device","Instalado","Instalat","Installé"):dict?tr("Optional offline dictionary. Large download.","Diccionario offline opcional. Descarga grande.","Dicționar offline opțional.","Dictionnaire hors ligne facultatif."):tr("Offline pack not offered; online lookup where supported.","Sin paquete offline; consulta en línea.","Fără pachet offline.","Pas de dictionnaire hors ligne."),
             tr("Download","Descargar","Descarcă","Télécharger"),dict&&!installed?()->offerDictionary(r,code):null);
-        List<String> tags=new ArrayList<>();for(String tag:Languages.handwriting())if(Locale.forLanguageTag(tag).getLanguage().equals(code))tags.add(tag);
+        List<String> tags=new ArrayList<>();for(String tag:inkTags)if(Locale.forLanguageTag(tag).getLanguage().equals(code))tags.add(tag);
         card(tr("Handwriting","Escritura a mano","Scriere de mână","Écriture manuscrite"),tags.isEmpty()?tr("No supported recognition model","Sin modelo compatible","Fără model compatibil","Aucun modèle compatible"):tr("Recognize notes offline after downloading.","Reconoce notas sin conexión.","Recunoaște notițe offline.","Reconnaître les notes hors ligne."),
             tr("Choose model","Elegir modelo","Alege modelul","Choisir le modèle"),tags.isEmpty()?null:()->new FolioSheet.Builder(r).setTitle(tr("Handwriting model","Modelo de escritura","Model de scriere","Modèle manuscrit")).setItems(Languages.labels(tags),(d,i)->{DownloadWork.handwriting(r,tags.get(i));r.downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show());
         List<String> translate=Languages.translations();
