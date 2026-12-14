@@ -52,12 +52,12 @@ final class DictionaryPack {
                 try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(tmp,null);
                     InputStream raw=con.getInputStream();
                     InputStream counted=new FilterInputStream(raw){
-                        long bytes;
+                        long bytes;int last=-1;
                         @Override public int read(byte[] b,int off,int n)throws IOException{
                             int read=super.read(b,off,n);if(read>0)bytes+=read;
                             if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                             if(bytes>4000000000L)throw new IOException("Archive exceeds 4 GB");
-                            if(length>0)progress.accept((int)Math.min(99,bytes*99/length));return read;
+                            if(length>0){int p=(int)Math.min(99,bytes*99/length);if(p!=last){last=p;progress.accept(p);}}return read;
                         }
                     };
                     BufferedReader in=new BufferedReader(new InputStreamReader(new GZIPInputStream(counted,65536),StandardCharsets.UTF_8),65536)){
