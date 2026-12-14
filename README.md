@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Art & textures (unreleased)
+
+Theme Studio → Art & textures (also in More and the reader's Text and paper settings) offers nine curated CC0/public-domain Wikimedia Commons images: Paolo Neo paper, leonardoai vintage paper, ambientCG fabric, ORIGAMEDIGITAL marble, Bango Textures wood, L. Block's book still life, Jan Vermeulen's open book, Jan van der Heyden's library interior and the Met's Still Life with Books attributed to William Notman. Each entry links to its original source and license.
+
+The images are opt-in downloads, not bundled in the APK. WorkManager requests a 640px Commons thumbnail, limits transfer size, downsamples and stores a JPEG for offline reuse. The user may select a reading texture (contrast-limited and tinted), a Home artwork banner or a subtle application background, independently of the active theme. Reset and remove options are available. Built-in procedural paper and gradients remain the fallback. Remote image fetch and Android display tests have not been run; the current development environment could not resolve the image host.
+
 ## Theme Studio (unreleased)
 
 Open More → Theme studio, Settings → Theme studio, or the Home shortcut. Ten built-in designs are available: Liquid glass, Classic, Old library, Ocean glass, Rose quartz, Forest, Minimal, Lavender, Sunset and High contrast. Each has a preview. Start from a preset or current design, choose four colors using swatches or hexadecimal values, change corner roundness and glass opacity, toggle shadows, glass gradients, optional Android dialog blur, and compact home tiles. Save up to 40 named custom designs, edit or remove inactive designs, and reset to Liquid glass.
