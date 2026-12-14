@@ -33,9 +33,9 @@ final class LiquidSurface extends Drawable {
             int ring=canvas.save();canvas.clipPath(rim);expanded.set(rect);expanded.inset(-edge,-edge);canvas.drawBitmap(image,null,expanded,paint);canvas.restoreToCount(ring);
         }
         // Retain readable dark labels even when underlying content is dark.
-        int tint=Math.max(55,Math.min(92,theme.opacity-12));
+        int tint=Math.max(88,Math.min(100,theme.opacity));
         paint.setColor(GlassUI.alpha(theme.surface,tint));canvas.drawRect(rect,paint);
-        paint.setShader(new LinearGradient(rect.left,rect.top,rect.left,rect.bottom,new int[]{0x65ffffff,0x10ffffff,0x00ffffff,0x300e293d},new float[]{0,.22f,.70f,1},Shader.TileMode.CLAMP));
+        paint.setShader(new LinearGradient(rect.left,rect.top,rect.left,rect.bottom,new int[]{0x65ffffff,0x10ffffff,0x00ffffff,0x130e293d},new float[]{0,.22f,.70f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(rect,paint);paint.setShader(null);
         canvas.restoreToCount(saved);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,r.dp(1)));
@@ -58,7 +58,7 @@ final class LiquidSurface extends Drawable {
         c.translate(a[0]-b[0],a[1]-b[1]);c.clipRect(0,0,source.getWidth(),source.getHeight());
         c.translate(-source.getScrollX(),-source.getScrollY());
         try{source.draw(c);}catch(RuntimeException unsupported){image.eraseColor(theme.surface);}
-        image.getPixels(pixels,0,w,0,0,w,h);blur(pixels,work,w,h,3);blur(pixels,work,w,h,3);
+        image.getPixels(pixels,0,w,0,0,w,h);blur(pixels,work,w,h,5);blur(pixels,work,w,h,5);
         image.setPixels(pixels,0,w,0,0,w,h);invalidateSelf();
     }
     static void blur(int[] p,int[] tmp,int w,int h,int radius){
