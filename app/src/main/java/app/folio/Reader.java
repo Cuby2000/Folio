@@ -450,8 +450,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Recently removed books","Backup and restore","Settings","All reading tools"};
-        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::bookTrash,this::backup,this::tools,this::allTools};
+        String[] items={"Explore all features","Search / Ask Folio","Dictionary","Vocabulary notebook","Study this book","Choose a voice","Language resources","Downloads","Saved audiobooks","Storage","Simple / full mode","Customize shortcuts","Recently removed books","Backup and restore","Diagnostics","Check for updates","Settings","All reading tools"};
+        Runnable[] actions={this::help,this::help,()->dictionary(""),this::vocabulary,()->new StudyScreen(this).show(),this::voices,this::languageResources,this::downloads,this::audioLibrary,this::storageSummary,this::interfaceMode,this::customizeShortcuts,this::bookTrash,this::backup,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases"),this::tools,this::allTools};
         new FolioSheet.Builder(this).setTitle("More").setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
@@ -460,6 +460,7 @@ public class Reader extends Activity {
             case 3:return Typeface.create("sans-serif",Typeface.NORMAL);
             case 4:return Typeface.MONOSPACE;default:return prose;}
     }
+    void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
     void appearance(){
         if(n==null || n.loading || n.making)return;
         openReader();LinearLayout panel=box(true);pad(panel,4,8);
@@ -477,6 +478,10 @@ public class Reader extends Activity {
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
         String[] themes={"White","Book paper","Sepia","Dark"};
         TextView theme=actionButton("Page style · "+themes[pageTheme()],()->new FolioSheet.Builder(this).setTitle("Page style").setSingleChoiceItems(themes,pageTheme(),(d,i)->{n.prefs.edit().putInt("pageTheme",i).putBoolean("night",i==3).putBoolean("paperTexture",i==1||i==2).apply();paperTile=null;shown=null;show();dialog.dismiss();appearance();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false);panel.addView(theme,-1,-2);
+        LinearLayout margins=box(false);panel.addView(margins,-1,-2);
+        TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
+        String[] alignments={"Left aligned","Justified"};
+        panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
         Switch texture=Controls.toggle(this);texture.setText(tr("Book paper texture","Textura de papel","Textură de hârtie","Texture papier"));texture.setTextSize(17);
         texture.setMinHeight(dp(56));texture.setChecked(n.prefs.getBoolean("paperTexture",true));panel.addView(texture,-1,-2);
         texture.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("paperTexture",b).apply();paperTile=null;shown=null;show();});
@@ -485,6 +490,7 @@ public class Reader extends Activity {
         dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("night",b).apply();paperTile=null;shown=null;show();});
         dialog.show();
     }
+    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");shown=null;show();}
     void resizeReading(int delta,TextView number){
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");shown=null;show();
@@ -506,7 +512,7 @@ public class Reader extends Activity {
     void render(){
         if(!night&&(pageTheme()==1||pageTheme()==2))scroll.setBackground(paper());
         else scroll.setBackgroundColor(night?0xff101b2a:Color.WHITE);
-        body.removeAllViews();rows.clear();
+        body.removeAllViews();rows.clear();pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
@@ -541,12 +547,12 @@ public class Reader extends Activity {
             }else{TextView narrator=chip(Ui.s(R.string.ui_voice_library),this::voices);narrator.setSingleLine(false);narrator.setTextSize(15);flex(quick,narrator);}
         }
         if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
-        else{if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
+        else{if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book))options.addView(actionButton("View original PDF",this::originalPdf,false),-1,-2);options.addView(actionButton("Study this book",()->new StudyScreen(this).show(),false),-1,-2);if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->turnSection(first-1,-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
-            t.setTypeface(readingFace(readerFont()));
+            t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
             final int[] offset={0};
             t.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_DOWN)offset[0]=t.getOffsetForPosition(event.getX(),event.getY());return false;});
             t.setOnLongClickListener(v->{sentenceTools(index,wordAt(n.lines.get(index),offset[0]));return true;});
