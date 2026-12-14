@@ -47,9 +47,11 @@ final class FolioSheet extends Dialog {
         Window w=getWindow();
         w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        w.setBackgroundDrawable(new InsetDrawable(r.round(PAPER,28),0,0,0,r.dp(12)));
-        // Cross-window blur is optional on Android 12+; the glass gradient remains readable if unavailable.
-        if(android.os.Build.VERSION.SDK_INT>=31&&GlassUI.blur())w.setBackgroundBlurRadius(r.dp(20));
+        w.setBackgroundDrawable(new InsetDrawable(GlassUI.menu(r),0,0,0,r.dp(12)));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        w.setDimAmount(.38f);
+        // Opaque content is intentional. Device-dependent blur must not determine text readability.
+        if(android.os.Build.VERSION.SDK_INT>=31){w.setBackgroundBlurRadius(0);w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);}
         LinearLayout root=r.box(true);r.pad(root,18,16);
         if(spec.title!=null){
             TextView title=r.label(spec.title,23,INK,true);title.setTypeface(r.display);
@@ -102,7 +104,7 @@ final class FolioSheet extends Dialog {
     }
     private View choices(){
         ListView list=new ListView(r);
-        list.setDivider(new ColorDrawable(MINT));list.setDividerHeight(r.dp(1));
+        list.setDivider(new ColorDrawable(0xffd6dee5));list.setDividerHeight(r.dp(1));
         list.setSelector(r.round(0x16be4326,10));
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return spec.items.length;}
@@ -113,9 +115,9 @@ final class FolioSheet extends Dialog {
                 LinearLayout row=r.box(false);r.pad(row,10,12);row.setMinimumHeight(r.dp(60));
                 String[] parts=getItem(i).split("\n",2);
                 LinearLayout words=r.box(true);r.flex(row,words);
-                words.addView(r.label(parts[0],18,selected?ORANGE:INK,selected||parts.length>1));
+                words.addView(r.label(parts[0],18,selected?GlassUI.deep():INK,selected||parts.length>1));
                 if(parts.length>1)words.addView(r.label(parts[1],15,MUTED,false));
-                if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,ORANGE,true));}
+                if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,GlassUI.deep(),true));}
                 else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));
                 row.setSelected(selected);
                 return row;
