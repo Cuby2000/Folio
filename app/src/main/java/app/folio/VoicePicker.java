@@ -29,7 +29,7 @@ final class VoicePicker extends FolioScreen {
     private int selected;
     private Voice device;
     private MediaPlayer sample;
-    private Icons active;
+    private View active;
     private String activeName="";
     private Bitmap portraitSheet;
     private final Map<Integer,Bitmap> portraitCache=new HashMap<>();
@@ -67,14 +67,13 @@ final class VoicePicker extends FolioScreen {
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
         TextView title=r.label(Ui.s(R.string.ui_voice_library),25,INK,true);title.setTypeface(r.display);r.flex(top,title);
-        TextView cancel=r.label(Ui.s(R.string.ui_cancel),14,MUTED,true);r.pad(cancel,10,14);cancel.setMinHeight(r.dp(48));top.addView(cancel);
-        cancel.setOnClickListener(v->dismiss());
+        TextView cancel=r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(cancel);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
-        natural=r.chip(Ui.s(R.string.ui_explore),()->{installedOnly=false;tab(false);});
-        installed=r.chip(Ui.s(R.string.ui_downloaded),()->{installedOnly=true;tab(false);});
+        natural=r.chip(tr("Find voices","Buscar voces","Caută voci","Chercher des voix"),()->{installedOnly=false;tab(false);});
+        installed=r.chip(tr("My voices","Mis voces","Vocile mele","Mes voix"),()->{installedOnly=true;tab(false);});
         system=r.chip(Ui.s(R.string.ui_phone),()->tab(true));
-        for(TextView t:new TextView[]{natural,installed,system}){
-            r.pad(t,4,10);t.setSingleLine(false);t.setTextSize(15);r.flex(tabs,t);
+        for(TextView t:new TextView[]{installed,natural,system}){
+            r.pad(t,4,10);t.setSingleLine(false);t.setTextSize(15);t.setMinHeight(r.dp(54));r.flex(tabs,t);
         }
         description=r.label("",15,MUTED,false);r.pad(description,4,8);root.addView(description,-1,-2);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
@@ -110,9 +109,7 @@ final class VoicePicker extends FolioScreen {
             boolean on=t==(phone?system:installedOnly?installed:natural);
             t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
         }
-        description.setText(phone?Ui.s(R.string.ui_offline_voices_from_your_android_spe):
-            installedOnly?Ui.s(R.string.ui_tap_play_to_preview_tap_a_collection):
-            Ui.s(R.string.ui_tap_to_download_hold_a_collection_fo));
+        description.setText(phone?tr("Voices already on your phone.","Voces del teléfono.","Voci de pe telefon.","Voix du téléphone."):installedOnly?tr("Preview a voice, then choose Use.","Escucha una voz y pulsa Usar.","Ascultă o voce și alege Folosește.","Écoutez une voix puis choisissez Utiliser."):tr("Choose a language to find a narrator.","Elige un idioma para buscar una voz.","Alege o limbă pentru a căuta o voce.","Choisissez une langue pour trouver une voix."));
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
         list();
     }
@@ -168,7 +165,7 @@ final class VoicePicker extends FolioScreen {
     private boolean local(int id){return VoicePacks.installed(r.getNoBackupFilesDir(),id);}
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
-        languageButton.setText(languageLabel(languageFilter)+" ▾");
+        languageButton.setText(tr("Language: ","Idioma: ","Limbă: ","Langue : ")+languageLabel(languageFilter)+" ▾");
         favoritesButton.setText((favoritesOnly?"★ ":"☆ ")+tr("Favorites","Favoritas","Favorite","Favoris"));
         favoritesButton.setSelected(favoritesOnly);favoritesButton.setBackground(r.round(favoritesOnly?0xffffe7d7:MINT,12));
         if(!phone){
@@ -294,66 +291,62 @@ final class VoicePicker extends FolioScreen {
         }catch(Exception ignored){return null;}
     }
     private void row(String name,String detail,int id,Voice v){
-        boolean ready=local(id);
-        Catalog pack=Catalog.of(id);
-        LinearLayout line=r.box(false);r.pad(line,8,12);line.setMinimumHeight(r.dp(76));
-        rows.addView(line,-1,-2);
-        View rule=new View(r);rule.setBackgroundColor(0xffdfe2e4);rows.addView(rule,-1,r.dp(1));
+        boolean ready=local(id);Catalog pack=Catalog.of(id);
+        LinearLayout line=r.box(true);r.pad(line,12,12);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(8);rows.addView(line,lp);
         options.put(line,v==null?"#"+id:v.getName());
+        LinearLayout head=r.box(false);line.addView(head,-1,-2);
         ImageView face=v==null?portrait(id):null;
-        if(face!=null){line.addView(face,r.dp(40),r.dp(40));line.addView(new Space(r),r.dp(6),1);}
-        LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
-        TextView heading=r.label(name,19,INK,true);words.addView(heading);
-        String source=pack==null?"GitHub":"Hugging Face";
+        if(face!=null){head.addView(face,r.dp(52),r.dp(52));head.addView(new Space(r),r.dp(10),1);}
+        LinearLayout words=r.box(true);r.flex(head,words);
+        TextView heading=r.label(name,20,INK,true);words.addView(heading);
         words.addView(r.label(detail,15,MUTED,false));
-        if(ready && pack!=null && pack.count>1)words.addView(r.label(tr("Tap to choose speaker ›","Toca para elegir voz ›","Atinge pentru a alege vocea ›","Toucher pour choisir une voix ›"),14,ORANGE,true));
-        if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
-        TextView check=r.label("✓",18,INK,true);check.setTag("selected-check");r.pad(check,3,0);line.addView(check);
+        if(v==null)words.addView(r.label(ready?tr("Ready to listen","Lista para escuchar","Gata de ascultare","Prête à écouter"):(VoicePacks.size(id)+999999)/1000000+" MB",14,MUTED,false));
+        TextView check=r.label("✓",20,ORANGE,true);check.setTag("selected-check");r.pad(check,4,0);head.addView(check);
+        Runnable choose=()->{stop();selected=id;device=v;selection=name;paint();};
+        head.setMinimumHeight(r.dp(54));head.setOnClickListener(b->{choose.run();if(ready&&pack!=null&&pack.count>1)speakers(pack,id);});
+        head.setContentDescription(name+". "+detail);
         String key=favoriteKey(id,v);
-        TextView star=r.label(favorites.contains(key)?"★":"☆",24,ORANGE,true);star.setGravity(Gravity.CENTER);line.addView(star,r.dp(48),r.dp(48));
-        star.setContentDescription(tr("Toggle favorite: ","Cambiar favorita: ","Schimbă favorita: ","Modifier le favori : ")+name);
-        star.setSelected(favorites.contains(key));
-        star.setOnClickListener(b->{
+        LinearLayout actions=r.box(false);r.pad(actions,0,5);line.addView(actions,-1,-2);
+        TextView star=r.actionButton(favoriteLabel(key),()->{},false);
+        star.setSelected(favorites.contains(key));star.setOnClickListener(b->{
             if(!favorites.remove(key))favorites.add(key);
             n.prefs.edit().putStringSet("favoriteVoices",new HashSet<>(favorites)).apply();
-            if(favoritesOnly){stop();list();}else{star.setText(favorites.contains(key)?"★":"☆");star.setSelected(favorites.contains(key));}
+            if(favoritesOnly){stop();list();}else{star.setText(favoriteLabel(key));star.setSelected(favorites.contains(key));}
         });
-        Runnable choose=()->{
-            stop();selected=id;device=v;selection=name;paint();
-        };
-        line.setOnClickListener(b->{
+        r.flex(actions,star);actions.addView(new Space(r),r.dp(8),1);
+        if(ready||pack==null){
+            TextView sample=r.actionButton(tr("Preview","Escuchar","Ascultă","Écouter"),()->{},false);
+            sample.setContentDescription(Ui.s(R.string.ui_preview)+name);
+            sample.setOnClickListener(b->{if(active==sample){stop();return;}stop();activeName=name;preview(sample,id,v);});
+            r.flex(actions,sample);
+        }else{
+            r.flex(actions,r.actionButton(tr("Download","Descargar","Descarcă","Télécharger"),()->{
+                if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}choose.run();apply();
+            },false));
+        }
+        TextView select=r.actionButton(ready&&pack!=null&&pack.count>1?tr("Choose speaker","Elegir voz","Alege vocea","Choisir une voix"):ready?tr("Select voice","Seleccionar voz","Selectează vocea","Sélectionner la voix"):tr("Download & use","Descargar y usar","Descarcă și folosește","Télécharger et utiliser"),()->{
+            if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
             choose.run();
-            if(ready && pack!=null && pack.count>1){
-                speakers(pack,id);
-            }
-        });
-        if(v==null)line.setOnLongClickListener(b->{
+            if(!ready)apply();else if(pack!=null&&pack.count>1)speakers(pack,id);
+        },false);
+        line.addView(select,-1,-2);
+        if(v==null)heading.setOnLongClickListener(b->{
             String url=pack==null?"https://github.com/Cuby2000/Folio#speech-and-privacy":pack.source()+"/tree/main";
             try{r.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
-            catch(ActivityNotFoundException e){n.message(Ui.s(R.string.ui_no_browser_available));}
+            catch(ActivityNotFoundException ex){n.message(Ui.s(R.string.ui_no_browser_available));}
             return true;
         });
-        if(!ready){
-            Icons down=r.icon(line,"Download",48,MINT,INK,()->{
-                if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
-                choose.run();apply();
-            });
-            down.setContentDescription(Ui.s(R.string.ui_download_216)+name);
-        }
-        if(!ready && pack!=null)return;
-        Icons play=r.icon(line,"Play",48,0,INK,null);
-        play.setContentDescription(Ui.s(R.string.ui_preview)+name);
-        play.setOnClickListener(b->{
-            if(active==play){stop();return;}
-            stop();activeName=name;preview(play,id,v);
-        });
+    }
+    private String favoriteLabel(String key){
+        return favorites.contains(key)?tr("★ Saved","★ Guardada","★ Salvată","★ Enregistrée"):tr("☆ Favorite","☆ Favorita","☆ Favorită","☆ Favori");
     }
     private void paint(){
         String key=selected>=0?"#"+selected:device==null?"":device.getName();
         for(Map.Entry<View,String> item:options.entrySet()){
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
-            row.setBackgroundColor(picked?0xffffe7d7:PAPER);
+            android.graphics.drawable.GradientDrawable bg=r.round(picked?0xffffe7d7:Color.WHITE,16);bg.setStroke(r.dp(picked?2:1),picked?ORANGE:0xffdfe2e4);row.setBackground(bg);
             View check=row.findViewWithTag("selected-check");if(check!=null)check.setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
@@ -406,9 +399,9 @@ final class VoicePicker extends FolioScreen {
             default:return n.lines.isEmpty()?"Folio":n.lines.get(n.pos);
         }
     }
-    private void preview(Icons icon,int id,Voice voice){
+    private void preview(View icon,int id,Voice voice){
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
-        active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
+        active=icon;previewState(icon,true);
         if(id>=10000){
             String passage=sampleText(localeOf(id));
             if(passage.length()>200)passage=passage.substring(0,200);
@@ -435,13 +428,18 @@ final class VoicePicker extends FolioScreen {
             stop();n.message(Ui.s(R.string.ui_preview_unavailable));
         }
     }
+    private void previewState(View view,boolean playing){
+        if(view instanceof Icons){((Icons)view).type=playing?"Pause":"Play";view.invalidate();}
+        if(view instanceof TextView)((TextView)view).setText(playing?tr("Stop","Detener","Oprește","Arrêter"):tr("Preview","Escuchar","Ascultă","Écouter"));
+        view.setContentDescription(playing?Ui.s(R.string.ui_stop_preview):Ui.s(R.string.ui_preview)+activeName);
+    }
     private void stop(){
         if(active==null)return;
         n.neural.stop();
         if(sample!=null){sample.release();sample=null;}
         if(n.previewToken!=null){n.previewToken=null;n.engine.stop();}
         n.audio.abandonAudioFocusRequest(n.focus);
-        active.type="Play";active.setContentDescription(Ui.s(R.string.ui_preview)+activeName);active.invalidate();active=null;
+        previewState(active,false);active=null;
     }
     private void apply(){
         stop();
