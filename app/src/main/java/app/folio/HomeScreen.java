@@ -42,6 +42,8 @@ final class HomeScreen extends LinearLayout {
         space(content,16);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
+        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
+        space(content,12);
         // Optional artwork is decorative, never another navigation entry.
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
         if(decoration!=null&&!decoration.paper){

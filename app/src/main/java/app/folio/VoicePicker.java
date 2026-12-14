@@ -421,7 +421,7 @@ final class VoicePicker extends FolioScreen {
             n.voice=device;n.ready=true;n.prefs.edit().putString("voice",device.getName()).apply();
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
-        n.speaker=selected;n.saveSettings();
+        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();
     }
