@@ -276,6 +276,10 @@ final class Notebook extends FolioScreen {
             body.setMinLines(6);body.setFilters(new InputFilter[]{new InputFilter.LengthFilter(50000)});
             body.setText(e.text);body.setSelection(body.length());page.addView(body,-1,-2);
             watch(body,this::changed);
+            page.addView(r.actionButton(tr("Write by hand","Escribir a mano","Scrie de mână","Écrire à la main"),()->{
+                Handwriting hand=new Handwriting(r,text->{if(editor!=this||!isShowing())return;int start=Math.max(0,body.getSelectionStart()),end=Math.max(0,body.getSelectionEnd());body.getText().replace(Math.min(start,end),Math.max(start,end),text+" ");});hand.show();
+            },false),-1,-2);
+            page.addView(r.actionButton(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->{int a=body.getSelectionStart(),b=body.getSelectionEnd();r.dictionary(a>=0&&b>=0&&a!=b?body.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString():"");},false),-1,-2);
             LinearLayout actions=r.box(false);r.pad(actions,0,5);root.addView(actions,-1,-2);
             TextView listButton=r.chip(s(R.string.notes),()->leave(Notebook.this::list));r.flex(actions,listButton);
             if(e.position!=BOOK){
