@@ -48,6 +48,9 @@ final class FeatureGuide extends FolioScreen {
         a.add(new Feature("shortcuts","Settings","Customize home shortcuts","Choose the features you want at the top of Home.","personalize shortcuts",r::customizeShortcuts));
         a.add(new Feature("compare","Languages","Compare language versions","Read original and translated copies next to each other. Section alignment is approximate.","side by side compare original translation",r::compareTranslation));
         a.add(new Feature("trash","Books","Recently removed books","Restore a removed book from the library trash.","undo deleted restore book",r::bookTrash));
+        a.add(new Feature("trouble-download","Troubleshooting","Downloads not working?","Open Downloads, check your connection and free storage, then retry a failed item. Android may pause background work.","download error stuck failed network",r::downloads));
+        a.add(new Feature("trouble-audio","Troubleshooting","Cannot hear a book?","Check media volume, choose an installed narrator and tap Play. Phone voices depend on Android speech settings.","sound audio not working voice",r::voices));
+        a.add(new Feature("trouble-translate","Troubleshooting","Translation is not ready?","Check the source and target languages and download models from Language resources. Reopen the translation screen to resume interrupted translation.","translation error failed offline",r::languageResources));
         a.add(new Feature("backup","Settings","Export backup","Save a copy of books, notes, vocabulary and reading settings to a ZIP file.","backup export save files",r::backup));
         return a;
     }
@@ -85,7 +88,7 @@ final class FeatureGuide extends FolioScreen {
         Set<String> tried=Ui.prefs().getStringSet("featuresTried",Collections.emptySet());
         for(Feature f:found){
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,15));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(9);rows.addView(card,lp);
-            card.addView(r.label(f.group+(tried.contains(f.id)?" · Opened":""),13,MUTED,false));card.addView(r.label(f.title,20,INK,true));card.addView(r.label(f.description,16,INK,false));
+            card.addView(r.label(f.group+(tried.contains(f.id)?" · Opened":" · Not tried yet"),13,MUTED,false));card.addView(r.label(f.title,20,INK,true));card.addView(r.label(f.description,16,INK,false));
             LinearLayout actions=r.box(false);card.addView(actions,-1,-2);r.flex(actions,r.actionButton("Try it now",()->launch(f),false));r.flex(actions,r.actionButton("Read aloud",()->r.pronounceInLanguage(f.title+". "+f.description,Locale.ENGLISH),false));
         }
     }
