@@ -304,7 +304,7 @@ public class Reader extends Activity {
         flex(art,captions);
         art.setOnClickListener(v->library());
         LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
-        String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+n.archive.voice+" · "+rate(n.speed):
+        String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+Neural.displayRecordingName(n.archive.voice)+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
         TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
         TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
