@@ -90,6 +90,7 @@ final class Notebook extends FolioScreen {
         }
     }
     void shade(TextView line,int index){
+        if(r.focusedReading){line.setBackground(null);return;}
         Entry e=visible.get(index);
         int[] dark={0xff493a20,0xff1b4037,0xff3a3055};
         line.setBackground(e==null?null:r.round(r.night?dark[e.color]:light[e.color],9));

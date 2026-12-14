@@ -29,12 +29,13 @@ jobs:
       - name: Standalone storage and translation tests
         run: |
           mkdir -p /tmp/folio-tests
-          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/InkStore.java app/src/main/java/app/folio/PaperPatterns.java app/src/main/java/app/folio/Cast.java tests/CastTest.java tests/PaperTest.java tests/InkTest.java tests/NotesTest.java tests/TranslationTest.java
+          javac -d /tmp/folio-tests app/src/main/java/app/folio/NoteStore.java app/src/main/java/app/folio/TranslationJob.java app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/InkStore.java app/src/main/java/app/folio/PaperPatterns.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/ReadingGesture.java tests/ReadingGestureTest.java tests/CastTest.java tests/PaperTest.java tests/InkTest.java tests/NotesTest.java tests/TranslationTest.java
           java -cp /tmp/folio-tests app.folio.NotesTest
           java -cp /tmp/folio-tests app.folio.TranslationTest
           java -cp /tmp/folio-tests app.folio.InkTest
           java -cp /tmp/folio-tests app.folio.PaperTest
           java -cp /tmp/folio-tests app.folio.CastTest
+          java -cp /tmp/folio-tests app.folio.ReadingGestureTest
           python3 - <<'PY'
           import gzip
           with gzip.open('app/src/main/assets/books/index.pack', 'rt', encoding='utf-8') as f:

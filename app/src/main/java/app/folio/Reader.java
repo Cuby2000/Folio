@@ -38,8 +38,10 @@ public class Reader extends Activity {
     TextView playLabel;
     LinearLayout readerTop,readerShortcuts,readerPanel;
     InkTools ink;
-    TextView showControls;
     boolean focusedReading;
+    float gestureX,gestureY;
+    long gestureTime;
+    boolean gestureReading,gestureMultitouch,gestureTop,gestureBottom;
     FeatureGuide guide;
     VocabularyScreen vocabularyScreen;
     TextView translateAction;
@@ -112,7 +114,7 @@ public class Reader extends Activity {
         navigationRoot=new FrameLayout(this);navigationRoot.setBackground(GlassUI.backdrop(this));
         LinearLayout root=box(true);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
         if(Build.VERSION.SDK_INT>=35)navigationRoot.setOnApplyWindowInsetsListener((v,in)->{
-            android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            android.graphics.Insets i=in.getInsets(focusedReading&&!showingHome?WindowInsets.Type.displayCutout():WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
         navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
@@ -120,6 +122,9 @@ public class Reader extends Activity {
         TextView menu=actionButton(tr("Home","Inicio","Acasă","Accueil"),this::homeMenu,false);top.addView(menu);
         top.addView(new Space(this),dp(8),1);
         TextView name=label("Folio",26,INK,true);name.setTypeface(display);name.setGravity(Gravity.CENTER);flex(top,name);
+        TextView focusButton=actionButton(tr("Focus","Enfoque","Focalizare","Lecture"),this::focusReading,false);
+        focusButton.setContentDescription("Full-screen reading. Tap the page or press Back to restore controls.");
+        top.addView(focusButton);top.addView(new Space(this),dp(4),1);
         top.addView(actionButton(tr("Tools","Herramientas","Instrumente","Outils"),this::allTools,false));
         LinearLayout shortcuts=box(false);readerShortcuts=shortcuts;pad(shortcuts,15,3);root.addView(shortcuts,-1,-2);
         translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
@@ -128,8 +133,7 @@ public class Reader extends Activity {
         shortcuts.addView(new Space(this),dp(8),1);
         flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
-        ink.onMode=on->{ink.bar.setVisibility(on?View.VISIBLE:View.GONE);int visibility=on||focusedReading?View.GONE:View.VISIBLE;readerTop.setVisibility(visibility);readerShortcuts.setVisibility(visibility);readerPanel.setVisibility(visibility);showControls.setVisibility(!on&&focusedReading?View.VISIBLE:View.GONE);};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
-        showControls=actionButton(tr("Show controls","Mostrar controles","Arată comenzile","Afficher les commandes"),this::focusReading,false);root.addView(showControls,-1,-2);showControls.setVisibility(View.GONE);
+        ink.onMode=on->{ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
@@ -269,10 +273,10 @@ public class Reader extends Activity {
                 notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
             }
             selected=n.pos;current=rows.get(selected%PAGE);
-            current.setBackground(round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(night?Color.WHITE:INK);
+            current.setBackground(focusedReading?null:round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff333b49):(night?Color.WHITE:INK));
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
-        if(n.end>n.start && n.start>=0 && n.end<=s.length())
+        if(!focusedReading && n.end>n.start && n.start>=0 && n.end<=s.length())
             s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
         if(reopening&&!n.playing&&n.archive==null)restoreReadingPosition();
@@ -314,17 +318,19 @@ public class Reader extends Activity {
     }
     private void showHomeNow(){
         saveVisibleReading();manualReadingScroll=false;
+        boolean wasReader=!showingHome;
+        focusedReading=false;updateReaderChrome();
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
         if(wordSelection!=null)wordSelection.finish();
         if(ink!=null&&ink.drawing)ink.setDrawing(false);
-        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();
+        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();updateReadingBars();if(wasReader)FolioMotion.enter(home,0,dp(10));
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     void openReader(){
         if(n==null||n.loading)return;
         if(!showingHome)return;
         showingHome=false;if(home!=null)home.setVisibility(View.GONE);
-        readerScreen.setVisibility(View.VISIBLE);if(n!=null&&!n.loading){show();center();}
+        readerScreen.setVisibility(View.VISIBLE);updateReaderChrome();updateReadingBars();if(n!=null&&!n.loading){shown=null;show();center();}FolioMotion.enter(readerScreen,0,dp(12));
         readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     @Override public void onBackPressed(){
@@ -454,11 +460,92 @@ public class Reader extends Activity {
     void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
     ThemeStudio themeStudio;
     void interfaceStyle(){if(themeStudio!=null&&themeStudio.isShowing())return;themeStudio=new ThemeStudio(this);themeStudio.show();}
+    void updateReaderChrome(){
+        if(readerTop==null||readerShortcuts==null||readerPanel==null)return;
+        int v=focusedReading||(ink!=null&&ink.drawing)?View.GONE:View.VISIBLE;
+        readerTop.setVisibility(v);readerShortcuts.setVisibility(v);readerPanel.setVisibility(v);
+    }
+    void updateReadingBars(){
+        boolean full=focusedReading&&!showingHome;
+        Window w=getWindow();
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=w.getInsetsController();
+            if(c!=null){
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(full)c.hide(WindowInsets.Type.systemBars());else c.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            w.getDecorView().setSystemUiVisibility(full?
+                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+        if(navigationRoot!=null)navigationRoot.requestApplyInsets();
+    }
+    View outerRow(int i){
+        View row=rows.get(i);
+        return row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+    }
     void focusReading(){
-        if(n==null||n.loading)return;openReader();focusedReading=!focusedReading;
-        readerTop.setVisibility(focusedReading?View.GONE:View.VISIBLE);readerShortcuts.setVisibility(focusedReading?View.GONE:View.VISIBLE);
-        readerPanel.setVisibility(focusedReading?View.GONE:View.VISIBLE);showControls.setVisibility(focusedReading?View.VISIBLE:View.GONE);
-        shown=null;show();
+        if(n==null||n.loading||busy||n.making)return;
+        openReader();if(ink.drawing)ink.setDrawing(false);
+        saveVisibleReading();
+        final String book=n.id;final int section=page;
+        int y=scroll.getScrollY(),idx=0;
+        for(int k=0;k<rows.size();k++){idx=k;if(outerRow(k).getBottom()>y+dp(8))break;}
+        final int anchor=idx,offset=rows.isEmpty()?0:Math.max(0,y-outerRow(idx).getTop());
+        boolean followed=tracking;
+        if(wordSelection!=null)wordSelection.finish();
+        focusedReading=!focusedReading;manualReadingScroll=false;
+        updateReaderChrome();updateReadingBars();
+        shown=null;show();tracking=followed;
+        scroll.post(()->{
+            if(n!=null&&!n.loading&&book.equals(n.id)&&page==section&&anchor<rows.size()&&!manualReadingScroll)
+                scroll.scrollTo(0,Math.max(0,outerRow(anchor).getTop()+offset));
+        });
+        FolioMotion.enter(body,0,dp(4));
+        if(!focusedReading){FolioMotion.enter(readerTop,0,-dp(10));FolioMotion.enter(readerShortcuts,0,-dp(7));FolioMotion.enter(readerPanel,0,dp(14));}
+        if(focusedReading&&!Ui.prefs().getBoolean("focusHint.v2",false)){
+            Ui.prefs().edit().putBoolean("focusHint.v2",true).apply();
+            Ui.notifyUser(tr("Tap the page or press Back for controls. Swipe left/right for sections.",
+                "Toca la página o vuelve atrás para los controles. Desliza para cambiar de sección.",
+                "Atinge pagina sau apasă Înapoi. Glisează pentru secțiuni.",
+                "Touchez la page ou revenez en arrière. Balayez pour changer de section."));
+        }
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            gestureReading=false;gestureMultitouch=false;
+            if(!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
+                int[] loc=new int[2];scroll.getLocationInWindow(loc);
+                float x=e.getX(),y=e.getY();
+                gestureReading=x>=loc[0]&&x<loc[0]+scroll.getWidth()&&y>=loc[1]&&y<loc[1]+scroll.getHeight();
+                gestureX=x;gestureY=y;gestureTime=e.getEventTime();
+                gestureTop=!scroll.canScrollVertically(-1);gestureBottom=!scroll.canScrollVertically(1);
+            }
+        }else if(action==MotionEvent.ACTION_POINTER_DOWN)gestureMultitouch=true;
+        else if(action==MotionEvent.ACTION_MOVE&&gestureReading&&!gestureMultitouch&&n!=null&&
+            Math.abs(e.getY()-gestureY)>ViewConfiguration.get(this).getScaledTouchSlop()&&Math.abs(e.getY()-gestureY)>Math.abs(e.getX()-gestureX)){
+            tracking=false;
+            if(n.playing){manualReadingScroll=false;if(follow!=null)follow.setVisibility(View.VISIBLE);}
+            else if(n.archive==null){manualReadingScroll=true;queueReadingCheckpoint();}
+        }else if(action==MotionEvent.ACTION_UP&&gestureReading&&focusedReading&&!gestureMultitouch&&wordSelection==null&&n!=null&&!n.loading){
+            gestureReading=false;
+            int direction=ReadingGesture.classify((e.getX()-gestureX)/getResources().getDisplayMetrics().density,
+                (e.getY()-gestureY)/getResources().getDisplayMetrics().density,e.getEventTime()-gestureTime,gestureTop,gestureBottom);
+            if(direction!=ReadingGesture.NONE){
+                MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+                if(direction==ReadingGesture.TAP)focusReading();
+                else{
+                    int first=page*PAGE;
+                    if(direction==ReadingGesture.NEXT&&first+PAGE<n.lines.size())turnSection(first+PAGE,1);
+                    else if(direction==ReadingGesture.PREVIOUS&&first>0)turnSection(first-1,-1);
+                }
+                return true;
+            }
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)gestureReading=false;
+        return super.dispatchTouchEvent(e);
     }
     void sections(){
         if(n==null||n.loading)return;openReader();
@@ -593,7 +680,7 @@ public class Reader extends Activity {
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
     }
-    void turnSection(int index,int direction){jump(index);body.setTranslationX(direction*dp(18));body.setAlpha(.82f);body.animate().translationX(0).alpha(1).setDuration(170).start();}
+    void turnSection(int index,int direction){saveVisibleReading();jump(index);FolioMotion.enter(body,direction*dp(36),0);if(focusedReading&&!n.playing){if(direction>0)scroll.post(()->scroll.scrollTo(0,0));else restoreReadingPosition();}}
     int pageTheme(){return PaperPatterns.clamp(n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0));}
     int paperIntensity(){return Math.max(0,Math.min(2,n.prefs.getInt("paperIntensity",1)));}
     Drawable paperDrawable(int style,int intensity){
@@ -669,7 +756,7 @@ public class Reader extends Activity {
         }
         if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
         else{if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book))options.addView(actionButton("View original PDF",this::originalPdf,false),-1,-2);options.addView(actionButton("Study this book",()->new StudyScreen(this).show(),false),-1,-2);if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
-        if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->turnSection(first-1,-1)));
+        if(!focusedReading&&first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->turnSection(first-1,-1)));
         for(int i=first;i<last;i++){
             final int index=i;
             TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
@@ -678,12 +765,12 @@ public class Reader extends Activity {
             t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
             t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
             if(n.archive==null){FrameLayout layer=new FrameLayout(this);layer.addView(t,new FrameLayout.LayoutParams(-1,-2));
-                layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));body.addView(layer,-1,-2);
+                if(!focusedReading)layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));body.addView(layer,-1,-2);
             }else body.addView(t,-1,-2);rows.add(t);
         }
-        if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->turnSection(last,1)));
-        TextView pageNumber=label("Section "+(page+1)+" / "+((n.lines.size()+PAGE-1)/PAGE),14,night?0xffc0d6cf:MUTED,false);pageNumber.setGravity(Gravity.CENTER);body.addView(pageNumber,-1,-2);
-        body.addView(new Space(this),1,dp(40));scroll.scrollTo(0,0);
+        if(!focusedReading&&last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->turnSection(last,1)));
+        TextView pageNumber=label("Section "+(page+1)+" / "+((n.lines.size()+PAGE-1)/PAGE),14,night?0xffc0d6cf:MUTED,false);pageNumber.setGravity(Gravity.CENTER);if(!focusedReading)body.addView(pageNumber,-1,-2);
+        body.addView(new Space(this),1,dp(focusedReading?12:40));scroll.scrollTo(0,0);
     }
     String rate(float f){return (f==1?"1":Float.toString(f))+"×";}
     void speedMenu(){
@@ -698,7 +785,7 @@ public class Reader extends Activity {
     }
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused)FolioScreen.focus(this,getWindow());
+        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();}
     }
     protected void onResume(){
         super.onResume();
