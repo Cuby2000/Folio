@@ -492,23 +492,17 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance / Theme studio","App language","Downloads","Download & backup preferences","Offline language resources","Art & textures","Backup and restore","Storage","Recently removed books","Help and tutorial","Diagnostics","Check for updates"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::appPreferences,this::languageResources,this::visuals,this::backup,this::storageSummary,this::bookTrash,this::help,()->Diagnostics.show(this),()->Discover.openExternal(this,"https://github.com/Cuby2000/Folio/releases")};
-        // A single Settings destination; book-specific actions stay in Reading tools.
+        String[] items={"Appearance","App language","Downloads","Offline languages","Backup and restore"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::downloads,this::languageResources,this::backup};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
-    void appPreferences(){
-        LinearLayout panel=box(true);
-        for(String[] item:new String[][]{{"wifiDownloads","New downloads on Wi-Fi only","false"},{"localBackup","Automatic local backups","true"}}){
-            Switch sw=Controls.toggle(this);sw.setText(item[1]);sw.setTextColor(INK);sw.setTextSize(16);sw.setMinHeight(dp(56));sw.setChecked(Ui.prefs().getBoolean(item[0],Boolean.parseBoolean(item[2])));sw.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(item[0],on).apply());panel.addView(sw,-1,-2);
-        }
-        new FolioSheet.Builder(this).setTitle("Download & backup preferences").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
-    }
-    int readerFont(){return Math.max(0,Math.min(4,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
+    void catalog(){if(n==null||busy||n.loading)return;new OnlineLibrary(this).show();}
+    static final String[] FONT_NAMES={"Source Serif 4","DM Sans","Serif","Sans serif","Monospace","Classic serif italic","Sans condensed","Sans light","Sans medium","Sans condensed medium","Serif bold"};
+    int readerFont(){return Math.max(0,Math.min(FONT_NAMES.length-1,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
     Typeface readingFace(int i){
         switch(i){case 1:return regular;case 2:return Typeface.SERIF;
             case 3:return Typeface.create("sans-serif",Typeface.NORMAL);
-            case 4:return Typeface.MONOSPACE;default:return prose;}
+            case 4:return Typeface.MONOSPACE;case 5:return Typeface.create("serif",Typeface.ITALIC);case 6:return Typeface.create("sans-serif-condensed",Typeface.NORMAL);case 7:return Typeface.create("sans-serif-light",Typeface.NORMAL);case 8:return Typeface.create("sans-serif-medium",Typeface.NORMAL);case 9:return Typeface.create("sans-serif-condensed-medium",Typeface.NORMAL);case 10:return Typeface.create("serif",Typeface.BOLD);default:return prose;}
     }
     void drawings(){if(n==null||n.loading||n.archive!=null)return;String book=n.id;List<String> files=InkStore.locations(getFilesDir(),book);if(files.isEmpty()){Ui.notifyUser("No drawings yet. Tap Draw on page while reading.");return;}
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
@@ -518,15 +512,10 @@ public class Reader extends Activity {
     void appearance(){
         if(n==null || n.loading || n.making)return;
         openReader();if(!InkStore.locations(getFilesDir(),n.id).isEmpty())Ui.notifyUser("Changing text layout may shift handwritten ink. Original PDF markings retain page coordinates.");LinearLayout panel=box(true);pad(panel,4,8);
-        String[] names={"Source Serif 4","DM Sans","Android Serif","Android Sans","Monospace"};
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        for(int i=0;i<names.length;i++){
-            final int index=i;TextView choice=chip((readerFont()==i?"✓  ":"")+names[i],()->{
-                n.prefs.edit().putInt("readerTypeface",index).putBoolean("serif",index==0||index==2).apply();
-                shown=null;show();dialog.dismiss();appearance();
-            });choice.setTypeface(readingFace(i));choice.setTextSize(20);choice.setSingleLine(false);panel.addView(choice,-1,-2);
-        }
+        TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->fontMenu(),false);panel.addView(font,-1,-2);
+        font.setTypeface(readingFace(readerFont()));
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
         size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
@@ -545,10 +534,23 @@ public class Reader extends Activity {
         dark.setOnCheckedChangeListener((v,b)->{n.prefs.edit().remove("pageTheme").putBoolean("night",b).apply();paperTile=null;shown=null;show();});
         dialog.show();
     }
-    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");shown=null;show();}
+    void fontMenu(){
+        LinearLayout panel=box(true);
+        TextView preview=label("The best stories stay with us.\nAa Bb Cc 123",22,INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,8,12);panel.addView(preview,-1,-2);
+        TextView selectedFont=label("Selected: "+FONT_NAMES[readerFont()],15,MUTED,true);panel.addView(selectedFont);
+        for(int i=0;i<FONT_NAMES.length;i++){
+            final int index=i;TextView choice=actionButton(FONT_NAMES[i],()->{
+                n.prefs.edit().putInt("readerTypeface",index).putBoolean("serif",index==0||index==2||index==5||index==10).apply();
+                preview.setTypeface(readingFace(index));selectedFont.setText("Selected: "+FONT_NAMES[index]);redrawReading();
+            },false);choice.setTypeface(readingFace(i));choice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);panel.addView(choice,-1,-2);
+        }
+        new FolioSheet.Builder(this).setTitle("Fonts · available offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
+    void redrawReading(){int y=scroll.getScrollY();shown=null;show();scroll.post(()->scroll.scrollTo(0,y));}
+    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");redrawReading();}
     void resizeReading(int delta,TextView number){
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
-        n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");shown=null;show();
+        n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
     }
     void turnSection(int index,int direction){jump(index);body.setTranslationX(direction*dp(18));body.setAlpha(.82f);body.animate().translationX(0).alpha(1).setDuration(170).start();}
     int pageTheme(){return Math.max(0,Math.min(3,n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0)));}
