@@ -18,6 +18,7 @@ final class Handwriting extends FolioScreen {
     EditText recognized;
     TextView status,recognize;
     Spinner language;
+    List<String> tags;
     boolean working;
     Handwriting(Reader r,Consumer<String> insert){super(r);this.r=r;this.insert=insert;}
     static DigitalInkRecognitionModel model(String tag)throws Exception{
@@ -36,9 +37,9 @@ final class Handwriting extends FolioScreen {
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
         r.flex(head,r.label(tr("Handwrite a note","Escribir a mano","Scrie de mână","Écrire à la main"),24,INK,true));
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::confirmClose,false));
-        language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,new String[]{"English","Español"}));
-        language.setSelection("es".equals(Ui.locale().getLanguage())?1:0);root.addView(language,-1,r.dp(54));
-        root.addView(r.actionButton(tr("Download handwriting model","Descargar modelo de escritura","Descarcă modelul de scriere","Télécharger le modèle manuscrit"),()->{DownloadWork.handwriting(r,language.getSelectedItemPosition()==1?"es-ES":"en-US");r.downloads();},false),-1,-2);
+        tags=Languages.handwriting();language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(tags)));
+        language.setSelection(0);root.addView(language,-1,r.dp(54));
+        root.addView(r.actionButton(tr("Download handwriting model","Descargar modelo de escritura","Descarcă modelul de scriere","Télécharger le modèle manuscrit"),()->{DownloadWork.handwriting(r,tags.get(language.getSelectedItemPosition()));r.downloads();},false),-1,-2);
         TextView tip=r.label(tr("Write a short line with your finger or pen. Convert it, check the text, then add it to your note.","Escribe una línea con el dedo o lápiz. Convierte, revisa y añade el texto.","Scrie un rând, convertește și verifică textul.","Écrivez une ligne, convertissez et vérifiez le texte."),16,MUTED,false);
         r.pad(tip,0,8);root.addView(tip,-1,-2);
         pad=new Pad(r);root.addView(pad,-1,r.dp(180));
@@ -67,8 +68,10 @@ final class Handwriting extends FolioScreen {
         status.setText(tr("Preparing handwriting model…","Preparando modelo…","Se pregătește modelul…","Préparation du modèle…"));
         final Ink ink=pad.ink();
         try{
-            DigitalInkRecognitionModel model=model(language.getSelectedItemPosition()==1?"es-ES":"en-US");
-            RemoteModelManager.getInstance().download(model,new DownloadConditions.Builder().build()).addOnSuccessListener(v->{
+            DigitalInkRecognitionModel model=model(tags.get(language.getSelectedItemPosition()));
+            RemoteModelManager.getInstance().isModelDownloaded(model).addOnSuccessListener(downloaded->{
+                if(!isShowing())return;
+                if(!downloaded){finish();status.setText(tr("Download this handwriting language first.","Descarga primero este idioma.","Descarcă mai întâi această limbă.","Téléchargez cette langue d’abord."));return;}
                 if(!isShowing())return;
                 DigitalInkRecognizer client=DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(model).build());
                 status.setText(tr("Recognizing…","Reconociendo…","Se recunoaște…","Reconnaissance…"));
