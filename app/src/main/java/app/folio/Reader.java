@@ -37,7 +37,7 @@ public class Reader extends Activity {
     String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
     void observeDownloads(){
         downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();};
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
         downloadData.observeForever(downloadObserver);
     }
     boolean openDownloadsOnConnect;
@@ -343,7 +343,7 @@ public class Reader extends Activity {
         night=PaperPatterns.dark(pageTheme());
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
         updateReturnPosition();
-        offerBookCast();
+        getWindow().getDecorView().post(this::offerBookCast);
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
@@ -958,7 +958,7 @@ public class Reader extends Activity {
     }
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();}
+        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::offerBookCast);}
     }
     protected void onResume(){
         super.onResume();
@@ -990,20 +990,44 @@ public class Reader extends Activity {
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     boolean castOfferOpen;
+    boolean eligibleCast(String book){
+        if(book==null||!n.books.contains(book)&&!Cast.demo(book)||n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return false;
+        String lang=n.language(book);
+        return (lang.startsWith("en")||lang.startsWith("es"))&&(Cast.demo(book)||n.prefs.getBoolean("dialogueFound."+book,false));
+    }
     void offerBookCast(){
-        if(castOfferOpen||showingHome||n==null||n.loading||n.making||n.playing||n.choosing||n.archive!=null||n.id==null||!hasWindowFocus())return;
-        String book=n.id;String language=n.language(book);
-        if(!language.startsWith("en")&&!language.startsWith("es"))return;
-        if(n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return;
-        if(!Cast.demo(book)&&!n.prefs.getBoolean("dialogueFound."+book,false))return;
-        String lang=language.startsWith("es")?"es":"en";
+        if(castOfferOpen||isFinishing()||isDestroyed()||busy||Imports.active.get()||n==null||n.loading||n.making||n.playing||n.choosing||!hasWindowFocus())return;
+        String target=null;
+        if(!showingHome&&n.archive==null&&eligibleCast(n.id))target=n.id;
+        if(target==null){
+            // Acquisitions performed in the background or via batch import are offered on return
+            // to the main window, never stacked over the import or download dialog.
+            for(String key:n.books.getAll().keySet())if(n.prefs.getBoolean("dialogueFound."+key,false)&&eligibleCast(key)){target=key;break;}
+        }
+        if(target==null)return;
+        final String book=target,lang=n.language(book).startsWith("es")?"es":"en";
+        String title=n.books.getString(book,book.equals(n.id)?n.title:"Book");
         long bytes=castBytes(lang);
         castOfferOpen=true;
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Conversations detected")
-            .setMessage("Would you like different natural voices for the characters in "+n.title+"? "+(bytes==0?"Your voice pack is already available.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
-            .setPositiveButton("Yes · character voices",(d,i)->{if(n!=null&&book.equals(n.id)){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}})
-            .setNegativeButton("No · one narrator",(d,i)->{if(n!=null&&book.equals(n.id))n.setCast(false,lang);}).create();
-        dialog.setOnDismissListener(d->castOfferOpen=false);dialog.show();
+            .setMessage("Would you like different natural voices for the characters in "+title+"? "+(bytes==0?"No additional model download needed.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
+            .setCancelable(false)
+            .setPositiveButton("Yes · character voices",(d,i)->{
+                if(n==null)return;
+                if(book.equals(n.id)){n.setCast(true,lang);if(!n.castReady())n.downloadCast(lang);}
+                else{
+                    n.prefs.edit().putBoolean("cast.on."+book,true).putBoolean("castAsked."+book,true).putString("cast.lang."+book,lang).apply();
+                    for(int id:Cast.packs(lang))DownloadWork.voice(this,id);
+                    DownloadWork.voice(this,Cast.narrator(lang));
+                }
+                Ui.notifyUser("Character voices enabled. Check Downloads for any needed models.");
+            })
+            .setNegativeButton("No · one narrator",(d,i)->{
+                if(n==null)return;
+                if(book.equals(n.id))n.setCast(false,lang);
+                else n.prefs.edit().putBoolean("cast.on."+book,false).putBoolean("castAsked."+book,true).putString("cast.lang."+book,lang).apply();
+            }).create();
+        dialog.setOnDismissListener(d->{castOfferOpen=false;getWindow().getDecorView().postDelayed(this::offerBookCast,250);});dialog.show();
     }
     long castBytes(String lang){
         long bytes=0;java.util.HashSet<Integer> counted=new java.util.HashSet<>();

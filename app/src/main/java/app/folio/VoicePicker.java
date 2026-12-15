@@ -163,7 +163,7 @@ final class VoicePicker extends FolioScreen {
             default:return "";
         }
     }
-    private boolean local(int id){return VoicePacks.installed(r.getNoBackupFilesDir(),id);}
+    private boolean local(int id){return id<0||Neural.assetsReady(r,id);}
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         languageButton.setText(tr("Language: ","Idioma: ","Limbă: ","Langue : ")+languageLabel(languageFilter)+" ▾");
@@ -321,7 +321,7 @@ final class VoicePicker extends FolioScreen {
         }
         boolean enabled=options.containsValue(key);
         use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
-        boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
+        boolean local=local(selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?(defaultMode?"Set default · ":Ui.s(R.string.ui_use))+selection:tr("Download ","Descargar ","Descarcă ","Télécharger ")+selection+" · "+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
@@ -416,12 +416,12 @@ final class VoicePicker extends FolioScreen {
         if(defaultMode){
             if(selected<0)return;
             n.setDefaultSpeaker(selected);
-            boolean downloaded=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
+            boolean downloaded=local(selected);
             if(!downloaded)DownloadWork.voice(r,selected);
             dismiss();n.message(downloaded?"Default narrator saved: "+Neural.name(selected):"Default narrator saved. Downloading "+Neural.name(selected));
             if(!downloaded)r.downloads();else if(resume)n.play();return;
         }
-        if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
+        if(!local(selected)){
             DownloadWork.voice(r,selected);
             n.message(tr("Voice queued. Select it in My voices when ready.","Descarga de voz añadida.","Descărcarea vocii a fost adăugată.","Téléchargement de voix ajouté."));
             dismiss();if(resume)n.play();r.downloads();return;

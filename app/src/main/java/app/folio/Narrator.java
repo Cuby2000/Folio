@@ -118,7 +118,7 @@ public class Narrator extends Service {
                         (w.getState().isFinished()==old.getState().isFinished()&&DownloadWork.submitted(w)>DownloadWork.submitted(old)))newest.put(key,w);
                 }
                 for(Map.Entry<String,Integer> item:castJobs.entrySet()){
-                    if(VoicePacks.installed(getNoBackupFilesDir(),item.getValue())){complete++;continue;}
+                    if(Neural.assetsReady(this,item.getValue())){complete++;continue;}
                     androidx.work.WorkInfo w=newest.get(item.getKey());
                     if(w==null||DownloadWork.submitted(w)<System.currentTimeMillis()-(SystemClock.elapsedRealtime()-castQueuedAt)-1000&&w.getState().isFinished())unknown++;
                     else if(w.getState().isFinished())failed++;else active++;
@@ -296,7 +296,7 @@ public class Narrator extends Service {
                     checkpoint(prefs.getBoolean("done."+key,false));
                     metadata();
                     refresh();
-                    if(autoPlay){autoPlay=false;play();}
+                    if(autoPlay){autoPlay=false;boolean ask=!prefs.contains("cast.on."+key)&&!prefs.getBoolean("castAsked."+key,false)&&(Cast.demo(key)||prefs.getBoolean("dialogueFound."+key,false));if(!ask)play();}
                 });
             }catch(Exception x){main.post(()->{
                 if(token!=loadCount)return;
