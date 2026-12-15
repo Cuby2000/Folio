@@ -16,6 +16,8 @@ public class CastTest {
         p=Cast.plan(Arrays.asList("Mara said, “First sentence.", "Second sentence.”", "Normal narration."),"en");
         check(p.get(1).get(0).character.equals("Mara"));
         check(p.get(2).get(0).character.equals("Narrator"));
+        check(Cast.hasDialogue(Cast.EN_TEXT));check(Cast.hasDialogue(Cast.ES_TEXT));check(!Cast.hasDialogue("This is a short essay about light."));
+        check(Cast.detectLanguage(Cast.EN_TEXT).equals("en"));check(Cast.detectLanguage(Cast.ES_TEXT).equals("es"));
         System.out.println("Cast checks passed");
     }
 }

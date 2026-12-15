@@ -33,7 +33,7 @@ final class DownloadsScreen extends FolioScreen {
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
         root.addView(r.actionButton("Automatic voice downloads",this::voiceSettings,false),-1,-2);
-        mobileButton=r.actionButton("Download queued voices using mobile data",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Voice packs can use hundreds of MB or several GB. Allow queued phone-language voices to download over mobile data?").setPositiveButton("Download now",(d,i)->DownloadWork.mobileVoices(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
+        mobileButton=r.actionButton("Download queued voices using mobile data",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Voice packs can use hundreds of MB or several GB. Allow queued default narrators to download over mobile data?").setPositiveButton("Download now",(d,i)->DownloadWork.mobileVoices(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
         activeTab=r.actionButton("Active",()->{filter=0;render(latest);},false);r.flex(filters,activeTab);
@@ -47,7 +47,7 @@ final class DownloadsScreen extends FolioScreen {
     void voiceSettings(){
         LinearLayout panel=r.box(true);
         panel.addView(r.label(DownloadWork.startupVoiceStatus(r),15,MUTED,false),-1,-2);
-        CheckBox automatic=new CheckBox(r);automatic.setText("Automatically download phone language voices");automatic.setChecked(DownloadWork.autoVoices());panel.addView(automatic,-1,-2);
+        CheckBox automatic=new CheckBox(r);automatic.setText("Automatically download one English and one Spanish narrator");automatic.setChecked(DownloadWork.autoVoices());panel.addView(automatic,-1,-2);
         CheckBox wifi=new CheckBox(r);wifi.setText("Wi-Fi only for automatic voice downloads");wifi.setChecked(DownloadWork.autoWifi());panel.addView(wifi,-1,-2);
         panel.addView(r.label("Mobile data is allowed by default. Turning off Wi-Fi only also updates eligible queued voice jobs. Voice packs may use substantial data.",13,MUTED,false),-1,-2);
         new FolioSheet.Builder(r).setTitle("Voice download settings").setView(panel)

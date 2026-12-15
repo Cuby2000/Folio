@@ -11,6 +11,24 @@ final class Cast {
     static boolean demo(String id){return EN.equals(id)||ES.equals(id);}
     static int[] packs(String lang){return "es".equals(lang)?new int[]{100,102,52000,53000}:new int[]{3};}
     static int narrator(String lang){return "es".equals(lang)?101:3;}
+    // Local bounded dialogue screening at acquisition, before any extra download is offered.
+    static String detectLanguage(String text){
+        String sample=text.substring(0,Math.min(text.length(),40000)).toLowerCase(Locale.ROOT);
+        int en=0,es=0;
+        for(String w:sample.split("[^\\p{L}]+")){
+            if(Arrays.asList("the","and","was","were","said","with","you","that","she","he","his","her","they","not").contains(w))en++;
+            if(Arrays.asList("el","la","los","las","una","que","dijo","con","pero","para","ella","sus","del","por","estaba").contains(w))es++;
+        }
+        return es>=4&&es>en*1.2?"es":en>=4&&en>es*1.2?"en":"";
+    }
+    static boolean hasDialogue(String text){
+        String sample=text.substring(0,Math.min(text.length(),250000));
+        Matcher speech=Pattern.compile("(?im)(?:^\\s*[—–]\\s*\\p{L}|"+VERB+"\\s*[,;:]?\\s*[“\\\"«]|[”\\\"»]\\s*[,;:]?\\s*(?:"+VERB+"|"+NAME+"\\s+"+VERB+"))").matcher(sample);
+        int turns=0;while(speech.find())if(++turns>=2)return true;
+        Matcher quotes=QUOTE.matcher(sample);int substantial=0;
+        while(quotes.find())if(quotes.group(1).trim().split("\\s+").length>=3&&++substantial>=3)return true;
+        return false;
+    }
     static final class Part {
         final String text,character;
         final int voice;
@@ -29,7 +47,7 @@ final class Cast {
     private static final Pattern DASH=Pattern.compile("^\\s*[—–]\\s*(.+?)(?:\\s*—\\s*("+VERB+"\\s+\\p{Lu}[\\p{L}'’\\-]+|\\p{Lu}[\\p{L}'’\\-]+\\s+"+VERB+").*)?$");
     private static final class Person {
         final String name;
-        String desc="";
+        String desc="";int voice=-1;
         Person(String n){name=n;}
     }
     private static Person person(Map<String,Person> people,String name){
@@ -58,6 +76,7 @@ final class Cast {
         }else{
             voice=female?(young?2:21):male?(old?26:young?16:14):new int[]{2,14,22,24}[hash];
         }
+        if(p.voice<0)p.voice=voice;else voice=p.voice;
         float pitch=young?1.12f:old?.88f:1f, pace=young?1.07f:old?.9f:1f;
         if(mood.matches("(?s).*(whispered|murmured|susurró|murmuró|softly|gently|suavemente).*"))pace*=.9f;
         else if(mood.matches("(?s).*(shouted|yelled|exclaimed|gritó|exclamó|excited|emocionad).*")||text.contains("!"))pace*=1.1f;

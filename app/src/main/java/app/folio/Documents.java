@@ -48,6 +48,11 @@ final class Documents {
             try(FileOutputStream out=new FileOutputStream(temp)){out.write(text.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
             Files.move(temp.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             if(!c.getSharedPreferences("books",0).edit().putString(id,title).commit()){dest.delete();throw new IOException("Could not save book");}
+            String language=Cast.detectLanguage(text);
+            android.content.SharedPreferences.Editor state=c.getSharedPreferences("state",0).edit();
+            if(!language.isEmpty())state.putString("lang."+id,language);
+            if(Cast.hasDialogue(text))state.putBoolean("dialogueFound."+id,true);
+            state.apply();
         }finally{temp.delete();}
         return id;
     }

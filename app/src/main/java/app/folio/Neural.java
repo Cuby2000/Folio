@@ -43,6 +43,13 @@ final class Neural {
             for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
         }
     }
+    static boolean assetsReady(Context c,int id){
+        if(id<0)return false;
+        File root=c.getNoBackupFilesDir(),data=new File(root,"kokoro-v1-en8");
+        if(!VoicePacks.installed(root,id)||new File(data,"espeak-ng-data/phontab").length()==0)return false;
+        if(id<100)return new File(data,"model.int8.onnx").length()==114202993&&new File(data,"voices.bin").length()>0&&new File(data,"tokens.txt").length()>0;
+        return new File(data,VoicePacks.pack(id)+".txt").length()>0&&(id>=10000?new File(data,"dictionaries-v1").isFile():new File(data,"espeak-ng-data/"+(id==103?"ro_dict":"es_dict")).length()>0);
+    }
     static synchronized File prepareFiles(Context context,int id) throws IOException {
         // The downloader and isolated speech service share these files. Serialize preparation across processes.
         File lock=new File(context.getNoBackupFilesDir(),"speech-assets.lock");
@@ -95,7 +102,7 @@ final class Neural {
     private static File installVocabulary(Context context) throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
         File flag=new File(dir,"ready");
-        if(flag.isFile()&&new File(dir,"voices.bin").length()>0&&new File(dir,"tokens.txt").length()>0&&new File(dir,"espeak-ng-data").isDirectory())return dir;
+        if(flag.isFile()&&new File(dir,"voices.bin").length()>0&&new File(dir,"tokens.txt").length()>0&&new File(dir,"espeak-ng-data/phontab").length()>0)return dir;
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
         try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("speech/english.zip"))){
             for(ZipEntry e;(e=zip.getNextEntry())!=null;){
@@ -107,6 +114,7 @@ final class Neural {
                 copy(zip,dest);
             }
         }
+        if(new File(dir,"voices.bin").length()==0||new File(dir,"tokens.txt").length()==0||new File(dir,"espeak-ng-data/phontab").length()==0)throw new IOException("Required speech vocabulary missing from installer");
         flag.createNewFile();
         return dir;
     }

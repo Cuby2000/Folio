@@ -193,7 +193,7 @@ public class Reader extends Activity {
             if(n==null)return;
             if(n.playing)n.pause();
             else if(n.castEnabled()&&!n.castReady())prepareCastForReading();
-            else if(!n.castEnabled()&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
+            else if(!n.castEnabled()&&n.speaker>=0&&!Neural.assetsReady(this,n.speaker)){DownloadWork.voice(this,n.speaker);downloads();}
             else{saveVisibleReading();track();n.play();center();}
         },true);flex(controls,playLabel);
         controls.addView(new Space(this),dp(8),1);
@@ -343,6 +343,7 @@ public class Reader extends Activity {
         night=PaperPatterns.dark(pageTheme());
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
         updateReturnPosition();
+        offerBookCast();
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
@@ -563,7 +564,7 @@ public class Reader extends Activity {
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
-    void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.castEnabled()&&!n.castReady())prepareCastForReading();else if(!n.castEnabled()&&n.speaker>=0&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();else n.play();}
+    void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.castEnabled()&&!n.castReady())prepareCastForReading();else if(!n.castEnabled()&&n.speaker>=0&&!Neural.assetsReady(this,n.speaker)){DownloadWork.voice(this,n.speaker);downloads();}else n.play();}
     VisualGallery visualGallery;
     void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
     ThemeStudio themeStudio;
@@ -979,21 +980,43 @@ public class Reader extends Activity {
         boolean es=Ui.locale().getLanguage().equals("es");
         String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz"}:
             new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator"};
-        new FolioSheet.Builder(this).setTitle(es?"Voces de personajes":"Character voices")
+        new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
-                else if(i==2||i==3){String lang=i==2?"en":"es";n.setCast(true,lang);if(!n.castReady())confirmCastDownload(lang);}
+                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
                 else if(i==4)confirmCastDownload("both");
                 else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
-                else{n.setCast(false,n.castLang());voices();}
+                else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    boolean castOfferOpen;
+    void offerBookCast(){
+        if(castOfferOpen||showingHome||n==null||n.loading||n.making||n.playing||n.choosing||n.archive!=null||n.id==null||!hasWindowFocus())return;
+        String book=n.id;String language=n.language(book);
+        if(!language.startsWith("en")&&!language.startsWith("es"))return;
+        if(n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return;
+        if(!Cast.demo(book)&&!n.prefs.getBoolean("dialogueFound."+book,false))return;
+        String lang=language.startsWith("es")?"es":"en";
+        long bytes=castBytes(lang);
+        castOfferOpen=true;
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Conversations detected")
+            .setMessage("Would you like different natural voices for the characters in "+n.title+"? "+(bytes==0?"Your voice pack is already available.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
+            .setPositiveButton("Yes · character voices",(d,i)->{if(n!=null&&book.equals(n.id)){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}})
+            .setNegativeButton("No · one narrator",(d,i)->{if(n!=null&&book.equals(n.id))n.setCast(false,lang);}).create();
+        dialog.setOnDismissListener(d->castOfferOpen=false);dialog.show();
+    }
+    long castBytes(String lang){
+        long bytes=0;java.util.HashSet<Integer> counted=new java.util.HashSet<>();
+        for(String l:new String[]{"en","es"})if("both".equals(lang)||l.equals(lang)){
+            for(int id:Cast.packs(l))if(counted.add(VoicePacks.pack(id))&&!VoicePacks.installed(getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
+            int narrator=Cast.narrator(l);if(counted.add(VoicePacks.pack(narrator))&&!VoicePacks.installed(getNoBackupFilesDir(),narrator))bytes+=VoicePacks.size(narrator);
+        }
+        return bytes;
     }
     void prepareCastForReading(){
         if(n==null)return;
         String lang=n.castLang();
-        if(DownloadWork.autoVoices()&&lang.equals(Ui.phone().getLanguage())){
-            n.downloadCast(lang);downloads();
-        }else confirmCastDownload(lang);
+        n.downloadCast(lang);downloads();
     }
     void confirmCastDownload(String lang){
         long bytes=0;

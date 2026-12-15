@@ -88,7 +88,7 @@ final class CastLab extends FolioScreen {
         analyze();updateEngine();
     }
     private boolean models(){
-        for(int id:Cast.packs(lang))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))return false;
+        for(int id:Cast.packs(lang))if(!Neural.assetsReady(r,id))return false;
         return true;
     }
     private void updateEngine(){

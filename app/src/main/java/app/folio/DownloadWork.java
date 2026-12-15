@@ -18,22 +18,12 @@ public final class DownloadWork extends Worker {
     static String voiceKey(int id){return "voice:"+VoicePacks.pack(id);}
     static String bookKey(BookSource b){return "book:"+b.id;}
     static void voice(Context c,int id){
-        if(id<0||VoicePacks.installed(c.getNoBackupFilesDir(),id))return;
+        if(id<0||Neural.assetsReady(c,id))return;
         Ui.prefs().edit().remove("autoVoiceSkip."+voiceKey(id)).apply();
         enqueue(c,voiceKey(id),voiceTitle(id),new Data.Builder().putString("kind","voice").putInt("voice",id));
     }
     // Check actual files on every launch, not a flag set before the download finishes.
-    static List<Integer> phoneVoices(Locale locale){
-        String lang=locale.getLanguage();
-        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
-        if("en".equals(lang)||"es".equals(lang))for(int v:Cast.packs(lang))ids.add(v);
-        if("ro".equals(lang))ids.add(103);
-        int preferred=SetupRules.narrator(locale);if(preferred>=0)ids.add(preferred);
-        for(Catalog p:Catalog.packs.values())if(p.locale.getLanguage().equals(lang))ids.add(p.base);
-        LinkedHashMap<Integer,Integer> unique=new LinkedHashMap<>();
-        for(int id:ids)unique.putIfAbsent(VoicePacks.pack(id),id);
-        return new ArrayList<>(unique.values());
-    }
+    static List<Integer> phoneVoices(Locale locale){return Arrays.asList(3,101);}
     static String voiceTitle(int id){
         if(VoicePacks.pack(id)==0)return "English · Kokoro natural voices";
         if(VoicePacks.pack(id)==100)return "Spanish · Luna and Sol";
@@ -57,11 +47,16 @@ public final class DownloadWork extends Worker {
                     if(old==null||(!w.getState().isFinished()&&old.getState().isFinished())||
                         (w.getState().isFinished()==old.getState().isFinished()&&submitted(w)>submitted(old)))latest.put(key,w);
                 }
+                if(!Ui.prefs().getBoolean("twoDefaultVoicesMigration",false)){
+                    for(WorkInfo w:latest.values())if(w.getTags().contains("automaticVoice")&&!w.getState().isFinished()&&!label(w,ITEM).equals(voiceKey(3))&&!label(w,ITEM).equals(voiceKey(101)))manager.cancelWorkById(w.getId());
+                    for(int id:ids)Ui.prefs().edit().remove("autoVoiceSkip."+voiceKey(id)).apply();
+                    Ui.prefs().edit().putBoolean("twoDefaultVoicesMigration",true).apply();
+                }
                 for(int id:ids){
                     String key=voiceKey(id);
-                    if(VoicePacks.installed(c.getNoBackupFilesDir(),id))continue;
+                    if(Neural.assetsReady(c,id))continue;
                     WorkInfo previous=latest.get(key);
-                    if(previous!=null&&previous.getState()==WorkInfo.State.CANCELLED){
+                    if(previous!=null&&previous.getState()==WorkInfo.State.CANCELLED&&Ui.prefs().getBoolean("autoVoiceSkip."+key,false)){
                         Ui.prefs().edit().putBoolean("autoVoiceSkip."+key,true).apply();continue;
                     }
                     if(Ui.prefs().getBoolean("autoVoiceSkip."+key,false))continue;
@@ -91,8 +86,8 @@ public final class DownloadWork extends Worker {
     static String startupVoiceStatus(Context c){
         List<Integer> voices=phoneVoices(Ui.phone());
         if(voices.isEmpty())return "No natural voice pack available for the phone language";
-        int ready=0;for(int id:voices)if(VoicePacks.installed(c.getNoBackupFilesDir(),id))ready++;
-        return ready==voices.size()?"Phone language voice files downloaded":("Phone language voices: "+ready+"/"+voices.size()+" packs ready"+(autoWifi()?" · Wi-Fi only":" · Wi-Fi or mobile data"));
+        int ready=0;for(int id:voices)if(Neural.assetsReady(c,id))ready++;
+        return ready==voices.size()?"English and Spanish narrators downloaded":("Default narrators: "+ready+"/"+voices.size()+" ready"+(autoWifi()?" · Wi-Fi only":" · Wi-Fi or mobile data"));
     }
     static void book(Context c,BookSource b){
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)

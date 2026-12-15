@@ -46,7 +46,7 @@ public class Narrator extends Service {
         if(id==null||archive!=null)return false;
         String lang=language(id);
         boolean supported=Cast.demo(id)||lang.equals("en")||lang.startsWith("en-")||lang.equals("es")||lang.startsWith("es-");
-        return prefs.getBoolean("cast.on."+id,supported);
+        return prefs.getBoolean("cast.on."+id,false);
     }
     String castStatus="",playbackFailure="";
     static String voiceLanguage(int id){if(id<0)return "";Catalog p=Catalog.of(id);return p!=null?p.locale.getLanguage():id<100?"en":id==103?"ro":"es";}
@@ -60,7 +60,7 @@ public class Narrator extends Service {
     void setDefaultSpeaker(int value){
         if(value<0)prefs.edit().remove("defaultNaturalVoice").apply();else prefs.edit().putInt("defaultNaturalVoice",value).apply();
         plannedLines=null;
-        if(id!=null&&archive==null&&!prefs.getBoolean("manualSpeaker."+id,false)&&prefs.getBoolean("cast.on."+id,true)){
+        if(id!=null&&archive==null&&!prefs.getBoolean("manualSpeaker."+id,false)){
             pause();speaker=defaultForBook(id);saveSettings();if(speaker>=0&&VoicePacks.installed(getNoBackupFilesDir(),speaker))neural.warm(speaker);
         }
         refresh();
@@ -75,12 +75,12 @@ public class Narrator extends Service {
         return castParts;
     }
     boolean castReady(){
-        for(int voice:Cast.packs(castLang()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
-        return VoicePacks.installed(getNoBackupFilesDir(),castNarrator());
+        for(int voice:Cast.packs(castLang()))if(!Neural.assetsReady(this,voice))return false;
+        return Neural.assetsReady(this,castNarrator());
     }
     void setCast(boolean enabled,String lang){
         if(id==null||archive!=null||making)return;
-        pause();prefs.edit().putBoolean("cast.on."+id,enabled).putString("cast.lang."+id,lang).apply();
+        pause();prefs.edit().putBoolean("cast.on."+id,enabled).putBoolean("castAsked."+id,true).putString("cast.lang."+id,lang).apply();plannedLines=null;
         refresh();
     }
     final LinkedHashMap<String,Integer> castJobs=new LinkedHashMap<>();
@@ -95,7 +95,7 @@ public class Narrator extends Service {
         if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
         if(!"en".equals(lang))for(int v:Cast.packs("es"))ids.add(v);
         if(id!=null&&!"both".equals(lang)&&castLang().equals(lang))ids.add(castNarrator());
-        for(int voice:ids)if(!VoicePacks.installed(getNoBackupFilesDir(),voice))castJobs.put(DownloadWork.voiceKey(voice),voice);
+        for(int voice:ids)if(!Neural.assetsReady(this,voice))castJobs.put(DownloadWork.voiceKey(voice),voice);
         if(castJobs.isEmpty()){castStatus="";refresh();return;}
         castDownloading=true;castStatus="Queued in Downloads…";castQueuedAt=SystemClock.elapsedRealtime();castTicket++;
         for(int voice:castJobs.values())DownloadWork.voice(this,voice);
@@ -144,7 +144,7 @@ public class Narrator extends Service {
     }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?"Character cast v2 · "+castLang()+" · "+Neural.storageName(castNarrator()):speaker>=0?Neural.storageName(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?"Character cast v3 · "+castLang()+" · "+Neural.storageName(castNarrator()):speaker>=0?Neural.storageName(speaker):voice==null?"Phone":voice.getName();
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -285,7 +285,7 @@ public class Narrator extends Service {
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
                     int defaultVoice=defaultForBook(key);
-                    boolean manual=prefs.getBoolean("manualSpeaker."+key,false)||prefs.contains("cast.on."+key)&&!prefs.getBoolean("cast.on."+key,true);
+                    boolean manual=prefs.getBoolean("manualSpeaker."+key,false);
                     speaker=manual?prefs.getInt("speaker."+key,defaultVoice):defaultVoice;
                     playbackFailure="";
                     if(rec!=null){speaker=-2;speed=rec.speed;}
@@ -339,7 +339,7 @@ public class Narrator extends Service {
         if(!castEnabled() && speaker==-1 && !ready){
             phonePending=error==null;message(phonePending?Ui.s(R.string.ui_preparing_offline_voices):error);return;
         }
-        if(!castEnabled() && !VoicePacks.installed(getNoBackupFilesDir(),speaker)){message(Ui.s(R.string.ui_open_voice_to_download_this_voice_ag));return;}
+        if(!castEnabled() && speaker>=0 && !Neural.assetsReady(this,speaker)){DownloadWork.voice(this,speaker);message("Preparing your narrator. Check Downloads, then press Play.");return;}
         main.removeCallbacks(expire);
         try{
             startForegroundService(new Intent(this,Narrator.class).setAction("started"));

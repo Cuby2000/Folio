@@ -85,6 +85,31 @@ jobs:
           mkdir -p app/src/main/assets/books
           curl --fail --location --retry 1 --max-time 60 'https://memo.oapen.org/file/oapen/OAPENLibrary_KBART_books.tsv' -o /tmp/oapen.tsv && python3 scripts/open_book_indexes.py /tmp/oapen.tsv app/src/main/assets/books/oapen.tsv.gz || echo 'OAPEN index unavailable'
           curl --fail --location --retry 1 --max-time 60 'https://memo.doabooks.org/file/oapen/DOAB_KBART_books_with_download_url.tsv' -o /tmp/doab.tsv && python3 scripts/open_book_indexes.py /tmp/doab.tsv app/src/main/assets/books/doab.tsv.gz || echo 'DOAB index unavailable'
+      - name: Bundle required speech vocabulary
+        run: |
+          set -e
+          mkdir -p app/src/main/assets/speech
+          if [ ! -s app/src/main/assets/speech/english.zip ]; then
+            curl --fail --location --retry 3 --max-time 300 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2' -o /tmp/folio-kokoro.tar.bz2
+            python3 - <<'PY'
+          import tarfile, zipfile, pathlib
+          with tarfile.open('/tmp/folio-kokoro.tar.bz2','r:bz2') as t, zipfile.ZipFile('app/src/main/assets/speech/english.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for member in t:
+                  parts=pathlib.PurePosixPath(member.name).parts
+                  if len(parts)<2 or not member.isfile(): continue
+                  name='/'.join(parts[1:])
+                  if name in ('voices.bin','tokens.txt') or name.startswith('espeak-ng-data/'):
+                      if '..' in pathlib.PurePosixPath(name).parts: raise ValueError('Unsafe asset')
+                      z.writestr(name,t.extractfile(member).read())
+          PY
+          fi
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('app/src/main/assets/speech/english.zip') as z:
+              names=set(z.namelist())
+              assert {'voices.bin','tokens.txt','espeak-ng-data/phontab','espeak-ng-data/phondata','espeak-ng-data/phonindex'}.issubset(names), 'Missing core speech assets'
+              assert z.testzip() is None
+          PY
       - name: Compile Android APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Definition extraction regression tests
@@ -96,6 +121,12 @@ jobs:
       - name: Verify actual Android installer
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as z:
+              for n in ('assets/speech/english.zip','assets/piper/100.txt','assets/piper/102.txt','assets/piper/es_dict','assets/dictionaries.zip'):
+                  assert z.getinfo(n).file_size>0, 'Missing packaged voice asset: '+n
+          PY
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK" | tail -5
