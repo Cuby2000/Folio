@@ -63,6 +63,13 @@ jobs:
           java -cp /tmp/folio-expression app.folio.VoiceExpressionTest
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthesize actual Spanish Pocket sample
+        run: |
+          python -m pip install sherpa-onnx==2.0.1 soundfile numpy
+          python tests/pocket_spanish_smoke.py
       - name: Compile preview APK
         run: gradle --no-daemon -PfolioPreview :app:assembleDebug
       - name: Verify package and signature
@@ -83,4 +90,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Pocket Spanish Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
+          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Pocket Spanish Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."

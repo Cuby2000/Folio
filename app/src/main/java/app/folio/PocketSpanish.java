@@ -55,7 +55,7 @@ final class PocketSpanish {
         return new OfflineTts(null,cfg);
     }
     static GeneratedAudio generate(Context c,OfflineTts tts,String text,float speed)throws IOException{
-        WaveReader voice=new WaveReader(new File(directory(c),"lola.wav").getAbsolutePath());
+        WaveData voice=WaveReader.Companion.readWave(new File(directory(c),"lola.wav").getAbsolutePath());
         if(voice.getSamples()==null||voice.getSamples().length==0||voice.getSampleRate()<8000)throw new IOException("Pocket Spanish reference unavailable");
         GenerationConfig g=new GenerationConfig();
         g.setReferenceAudio(voice.getSamples());
