@@ -10,9 +10,9 @@ final class VoiceExpression {
     private VoiceExpression(){}
     static int clamp(int level){return Math.max(0,Math.min(2,level));}
     static String label(int level){return new String[]{"Off","Gentle","Expressive"}[clamp(level)];}
-    static String suffix(int level){return " · Expression v2 "+label(level);}
+    static String suffix(int level){return " · Expression v3 "+label(level);}
     static int fromRecording(String name,int fallback){
-        for(int i=0;i<3;i++)if(name.contains(suffix(i)))return i;
+        for(int i=0;i<3;i++)if(name.contains(suffix(i))||name.contains(" · Expression v2 "+label(i)))return i;
         return clamp(fallback);
     }
     enum Mood {NARRATIVE,QUESTION,WH_QUESTION,EXCITED,REFLECTIVE,SOFT,FEAR,ANGER,JOY}
@@ -30,6 +30,35 @@ final class VoiceExpression {
         if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)\\b.*"))return Mood.REFLECTIVE;
         return Mood.NARRATIVE;
     }
+    // Dialogue tags describe delivery but must never be inserted into spoken text.
+    static Mood delivery(String text,String context){
+        String c=Normalizer.normalize(context==null?"":context,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        if(c.matches("(?s).*\\b(susurró|murmuró|en voz baja|con ternura)\\b.*"))return Mood.SOFT;
+        if(c.matches("(?s).*\\b(sollozó|lloró|suspiró|con tristeza)\\b.*"))return Mood.REFLECTIVE;
+        if(c.matches("(?s).*\\b(gritó|exclamó|vociferó)\\b.*")){
+            Mood m=mood(text);
+            return m==Mood.ANGER||m==Mood.FEAR||m==Mood.JOY?m:Mood.EXCITED;
+        }
+        return mood(text);
+    }
+    // Change timing in the acoustic model rather than stretching the entire waveform.
+    static float pace(String text,String context,float requested,int level){
+        if(clamp(level)==0)return requested;
+        double relative;
+        switch(delivery(text,context)){
+            case SOFT:relative=.86;break;
+            case REFLECTIVE:relative=.88;break;
+            case FEAR:relative=1.07;break;
+            case ANGER:relative=1.06;break;
+            case JOY:relative=1.07;break;
+            case EXCITED:relative=1.09;break;
+            case QUESTION:relative=.98;break;
+            case WH_QUESTION:relative=.96;break;
+            default:relative=1.0;
+        }
+        double strength=clamp(level)==1?.5:1;
+        return (float)Math.max(.6,Math.min(2.0,requested*(1+(relative-1)*strength)));
+    }
     static double shape(double x,double a,double b,double c){
         // Raised-cosine interpolation: no sudden jumps in pitch or loudness.
         x=Math.max(0,Math.min(1,x));
@@ -41,12 +70,12 @@ final class VoiceExpression {
         switch(m){
             case QUESTION:return shape(x,-.12,.12,.68);
             case WH_QUESTION:return shape(x,.42,.12,-.42);
-            case EXCITED:return shape(x,.45,1.05,-.30);
-            case FEAR:return shape(x,.45,.75,-.25);
-            case ANGER:return shape(x,.25,.85,-.65);
-            case JOY:return shape(x,.35,.85,.10);
-            case REFLECTIVE:return shape(x,.03,-.18,-.55);
-            case SOFT:return shape(x,-.14,.05,-.36);
+            case EXCITED:return shape(x,.55,1.45,-.38);
+            case FEAR:return shape(x,.50,1.15,-.45);
+            case ANGER:return shape(x,.35,1.25,-.75);
+            case JOY:return shape(x,.45,1.35,.18);
+            case REFLECTIVE:return shape(x,-.12,-.38,-.85);
+            case SOFT:return shape(x,-.35,-.12,-.68);
             default:return shape(x,.16,.30,-.38);
         }
     }
@@ -54,16 +83,19 @@ final class VoiceExpression {
         switch(m){
             case QUESTION:return shape(x,.96,1.02,1.07);
             case WH_QUESTION:return shape(x,1.07,1.03,.91);
-            case EXCITED:return shape(x,1.05,1.18,.96);
+            case EXCITED:return shape(x,1.06,1.30,.94);
             case FEAR:return shape(x,.90,1.08,.86);
             case ANGER:return shape(x,1.10,1.18,.96);
             case JOY:return shape(x,1.03,1.12,.98);
-            case REFLECTIVE:return shape(x,1.00,.98,.83);
-            case SOFT:return shape(x,.95,.97,.86);
+            case REFLECTIVE:return shape(x,.96,.88,.72);
+            case SOFT:return shape(x,.80,.88,.72);
             default:return shape(x,1.0,1.06,.91);
         }
     }
     static float[] process(float[] in,int rate,String text,int level){
+        return process(in,rate,text,"",level);
+    }
+    static float[] process(float[] in,int rate,String text,String context,int level){
         level=clamp(level);
         if(level==0||rate<8000||in.length<rate/5)return in;
         float peak=0;
@@ -74,13 +106,13 @@ final class VoiceExpression {
         while(first<last&&Math.abs(in[first])<threshold)first++;
         while(last>first&&Math.abs(in[last])<threshold)last--;
         if(last-first<rate/6)return in;
-        Mood mood=mood(text);
-        double amount=level==1?.40:.85;
+        Mood mood=delivery(text,context);
+        double amount=level==1?.40:1.0;
         // Smooth local accents roughly every half second, not sample-level jitter.
         int knots=Math.max(3,Math.min(128,(int)((last-first)/(rate*.55))+2));
         double[] accents=new double[knots];
         java.util.concurrent.ThreadLocalRandom random=java.util.concurrent.ThreadLocalRandom.current();
-        for(int k=1;k<knots-1;k++)accents[k]=random.nextDouble(-.28,.28);
+        for(int k=1;k<knots-1;k++)accents[k]=random.nextDouble(-.36,.36);
         // A short-time energy envelope fades the contour out during quiet speech
         // and silence. Never inject artificial breaths or noise.
         double detector=1-Math.exp(-1.0/(rate*.025)),energy=0;
@@ -100,8 +132,9 @@ final class VoiceExpression {
             int k=Math.min(knots-2,(int)knot);
             double blend=(1-Math.cos(Math.PI*(knot-k)))*.5;
             double accent=accents[k]*(1-blend)+accents[k+1]*blend;
-            double semitone=(semitones(mood,x)+accent)*strength;
-            double gain=1+(dynamics(mood,x)-1+accent*.08)*strength;
+            // Bound pitch changes to avoid cartoonish or metallic voice artifacts.
+            double semitone=Math.max(-1.5,Math.min(1.5,(semitones(mood,x)+accent)*strength));
+            double gain=1+(dynamics(mood,x)-1+accent*.16)*strength;
             double y=v*gain;
             out[n++]=(float)y;peakOut=Math.max(peakOut,Math.abs(y));
             position+=Math.pow(2,semitone/12.0);
