@@ -34,6 +34,9 @@ public class CastTest {
                 }
             }
         }
+        List<List<Cast.Part>> whisper=Cast.plan(Arrays.asList("Esteban susurró: «Ven conmigo.»"),"es");
+        check(whisper.get(0).get(1).context.contains("susurró"));
+        check(whisper.get(0).get(1).text.equals("Ven conmigo."));
         check(pocket>=2&&other>0);
         check(Arrays.stream(Cast.packs("es",true)).anyMatch(v->v==230));
         check(Arrays.stream(Cast.packs("es")).noneMatch(v->v==230));
