@@ -9,9 +9,24 @@ import java.util.zip.*;
 import org.json.*;
 
 final class BookSource {
-    final String id,title,author,lang;
-    BookSource(String id,String title,String author,String lang){
-        this.id=id;this.title=title;this.author=author;this.lang=lang;
+    final String id,title,author,lang,cover;
+    BookSource(String id,String title,String author,String lang){this(id,title,author,lang,"");}
+    BookSource(String id,String title,String author,String lang,String cover){
+        this.id=id;this.title=title;this.author=author==null?"":author;this.lang=lang==null?"":lang;this.cover=cover==null?"":cover;
+    }
+    String coverUrl(){
+        if(id.matches("[0-9]+"))return "https://www.gutenberg.org/cache/epub/"+id+"/pg"+id+".cover.medium.jpg";
+        if(id.matches("ia:[A-Za-z0-9_.-]+"))return "https://archive.org/services/img/"+id.substring(3);
+        if(id.startsWith("wl:")&&PolishBooks.allowed(cover))return cover;
+        if(cover.matches("[0-9]{1,12}"))return "https://covers.openlibrary.org/b/id/"+cover+"-M.jpg?default=false";
+        return "";
+    }
+    String provider(){
+        if(id.matches("[0-9]+"))return "Project Gutenberg";
+        if(id.startsWith("ws:"))return "Wikisource";if(id.startsWith("pmc:"))return "Europe PMC";
+        if(id.startsWith("ol:"))return "Open Library";if(id.startsWith("se:"))return "Standard Ebooks";
+        if(id.startsWith("arxiv:"))return "arXiv";if(id.startsWith("ia:"))return "Internet Archive";
+        if(id.startsWith("ug:"))return "Unglue.it";if(id.startsWith("oa:"))return "OAPEN";if(id.startsWith("doab:"))return "DOAB";if(id.startsWith("ti:"))return "Textos.info";if(id.startsWith("elg:"))return "Ebooks libres et gratuits";if(id.startsWith("mb:"))return "ManyBooks";if(id.startsWith("wl:"))return "Wolne Lektury";return "Free book";
     }
     boolean wiki(){return id.startsWith("ws:");}
     boolean included(){return id.equals("4507")||id.equals("1661")||id.equals("23");}
@@ -32,7 +47,7 @@ final class BookSource {
         try(BufferedReader in=new BufferedReader(new InputStreamReader(new GZIPInputStream(stream,65536),StandardCharsets.UTF_8))){
             for(String line;(line=in.readLine())!=null;){
                 String[] row=line.split("\t",-1);
-                all.add(new BookSource(row[0],row[1],row[2],row[3]));
+                if(row.length>=4&&row[0].matches("[0-9]+")&&!row[1].isEmpty())all.add(new BookSource(row[0],row[1],row[2],row[3]));
             }
         }
         return all;
@@ -71,10 +86,15 @@ final class BookSource {
         return out.subList(0,Math.min(out.size(),50));
     }
     static String encode(String s)throws IOException{return URLEncoder.encode(s,"UTF-8").replace("+","%20");}
-    static List<BookSource> online(String query,boolean wiki)throws Exception{
+    static List<BookSource> online(String query,boolean wiki)throws Exception{return online(query,wiki,"");}
+    static List<BookSource> online(String query,boolean wiki,String language)throws Exception{
         String url=wiki?"https://en.wikisource.org/w/rest.php/v1/search/title?q="+encode(query)+"&limit=20":
-            "https://gutendex.com/books/?search="+encode(query);
+            "https://gutendex.com/books/?search="+encode(query)+(language.isEmpty()?"":"&languages="+encode(language));
         return parse(get(url,1000000,12000),wiki);
+    }
+    static List<BookSource> browse(String query,String topic,String lang,String sort)throws Exception{
+        String url="https://gutendex.com/books/?sort="+encode(sort)+(query.isEmpty()?"":"&search="+encode(query))+(topic.isEmpty()?"":"&topic="+encode(topic))+(lang.isEmpty()?"":"&languages="+encode(lang));
+        return parse(get(url,1500000,15000),false);
     }
     static List<BookSource> parse(String json,boolean wiki)throws Exception{
         JSONArray list=new JSONObject(json).getJSONArray(wiki?"pages":"results");
@@ -137,7 +157,9 @@ final class BookSource {
             ()->body(get("https://gutenberg.pglaf.org"+path,12000000,16000))));
     }
     String wikiText(File cache)throws Exception{
-        String url="https://ws-export.wmcloud.org/?lang=en&page="+encode(id.substring(3))+"&format=epub&images=false";
+        String key=id.substring(3),language="en";int colon=key.indexOf(':');if(colon>0){language=key.substring(0,colon);key=key.substring(colon+1);}
+        if(!Arrays.asList(OnlineCatalog.WIKI_LANGS).contains(language)||key.isEmpty()||key.contains(":")||key.contains("#"))throw new IOException("Unsupported Wikisource title");
+        String url="https://ws-export.wmcloud.org/?lang="+encode(language)+"&page="+encode(key)+"&format=epub&images=false";
         File file=File.createTempFile("wiki",".epub",cache);
         try{
             HttpURLConnection c=open(url,40000);
@@ -151,7 +173,7 @@ final class BookSource {
             }finally{c.disconnect();}
             try(ZipFile z=new ZipFile(file)){
                 String text=Documents.epub(z).trim();
-                if(text.length()<5000 || text.length()>Documents.MAX)throw new IOException("Short, incomplete or oversized export");
+                if(text.length()<100 || text.length()>Documents.MAX)throw new IOException("Short, incomplete or oversized export");
                 return text;
             }
         }finally{file.delete();}

@@ -9,7 +9,7 @@ def get(url,filename,digest):
         subprocess.run(['curl','-fLsS','--retry','2','https://github.com/k2-fsa/sherpa-onnx/releases/download/'+url,'-o',dest],check=True)
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==digest,filename
     return dest
-aar=get('v2.0.1/sherpa-onnx-static-link-onnxruntime-2.0.1.aar','sherpa-2.0.1.aar','07e042d97f3a6bd5b7fe74d4eef0513dc01a714b16c15a903250095aba43a575')
+aar=get('v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar','sherpa-1.13.8.aar','b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471')
 archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653')
 libs=root/'app/libs'
 libs.mkdir(exist_ok=True)

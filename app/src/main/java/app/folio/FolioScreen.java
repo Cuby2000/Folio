@@ -13,7 +13,9 @@ class FolioScreen extends Dialog {
     private final Reader owner;
     FolioScreen(Reader reader){
         super(reader,R.style.Folio);owner=reader;
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()&&getWindow()!=null)getWindow().setWindowAnimations(R.style.FolioScreenMotion);
     }
+    @Override public void setContentView(View view){GlassUI.screen(owner,view);super.setContentView(view);}
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(focused)focus(owner,getWindow());

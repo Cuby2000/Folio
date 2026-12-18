@@ -4,7 +4,7 @@ public final class SpanishSpeechTest {
     private static void check(boolean b,String what){if(!b)throw new AssertionError(what);}
     public static void main(String[] args){
         check(SpanishSpeech.prepare("  El\u00a0Sr.  Muñoz preguntó: ¿Qué tal?  ").equals("El señor Muñoz preguntó: ¿Qué tal?"),"normalization");
-        check(SpanishSpeech.prepare("cancio\u0301n 3,14 y 25 %").equals("canción 3,14 y 25 %"),"accent/number preservation");
+        check(SpanishSpeech.prepare("cancio\u0301n 3,14 y 25 %").equals("canción tres coma uno cuatro y veinticinco por ciento"),"accent and spoken numbers");
         check(SpanishSpeech.prepare("La Sra. Ruiz y el Dr. Díaz").equals("La señora Ruiz y el doctor Díaz"),"titles");
         check(SpanishSpeech.prepare("¡HOLA, CÓMO ESTÁS!").equals("¡hola, cómo estás!"),"uppercase speech");
         check(SpanishSpeech.prepare("Mara leyó un PDF y habló con José.").equals("Mara leyó un pe de efe y habló con José."),"initialisms and names");
@@ -12,6 +12,9 @@ public final class SpanishSpeechTest {
         check(SpanishSpeech.pauseMs("«¿Qué tal?»")>SpanishSpeech.pauseMs("porque"),"question pause");
         check(SpanishSpeech.pauseMs("No sé…")>SpanishSpeech.pauseMs("No sé."),"ellipsis pause");
         check(Math.abs(SpanishSpeech.pace("¡Hola!",1f)-1f)<.04f,"subtle speed");
+        check(SpanishSpeech.prepare("El 12/03/2025 en EE. UU.").equals("El doce de marzo de dos mil veinticinco en Estados Unidos"),"date");
+        check(SpanishSpeech.prepare("31/02/2025 B2 3.14 001").equals("31/02/2025 B2 3.14 001"),"ambiguous forms");
+        check(SpanishSpeech.prepare("21 años").equals("veintiún años"),"apocope");
         int rate=24000;
         float[] raw=new float[rate*3];
         // Two voiced bursts separated by an internal pause; verify both survive.

@@ -213,7 +213,7 @@ final class AudioLibrary extends FolioScreen {
                 for(int i=0;i<text.size() && !canceled;i++){
                     if(!rec.part(i).isFile()){
                         if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
-                        else if(speaker>=0)n.neural.generate(rec,i,text.get(i),speaker,rec.speed).get();
+                        else if(speaker>=0)n.neural.generate(rec,i,text,speaker,rec.speed).get();
                         else phone(rec,i,text.get(i));
                     }
                     int done=i+1;

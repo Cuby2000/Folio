@@ -35,6 +35,9 @@ final class VoicePicker extends FolioScreen {
     private String selection;
     private final Map<View,String> options=new LinkedHashMap<>();
 
+    private boolean global;
+    void searchFor(String query){installedOnly=false;tab(false);search.setText(query);}
+    VoicePicker(Reader r,Narrator n,boolean global){this(r,n);this.global=global;}
     VoicePicker(Reader r,Narrator n){
         super(r);
         this.r=r;this.n=n;
@@ -70,13 +73,13 @@ final class VoicePicker extends FolioScreen {
         }
         description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
         TextView smoothing=r.chip("",()->{});
-        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",2)));
+        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)));
         updateSmoothing.run();
         smoothing.setOnClickListener(v->{
             stop();
             new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
                 .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
-                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",2)),(dialog,which)->{
+                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",1)),(dialog,which)->{
                         n.prefs.edit().putInt("spanish.smoothing",which).apply();
                         updateSmoothing.run();dialog.dismiss();
                     }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
@@ -363,6 +366,7 @@ final class VoicePicker extends FolioScreen {
             n.voice=device;n.ready=true;n.prefs.edit().putString("voice",device.getName()).apply();
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
+        if(global){n.setDefaultSpeaker(selected);dismiss();if(resume)n.play();return;}
         n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();

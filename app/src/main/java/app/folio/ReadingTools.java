@@ -47,6 +47,7 @@ final class ReadingTools {
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
         heading(panel,Ui.s(R.string.ui_reading));
+        button(panel,es?"Texto y papel":"Text and paper",()->{dialog.dismiss();r.appearance();});
         TextView size=r.label("",16,INK,true);size.setGravity(Gravity.CENTER);
         LinearLayout font=r.box(false);panel.addView(font,-1,-2);
         font.addView(r.chip("A −",()->resize(-2,size)));r.flex(font,size);font.addView(r.chip("A +",()->resize(2,size)));

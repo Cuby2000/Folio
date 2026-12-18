@@ -16,7 +16,7 @@ import java.io.*;
 import java.util.*;
 
 public class Reader extends Activity {
-    static final int PAPER=0xfffaf8f3,INK=0xff17263a,MUTED=0xff596376,MINT=0xffe7ebef,ORANGE=0xffbe4326;
+    static final int PAPER=0xffffffff,INK=0xff171717,MUTED=0xff626262,MINT=0xfff1f1f3,ORANGE=0xffb42318;
     static final int PAGE=30;
     Narrator n;
     AudioLibrary recordings;
@@ -24,11 +24,38 @@ public class Reader extends Activity {
     void translate(){
         if(n==null || n.id==null || n.loading || busy || n.making)return;
         if(n.archive!=null){n.message(Ui.s(R.string.ui_open_the_source_book_to_translate_it));return;}
-        translator=new TranslateBook(this);translator.show();
+        openReader();translator=new TranslateBook(this);translator.show();
     }
     Notebook notes;
     String exportDir;
     boolean night;
+    HomeScreen home;
+    DownloadsScreen downloadScreen;
+    androidx.lifecycle.LiveData<List<androidx.work.WorkInfo>> downloadData;
+    androidx.lifecycle.Observer<List<androidx.work.WorkInfo>> downloadObserver;
+    int runningDownloads,queuedDownloads;
+    String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
+    void observeDownloads(){
+        downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
+        downloadData.observeForever(downloadObserver);
+    }
+    boolean openDownloadsOnConnect;
+    FrameLayout navigationRoot;
+    LinearLayout readerScreen;
+    boolean showingHome;
+    TextView playLabel,returnPosition;
+    LinearLayout readerTop,readerShortcuts,readerPanel;
+    InkTools ink;
+    boolean focusedReading;
+    float gestureX,gestureY;
+    long gestureTime;
+    boolean gestureReading,gestureMultitouch,gestureTop,gestureBottom;
+    FeatureGuide guide;
+    VocabularyScreen vocabularyScreen;
+    TextView translateAction;
+    Bitmap paperTile;
+    int paperKey=-1;
     void audioLibrary(){
         if(n==null || busy || n.loading || n.id==null || n.making)return;
         recordings=new AudioLibrary(this);
@@ -54,24 +81,28 @@ public class Reader extends Activity {
     }
     protected void onSaveInstanceState(Bundle out){
         notes.state(out);
-        out.putString("export",exportDir);super.onSaveInstanceState(out);
+        out.putString("export",exportDir);out.putBoolean("homeVisible",showingHome);super.onSaveInstanceState(out);
     }
     LinearLayout body;
     ScrollView scroll;
+    PageBook pageBook;
+    int readingMode(){return n==null||n.id==null||n.archive!=null?0:Math.max(0,Math.min(2,n.prefs.getInt("readingMode."+n.id,n.prefs.getBoolean("bookPages."+n.id,false)?1:0)));}
+    boolean bookPages(){return readingMode()!=0;}
+    boolean twoPages(){return readingMode()==2;}
+    String layoutName(){return new String[]{"Infinite scroll","Single page","Open book · two pages"}[readingMode()];}
     TextView counter,percent,voice,speed,current,follow;
     SeekBar bar;
-    Icons play;
     String shown;
     int page=-1,selected=-1;
     boolean dragging,busy,tracking=true,checkingVoices,exporting;
     final ArrayList<TextView> rows=new ArrayList<>();
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable round(int color,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
+        return GlassUI.surface(this,color,radius);
     }
     void pad(View v,int h,int y){v.setPadding(dp(h),dp(y),dp(h),dp(y));}
     LinearLayout box(boolean vertical){
-        LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?1:0);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+        LinearLayout l=new LinearLayout(this);l.setOrientation(vertical?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;
     }
     Typeface display,prose,regular,strong;
     Typeface face(String name,int weight){
@@ -100,45 +131,69 @@ public class Reader extends Activity {
     protected void attachBaseContext(Context base){super.attachBaseContext(Ui.localized(base));}
     protected void onCreate(Bundle b){
         super.onCreate(b);
-        Ui.prepare();
+        Ui.refresh();
+        DownloadWork.firstLanguage(this);
+        // The previous release inserted the painting automatically. Keep explicitly selected artwork,
+        // but clear that inherited default once. The gallery remains available.
+        if(!Ui.prefs().getBoolean("neutralBackgroundMigration",false)){
+            android.content.SharedPreferences.Editor edit=Ui.prefs().edit().putBoolean("neutralBackgroundMigration",true);
+            if(!Ui.prefs().getBoolean("visualBackdropChosen",false)&&"openbook".equals(Ui.prefs().getString("visualBackdrop","")))edit.putString("visualBackdrop","");
+            edit.apply();
+        }
         display=face("serif",650);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
-        getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
+        getWindow().setStatusBarColor(Themes.current().start);getWindow().setNavigationBarColor(Themes.current().end);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        LinearLayout root=box(true);root.setBackgroundColor(PAPER);
-        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
-            android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+        navigationRoot=new FrameLayout(this);navigationRoot.setBackground(GlassUI.backdrop(this));
+        LinearLayout root=box(true);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
+        if(Build.VERSION.SDK_INT>=35)navigationRoot.setOnApplyWindowInsetsListener((v,in)->{
+            android.graphics.Insets i=in.getInsets(focusedReading&&!showingHome?WindowInsets.Type.displayCutout():WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        setContentView(root);
-        LinearLayout top=box(false);pad(top,15,8);root.addView(top,-1,-2);
-        if(getResources().getConfiguration().screenWidthDp>=380)icon(top,"Brand",36,0,ORANGE,null);
-        TextView name=label("Folio",26,INK,true);name.setTypeface(display);flex(top,name);
-        icon(top,"Saved audio",48,0,INK,this::audioLibrary);
-        icon(top,"Reading tools",48,0,INK,this::tools);
-        icon(top,"Library",48,0,INK,this::library);
-        name.setSingleLine();name.setAutoSizeTextTypeUniformWithConfiguration(12,26,1,2);
-
-        icon(top,"Add document",48,INK,Color.WHITE,this::add);
+        navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
+        LinearLayout top=box(false);readerTop=top;pad(top,15,8);root.addView(top,-1,-2);
+        TextView menu=actionButton(tr("Home","Inicio","Acasă","Accueil"),this::homeMenu,false);top.addView(menu);
+        top.addView(new Space(this),dp(8),1);
+        TextView name=label("Folio",26,INK,true);name.setTypeface(display);name.setGravity(Gravity.CENTER);flex(top,name);
+        TextView focusButton=actionButton(tr("Focus","Enfoque","Focalizare","Lecture"),this::focusReading,false);
+        focusButton.setContentDescription("Full-screen reading. Tap the page or press Back to restore controls.");
+        top.addView(focusButton);top.addView(new Space(this),dp(4),1);
+        top.addView(actionButton(tr("Tools","Herramientas","Instrumente","Outils"),this::allTools,false));
+        LinearLayout shortcuts=box(false);readerShortcuts=shortcuts;pad(shortcuts,15,3);root.addView(shortcuts,-1,-2);
+        translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
+        shortcuts.addView(new Space(this),dp(8),1);
+        flex(shortcuts,actionButton(tr("Notes","Notas","Notițe","Notes"),()->notes.open(Notebook.LIST),false));
+        shortcuts.addView(new Space(this),dp(8),1);
+        flex(shortcuts,actionButton("Aa",this::appearance,false));
+        ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
+        ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putInt("readingMode."+n.id,0).putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        pageBook=new PageBook(this);root.addView(pageBook,new LinearLayout.LayoutParams(-1,0,1));pageBook.setVisibility(View.GONE);
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
         scroll.setOnTouchListener((v,e)->{
-            if(e.getAction()==MotionEvent.ACTION_MOVE && n!=null && n.playing){
-                tracking=false;follow.setVisibility(View.VISIBLE);
+            if(e.getActionMasked()==MotionEvent.ACTION_MOVE && n!=null){
+                tracking=false;
+                if(n.playing){manualReadingScroll=false;follow.setVisibility(View.VISIBLE);}
+                else if(n.archive==null&&!ink.drawing){manualReadingScroll=true;queueReadingCheckpoint();}
             }
             return false;
         });
-        LinearLayout panel=box(true);panel.setBackgroundColor(Color.WHITE);panel.setElevation(dp(5));pad(panel,20,10);
-        root.addView(panel,-1,-2);
+        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
+            if(y!=oldY&&!adjustingScroll){if(manualReadingScroll)queueReadingCheckpoint();extendScrollWindow();}
+        });
+        LinearLayout panel=box(true);readerPanel=panel;GlassUI.floatBar(this,panel);pad(panel,20,10);
+        LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));root.addView(panel,floating);
         LinearLayout info=box(false);panel.addView(info,-1,-2);
         counter=label(Ui.s(R.string.ui_opening),12,MUTED,true);flex(info,counter);
         follow=label(Ui.s(R.string.ui_follow_text),13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);Controls.slider(this,bar);
-        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(42));
+        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(48));
+        returnPosition=actionButton("↶ Return to previous place",this::undoReadingJump,false);
+        returnPosition.setMinHeight(dp(38));pad(returnPosition,8,5);returnPosition.setTextSize(14);panel.addView(returnPosition,-1,-2);returnPosition.setVisibility(View.GONE);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){dragging=false;jump(b.getProgress());}
@@ -147,31 +202,49 @@ public class Reader extends Activity {
             }
         });
         LinearLayout controls=box(false);controls.setGravity(Gravity.CENTER);panel.addView(controls,-1,-2);
-        speed=chip("1×",this::speedMenu);speed.setBackgroundColor(Color.TRANSPARENT);speed.setTextSize(16);pad(speed,2,8);flex(controls,speed);
-        icon(controls,"Previous sentence",48,0,INK,()->{if(n!=null)jump(n.pos-1);});
-        play=icon(controls,"Play",68,ORANGE,Color.WHITE,()->{
+        flex(controls,actionButton(tr("Previous","Anterior","Anterior","Précédent"),()->{if(n!=null)jump(n.pos-1);},false));
+        controls.addView(new Space(this),dp(8),1);
+        playLabel=actionButton(tr("Play","Reproducir","Redă","Lire"),()->{
             if(n==null)return;
             if(n.playing)n.pause();
-            else if(!n.castEnabled()&&!VoicePacks.installed(getNoBackupFilesDir(),n.speaker))voices();
-            else if(n.castEnabled()&&!n.castReady())confirmCastDownload(n.castLang());
-            else{track();n.play();center();}
-        });
-        icon(controls,"Next sentence",48,0,INK,()->{if(n!=null)jump(n.pos+1);});
-        voice=chip(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();});
-        voice.setBackgroundColor(Color.TRANSPARENT);pad(voice,3,6);voice.setSingleLine(false);voice.setMaxLines(2);
-        voice.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,2);flex(controls,voice);
+            else if(n.castEnabled()&&!n.castReady())prepareCastForReading();
+            else if(!n.castEnabled()&&n.speaker>=0&&!Neural.assetsReady(this,n.speaker)){DownloadWork.voice(this,n.speaker);downloads();}
+            else{saveVisibleReading();track();n.play();center();}
+        },true);flex(controls,playLabel);
+        controls.addView(new Space(this),dp(8),1);
+        flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
+        LinearLayout sound=box(false);pad(sound,0,6);panel.addView(sound,-1,-2);
+        voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
+        sound.addView(new Space(this),dp(8),1);
+        speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
+        // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
+        openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
+        if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}
+        observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder link){
-            n=((Narrator.Link)link).get();n.update=Reader.this::show;show();
+            n=((Narrator.Link)link).get();n.update=Reader.this::show;show();if(openDownloadsOnConnect){openDownloadsOnConnect=false;downloads();}
         }
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        if(pageBook!=null)pageBook.cancelTurn();
+        if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
+        if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
+        if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
+        if(visualGallery!=null&&visualGallery.isShowing())visualGallery.dismiss();
+        if(themeStudio!=null&&themeStudio.isShowing())themeStudio.dismiss();
+        if(guide!=null&&guide.isShowing())guide.dismiss();
+        if(vocabularyScreen!=null&&vocabularyScreen.isShowing())vocabularyScreen.dismiss();
+        if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
+        if(languageScreen!=null&&languageScreen.isShowing())languageScreen.dismiss();
+        if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
+        if(picker!=null&&picker.isShowing())picker.dismiss();
         if(notes.isShowing())notes.dismiss();
         if(importProgress!=null)importProgress.dismiss();
         if(translator!=null && translator.isShowing())translator.dismiss();
@@ -181,8 +254,93 @@ public class Reader extends Activity {
         if(n!=null)n.update=null;
         unbindService(connection);super.onDestroy();
     }
-    void track(){tracking=true;follow.setVisibility(View.GONE);}
-    void jump(int i){if(n!=null){track();n.seek(i);center();}}
+    // Save silent reading independently of programmatic scrolling and audio following.
+    boolean manualReadingScroll,adjustingScroll;
+    int scrollGeneration;
+    final Runnable readingCheckpoint=this::saveVisibleReading;
+    void queueReadingCheckpoint(){
+        scroll.removeCallbacks(readingCheckpoint);
+        scroll.postDelayed(readingCheckpoint,180);
+    }
+    void saveVisibleReading(){
+        if(bookPages()||scroll==null||adjustingScroll)return;
+        scroll.removeCallbacks(readingCheckpoint);
+        if(!manualReadingScroll||showingHome||n==null||n.loading||n.playing||n.making||n.archive!=null||
+            !Objects.equals(shown,n.id)||rows.isEmpty()||page<0)return;
+        int line=scroll.getScrollY()+dp(12),visible=0;
+        for(int i=0;i<rows.size();i++){
+            View row=rows.get(i);View outer=row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+            visible=i;
+            if(outer.getBottom()>line)break;
+        }
+        int index=Math.min(n.lines.size()-1,page*PAGE+visible);
+        if(index!=n.pos)n.seek(index);
+    }
+    void track(){manualReadingScroll=false;if(scroll!=null)scroll.removeCallbacks(readingCheckpoint);tracking=true;follow.setVisibility(View.GONE);}
+    String historyKey(){return "readingHistory."+n.id;}
+    List<Integer> readingHistory(){
+        if(n==null||n.id==null||n.lines.isEmpty())return Collections.emptyList();
+        return PositionHistory.decode(n.prefs.getString(historyKey(),""),n.lines.size());
+    }
+    void updateReturnPosition(){
+        if(returnPosition==null)return;
+        List<Integer> history=readingHistory();
+        boolean available=n!=null&&!n.loading&&!n.making&&!history.isEmpty();
+        returnPosition.setVisibility(available?View.VISIBLE:View.GONE);
+        if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
+    }
+    void jump(int i){
+        if(n==null||n.loading||n.making||n.lines.isEmpty())return;
+        saveVisibleReading();
+        int next=Math.max(0,Math.min(i,n.lines.size()-1));
+        if(next!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
+        if(bookPages()){n.prefs.edit().remove("pageAnchor."+n.id).apply();pageBook.cancelTurn();pageBook.resetAnchor();}
+        track();n.seek(next);center();updateReturnPosition();
+    }
+    void undoReadingJump(){
+        List<Integer> history=readingHistory();if(!history.isEmpty())restoreHistory(history.get(0));
+    }
+    void restoreHistory(int at){
+        if(n==null||n.loading||n.making||at<0||at>=n.lines.size())return;
+        saveVisibleReading();
+        List<Integer> history=readingHistory();
+        if(!history.contains(at))return;
+        n.prefs.edit().putString(historyKey(),PositionHistory.remove(history,at)).apply();
+        if(bookPages()){n.prefs.edit().remove("pageAnchor."+n.id).apply();pageBook.cancelTurn();pageBook.resetAnchor();}
+        track();n.seek(at);
+        if(!n.playing)restoreReadingPosition();else center();
+        updateReturnPosition();
+    }
+    void readingHistoryMenu(){
+        if(n==null||n.loading||n.making)return;
+        saveVisibleReading();
+        List<Integer> history=readingHistory();
+        if(history.isEmpty()){Ui.notifyUser("No previous jumps yet.");return;}
+        final String book=n.id;
+        String[] options=new String[history.size()];
+        for(int k=0;k<history.size();k++){
+            int at=history.get(k);String snippet=n.lines.get(at);
+            options[k]="Section "+(at/PAGE+1)+" · Sentence "+(at+1)+"\n"+snippet.substring(0,Math.min(100,snippet.length()));
+        }
+        new FolioSheet.Builder(this).setTitle("Reading history").setItems(options,(d,k)->{
+            if(n!=null&&book.equals(n.id))restoreHistory(history.get(k));
+        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void pageTurnTo(int sentence,int offset){
+        if(!bookPages()||n.loading||n.making)return;
+        if(sentence!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
+        n.prefs.edit().putString("pageAnchor."+n.id,sentence+":"+offset).apply();
+        track();n.seek(sentence);updateReturnPosition();
+    }
+    void readingLayout(){
+        if(n==null||n.loading||n.archive!=null)return;
+        new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Infinite scroll · default\nRead continuously","Single page\nTurn a page with a paper curl","Open book · two pages\nTurn a leaf across the center binding"},readingMode(),(d,i)->{
+            saveVisibleReading();if(ink.drawing)ink.setDrawing(false);if(wordSelection!=null)wordSelection.finish();
+            pageBook.cancelTurn();pageBook.resetAnchor();
+            n.prefs.edit().putInt("readingMode."+n.id,i).putBoolean("bookPages."+n.id,i!=0).apply();shown=null;manualReadingScroll=false;show();
+            if(i!=0)Ui.notifyUser(i==2?"Drag a leaf across the binding. Rotate for larger pages.":"Drag to turn pages. Narration turns them automatically.");
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     void progress(int i){
         int count=n.lines.size();
         counter.setText(Ui.s(R.string.ui_sentence)+(i+1)+Ui.s(R.string.ui_of)+count);
@@ -191,89 +349,617 @@ public class Reader extends Activity {
     void show(){
         if(n==null)return;
         if(shelf!=null && shelf.isShowing())shelf.update();
-        play.type=n.playing?"Pause":"Play";play.setContentDescription(Ui.icon(play.type));play.invalidate();
+        playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
+        if(showingHome&&home!=null)home.refresh();
+        translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        speed.setText(n.archive==null?rate(n.speed):"Audio");
-        night=n.prefs.getBoolean("night",false);
+        speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
+        night=PaperPatterns.dark(pageTheme());
         if(busy||n.loading||n.lines.isEmpty()){counter.setText(exporting?Ui.s(R.string.ui_exporting_wav):busy?Ui.s(R.string.ui_importing):Ui.s(R.string.ui_opening));return;}
+        updateReturnPosition();
+        getWindow().getDecorView().post(this::offerBookCast);
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
         if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?(Ui.locale().getLanguage().equals("es")?"Personajes":"Character cast"):Ui.s(R.string.ui_voice_n)+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
+        else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
-        voice.setContentDescription(n.archive==null?Ui.s(R.string.ui_choose_voice)+Ui.voice(n.speaker):Ui.s(R.string.ui_open_source_book));
-        if(!n.id.equals(shown)||page!=n.pos/PAGE){
-            shown=n.id;page=n.pos/PAGE;selected=-1;track();render();notes.refresh();
+        voice.setContentDescription(voiceLabel);
+        if(bookPages()){
+            scroll.setVisibility(View.GONE);pageBook.setVisibility(View.VISIBLE);
+            boolean newBook=!n.id.equals(shown);shown=n.id;page=n.pos/PAGE;
+            if(newBook){rows.clear();selected=-1;current=null;notes.refresh();}
+            pageBook.sync();notes.follow();return;
         }
+        if(pageBook.getVisibility()==View.VISIBLE){pageBook.cancelTurn();pageBook.setVisibility(View.GONE);scroll.setVisibility(View.VISIBLE);shown=null;}
+        boolean reopening=!n.id.equals(shown);
+        if(reopening||n.pos<page*PAGE||n.pos>=page*PAGE+rows.size()){
+            shown=n.id;page=Math.max(0,n.pos/PAGE-1);selected=-1;current=null;track();render();notes.refresh();
+        }
+        if(wordSelection!=null)return;
         boolean changed=selected!=n.pos;
         if(changed){
-            if(selected>=0){
-                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff333b49);current.setText(n.lines.get(selected));
+            if(selected>=0&&selected<n.lines.size()&&current!=null){
+                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff222222);current.setText(n.lines.get(selected));
             }
-            selected=n.pos;current=rows.get(selected%PAGE);
-            current.setBackground(round(night?0xff33445b:0xffffe8d5,9));current.setTextColor(night?Color.WHITE:INK);
+            int row=n.pos-page*PAGE;
+            if(row<0||row>=rows.size()){shown=null;return;}
+            selected=n.pos;current=rows.get(row);
+            current.setBackground(focusedReading?null:round(night?0xff33445b:0xffe8f0fc,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff222222):(night?Color.WHITE:INK));
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
-        if(n.end>n.start && n.start>=0 && n.end<=s.length())
-            s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffffb480),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        current.setText(s);
-        if(tracking && (changed || n.end>0))center();
+        if(!focusedReading && n.end>n.start && n.start>=0 && n.end<=s.length())
+            s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffbad5fb),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
+        if((reopening||!manualReadingScroll&&changed&&n.pos==page*PAGE)&&!n.playing&&n.archive==null)restoreReadingPosition();
+        else if(tracking && (changed || n.end>0))center();
         notes.follow();
-        offerCastDemo();
+    }
+    void restoreReadingPosition(){
+        if(bookPages()){pageBook.sync();return;}
+        final String book=n.id;final int at=n.pos;
+        scroll.post(()->{
+            if(n==null||n.loading||n.playing||!book.equals(n.id)||n.pos!=at||manualReadingScroll||
+                at<page*PAGE||at-page*PAGE>=rows.size())return;
+            if(at==0){scroll.scrollTo(0,0);return;}
+            View row=rows.get(at-page*PAGE);View outer=row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+            scroll.scrollTo(0,Math.max(0,outer.getTop()-dp(12)));
+        });
     }
     void center(){
+        if(bookPages()){pageBook.sync();return;}
         scroll.post(()->{
             if(current==null || n==null || current.getLayout()==null || !tracking)return;
-            int y=current.getTop()+current.getPaddingTop()+current.getLayout().getLineTop(
+            int y=current.getTop()+(current.getParent() instanceof FrameLayout?((View)current.getParent()).getTop():0)+current.getPaddingTop()+current.getLayout().getLineTop(
                 current.getLayout().getLineForOffset(Math.min(current.length(),Math.max(0,n.start))));
             int local=y-scroll.getScrollY(),height=scroll.getHeight();
             if(selected==0 && n.start==0 && y<height-40)scroll.scrollTo(0,0);
             else if(local<8 || local>height*.65f)scroll.smoothScrollTo(0,Math.max(0,y-height/4));
         });
     }
+    static String tr(String en,String es,String ro,String fr){
+        switch(Ui.locale().getLanguage()){case "es":return es;case "ro":return ro;case "fr":return fr;default:return en;}
+    }
+    TextView actionButton(String label,Runnable action,boolean primary){
+        TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(16);
+        t.setMinHeight(dp(54));pad(t,10,10);
+        t.setBackground(GlassUI.ripple(this,round(primary?INK:MINT,22)));t.setTextColor(primary?Color.WHITE:INK);
+        t.setFocusable(true);GlassUI.pressMotion(t);return t;
+    }
+    void homeMenu(){
+        if(n==null||n.loading||busy||n.making||n.id==null)return;
+        showHomeNow();
+    }
+    private void showHomeNow(){
+        saveVisibleReading();manualReadingScroll=false;
+        if(pageBook!=null)pageBook.cancelTurn();
+        boolean wasReader=!showingHome;
+        focusedReading=false;updateReaderChrome();
+        if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
+        if(wordSelection!=null)wordSelection.finish();
+        if(ink!=null&&ink.drawing)ink.setDrawing(false);
+        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();updateReadingBars();if(wasReader)FolioMotion.enter(home,0,dp(10));
+        home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+    }
+    void openReader(){
+        if(n==null||n.loading)return;
+        if(!showingHome)return;
+        showingHome=false;if(home!=null)home.setVisibility(View.GONE);
+        readerScreen.setVisibility(View.VISIBLE);updateReaderChrome();updateReadingBars();if(n!=null&&!n.loading){shown=null;show();center();}FolioMotion.enter(readerScreen,0,dp(12));
+        readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+    }
+    @Override public void onBackPressed(){
+        if(!showingHome&&ink!=null&&ink.drawing){ink.setDrawing(false);return;}
+        if(focusedReading&&!showingHome){focusReading();return;}
+        if(showingHome){super.onBackPressed();return;}
+        if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
+        super.onBackPressed();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
+        else if(Intent.ACTION_MAIN.equals(intent.getAction()))showHomeNow();
+    }
+    void downloads(){
+        if(downloadScreen!=null&&downloadScreen.isShowing())return;
+        downloadScreen=new DownloadsScreen(this);downloadScreen.show();
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("askedDownloadNotifications",false)){
+            getPreferences(0).edit().putBoolean("askedDownloadNotifications",true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},72);
+        }
+    }
+    void articles(){
+        discover("");if(discover!=null&&discover.isShowing()){
+            discover.articles=true;discover.updateFilters();discover.submit();
+        }
+    }
+    LanguageResources languageScreen;
+    void languageResources(){if(languageScreen!=null&&languageScreen.isShowing())return;languageScreen=new LanguageResources(this);languageScreen.show();}
+    DictionaryScreen dictionaryScreen;
+    ActionMode wordSelection;
+    TextView selectedWordView;
+    void defineSelection(String word){String clean=WordLookup.clean(word);if(!WordLookup.valid(clean)){Ui.notifyUser(tr("Select a word or short phrase","Selecciona una palabra o frase breve","Selectează un cuvânt sau o expresie","Sélectionnez un mot ou une expression"));return;}if(n!=null)n.pause();tracking=false;new WordDefinition(this,clean).show();}
+    void installWordSelection(TextView t,int index){
+        t.setTextIsSelectable(true);
+        t.setHighlightColor(night?0xff516e8b:0xffc3ddeb);
+        t.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
+            public boolean onCreateActionMode(ActionMode mode,Menu menu){
+                wordSelection=mode;selectedWordView=t;tracking=false;Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();if(n!=null)n.pause();
+                menu.add(0,7001,0,tr("Dictionary","Diccionario","Dicționar","Dictionnaire")).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                menu.add(0,7002,1,tr("Translate","Traducir","Tradu","Traduire")).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+                menu.add(0,7003,2,tr("Pronounce","Pronunciar","Pronunță","Prononcer"));
+                menu.add(0,7004,3,tr("Note / highlight","Nota / resaltar","Notiță / evidențiere","Note / surligner"));return true;
+            }
+            public boolean onPrepareActionMode(ActionMode mode,Menu menu){return false;}
+            public boolean onActionItemClicked(ActionMode mode,MenuItem item){
+                int action=item.getItemId();if(action<7001||action>7004)return false;
+                int a=t.getSelectionStart(),b=t.getSelectionEnd();if(a<0||b<0||a==b)return true;
+                String word=t.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString().trim();
+                int noteIndex=pageBook!=null&&pageBook.owns(t)?pageBook.sentenceAt(t,Math.min(a,b)):index;mode.finish();
+                t.post(()->{if(isDestroyed()||n==null)return;switch(action){case 7001:defineSelection(word);break;case 7002:if(!word.isEmpty())wordTranslation(word);break;case 7003:pronounce(word);break;case 7004:notes.open(noteIndex);break;}});return true;
+            }
+            public void onDestroyActionMode(ActionMode mode){if(wordSelection==mode){wordSelection=null;selectedWordView=null;}}
+        });
+    }
+    void dictionary(String word){dictionary(word,null);}
+    void dictionary(String word,String preferredLanguage){
+        if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
+        dictionaryScreen=new DictionaryScreen(this,word,preferredLanguage);dictionaryScreen.show();
+    }
+    void sentenceTools(int index,String word){
+        Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();
+        String[] labels=word.isEmpty()?new String[]{"Add note / highlight","Dictionary"}:new String[]{"Define · "+word,"Translate word","Highlight / add note","Pronounce","Copy word"};
+        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels,(d,i)->{
+            if(word.isEmpty()){if(i==0)notes.open(index);else dictionary("");return;}
+            switch(i){case 0:defineSelection(word);break;case 1:wordTranslation(word);break;case 2:notes.open(index);break;case 3:pronounce(word);break;
+                case 4:((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Word",word));Ui.notifyUser("Word copied");break;}
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void wordTranslation(String word){
+        List<String> codes=Languages.translations();if(codes.size()<2)return;
+        String preferred=n==null?"":n.language(n.id);if(!codes.contains(preferred))preferred=codes.contains(Ui.phone().getLanguage())?Ui.phone().getLanguage():"en";
+        LinearLayout panel=box(true);Spinner from=new Spinner(this),to=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes));
+        from.setAdapter(adapter);to.setAdapter(adapter);from.setSelection(Math.max(0,codes.indexOf(preferred)));to.setSelection(codes.indexOf(preferred)==0?1:0);
+        panel.addView(label("From",16,INK,true));panel.addView(from,-1,dp(54));panel.addView(label("To",16,INK,true));panel.addView(to,-1,dp(54));
+        new FolioSheet.Builder(this).setTitle("Translate: "+word).setView(panel).setPositiveButton("Translate",(d,i)->{
+            String src=codes.get(from.getSelectedItemPosition()),dst=codes.get(to.getSelectedItemPosition());if(src.equals(dst)){Ui.notifyUser("Choose different languages");return;}
+            com.google.mlkit.nl.translate.Translator client=com.google.mlkit.nl.translate.Translation.getClient(new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build());
+            client.translate(word).addOnCompleteListener(t->{client.close();if(isFinishing()||isDestroyed())return;
+                if(t.isSuccessful())new FolioSheet.Builder(this).setTitle(word).setMessage(t.getResult()).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+                else new FolioSheet.Builder(this).setTitle("Translation model needed").setMessage("Download the selected languages to translate offline.").setPositiveButton("Download",(a,k)->{DownloadWork.language(this,src,dst);downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            });
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    android.speech.tts.TextToSpeech wordSpeaker;
+    void pronounce(String word){String lang=n==null?"":n.language(n.id);pronounceInLanguage(word,lang.isEmpty()?Ui.phone():Locale.forLanguageTag(lang));}
+    void pronounceInLanguage(String word,Locale locale){
+        if(n!=null)n.pause();
+        if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
+        wordSpeaker=new android.speech.tts.TextToSpeech(this,status->{
+            if(wordSpeaker==null||isDestroyed())return;
+            if(status!=android.speech.tts.TextToSpeech.SUCCESS||wordSpeaker.setLanguage(locale)<0){Ui.notifyUser("No installed phone voice for this language");return;}
+            wordSpeaker.speak(word,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"folio-word");
+        });
+    }
+    static String wordAt(String text,int offset){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)*").matcher(text);
+        while(m.find())if(offset>=m.start()&&offset<=m.end())return m.group();
+        return "";
+    }
+    void allTools(){
+        if(n==null||busy||n.loading||n.making)return;openReader();
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
+        labels.add("Chapters / sections");actions.add(this::sections);
+        labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
+        labels.add(downloadsLabel());actions.add(this::downloads);
+        labels.add("Reading history");actions.add(this::readingHistoryMenu);
+        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);}
+        labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
+        labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
+        if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
+        labels.add("Dictionary");actions.add(()->dictionary(""));
+        labels.add("Vocabulary");actions.add(this::vocabulary);
+        if(n.archive==null){labels.add("Character voices · Demo");actions.add(this::castMenu);
+            labels.add("Translate book");actions.add(this::translate);
+            labels.add("Compare translations");actions.add(this::compareTranslation);
+            labels.add("Other language editions");actions.add(()->Discover.editions(this,n.books.getString(n.family(n.id),n.title)));}
+        labels.add("Study this book");actions.add(()->new StudyScreen(this).show());
+        if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book)){labels.add("Original PDF");actions.add(this::originalPdf);}
+        labels.add("Sleep timer");actions.add(()->new ReadingTools(this).timer());
+        labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
+        labels.add("Focus reading");actions.add(this::focusReading);
+        labels.add("Reading settings");actions.add(this::tools);
+        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
+    void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
+    void listenNow(){if(n==null||n.loading)return;openReader();if(n.playing)return;if(n.castEnabled()&&!n.castReady())prepareCastForReading();else if(!n.castEnabled()&&n.speaker>=0&&!Neural.assetsReady(this,n.speaker)){DownloadWork.voice(this,n.speaker);downloads();}else n.play();}
+    VisualGallery visualGallery;
+    void visuals(){if(visualGallery!=null&&visualGallery.isShowing())return;visualGallery=new VisualGallery(this);visualGallery.show();}
+    ThemeStudio themeStudio;
+    void interfaceStyle(){if(themeStudio!=null&&themeStudio.isShowing())return;themeStudio=new ThemeStudio(this);themeStudio.show();}
+    void updateReaderChrome(){
+        if(readerTop==null||readerShortcuts==null||readerPanel==null)return;
+        int v=focusedReading||(ink!=null&&ink.drawing)?View.GONE:View.VISIBLE;
+        readerTop.setVisibility(v);readerShortcuts.setVisibility(v);readerPanel.setVisibility(v);
+    }
+    void updateReadingBars(){
+        boolean full=focusedReading&&!showingHome;
+        Window w=getWindow();
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=w.getInsetsController();
+            if(c!=null){
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(full)c.hide(WindowInsets.Type.systemBars());else c.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            w.getDecorView().setSystemUiVisibility(full?
+                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+        if(navigationRoot!=null)navigationRoot.requestApplyInsets();
+    }
+    View outerRow(int i){
+        View row=rows.get(i);
+        return row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+    }
+    void focusReading(){
+        if(n==null||n.loading||busy||n.making)return;
+        openReader();if(ink.drawing)ink.setDrawing(false);
+        if(bookPages()){
+            if(wordSelection!=null)wordSelection.finish();pageBook.cancelTurn();focusedReading=!focusedReading;updateReaderChrome();updateReadingBars();pageBook.sync();return;
+        }
+        saveVisibleReading();
+        final String book=n.id;final int section=page;
+        int y=scroll.getScrollY(),idx=0;
+        for(int k=0;k<rows.size();k++){idx=k;if(outerRow(k).getBottom()>y+dp(8))break;}
+        final int anchor=page*PAGE+idx,offset=rows.isEmpty()?0:Math.max(0,y-outerRow(idx).getTop());
+        boolean followed=tracking;
+        if(wordSelection!=null)wordSelection.finish();
+        focusedReading=!focusedReading;manualReadingScroll=false;
+        updateReaderChrome();updateReadingBars();
+        shown=null;show();tracking=followed;
+        scroll.post(()->{
+            if(n!=null&&!n.loading&&book.equals(n.id)&&anchor>=page*PAGE&&anchor-page*PAGE<rows.size()&&!manualReadingScroll)
+                scroll.scrollTo(0,Math.max(0,outerRow(anchor-page*PAGE).getTop()+offset));
+        });
+        FolioMotion.enter(body,0,dp(4));
+        if(!focusedReading){FolioMotion.enter(readerTop,0,-dp(10));FolioMotion.enter(readerShortcuts,0,-dp(7));FolioMotion.enter(readerPanel,0,dp(14));}
+        if(focusedReading&&!Ui.prefs().getBoolean("focusHint.v2",false)){
+            Ui.prefs().edit().putBoolean("focusHint.v2",true).apply();
+            Ui.notifyUser(tr("Tap the page or press Back for controls. Swipe left/right for sections.",
+                "Toca la página o vuelve atrás para los controles. Desliza para cambiar de sección.",
+                "Atinge pagina sau apasă Înapoi. Glisează pentru secțiuni.",
+                "Touchez la page ou revenez en arrière. Balayez pour changer de section."));
+        }
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            gestureReading=false;gestureMultitouch=false;
+            if(!bookPages()&&!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
+                int[] loc=new int[2];scroll.getLocationInWindow(loc);
+                float x=e.getX(),y=e.getY();
+                gestureReading=x>=loc[0]&&x<loc[0]+scroll.getWidth()&&y>=loc[1]&&y<loc[1]+scroll.getHeight();
+                gestureX=x;gestureY=y;gestureTime=e.getEventTime();
+                gestureTop=!scroll.canScrollVertically(-1);gestureBottom=!scroll.canScrollVertically(1);
+            }
+        }else if(action==MotionEvent.ACTION_POINTER_DOWN)gestureMultitouch=true;
+        else if(action==MotionEvent.ACTION_MOVE&&gestureReading&&!gestureMultitouch&&n!=null&&
+            Math.abs(e.getY()-gestureY)>ViewConfiguration.get(this).getScaledTouchSlop()&&Math.abs(e.getY()-gestureY)>Math.abs(e.getX()-gestureX)){
+            tracking=false;
+            if(n.playing){manualReadingScroll=false;if(follow!=null)follow.setVisibility(View.VISIBLE);}
+            else if(n.archive==null){manualReadingScroll=true;queueReadingCheckpoint();}
+        }else if(action==MotionEvent.ACTION_UP&&gestureReading&&focusedReading&&!gestureMultitouch&&wordSelection==null&&n!=null&&!n.loading){
+            gestureReading=false;
+            int direction=ReadingGesture.classify((e.getX()-gestureX)/getResources().getDisplayMetrics().density,
+                (e.getY()-gestureY)/getResources().getDisplayMetrics().density,e.getEventTime()-gestureTime,false,false);
+            if(direction==ReadingGesture.TAP){
+                MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+                if(direction==ReadingGesture.TAP)focusReading();
+                else{
+                    int first=page*PAGE;
+                    if(direction==ReadingGesture.NEXT&&first+PAGE<n.lines.size())turnSection(first+PAGE,1);
+                    else if(direction==ReadingGesture.PREVIOUS&&first>0)turnSection(first-1,-1);
+                }
+                return true;
+            }
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)gestureReading=false;
+        return super.dispatchTouchEvent(e);
+    }
+    void sections(){
+        if(n.archive==null&&!n.chapters.isEmpty()){chapters();return;}
+        if(n==null||n.loading)return;openReader();
+        ArrayList<String> titles=new ArrayList<>();ArrayList<Integer> positions=new ArrayList<>();
+        for(int i=0;i<n.lines.size();i++){String text=n.lines.get(i).trim();
+            if(text.length()<100&&text.matches("(?iu)^(chapter|capítulo|chapitre|capitolul|kapitel|parte|part|book|libro|livre)\\s+[\\p{L}\\p{N}].*")){titles.add(text);positions.add(i);}
+        }
+        if(titles.size()<2){titles.clear();positions.clear();int step=Math.max(PAGE,((n.lines.size()+99)/100+PAGE-1)/PAGE*PAGE);
+            for(int i=0;i<n.lines.size();i+=step){titles.add("Section "+(i/PAGE+1)+" · "+n.lines.get(i).substring(0,Math.min(65,n.lines.get(i).length())));positions.add(i);}}
+        new FolioSheet.Builder(this).setTitle("Chapters / reading sections").setItems(titles.toArray(new String[0]),(d,i)->jump(positions.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void compareTranslation(){
+        if(n==null||n.loading||n.archive!=null)return;String root=n.family(n.id),currentId=n.id;
+        ArrayList<String> ids=new ArrayList<>();for(String key:n.books.getAll().keySet())if(!key.equals(currentId)&&n.family(key).equals(root))ids.add(key);if(Narrator.SAMPLE.equals(root)&&!currentId.equals(root)&&!ids.contains(root))ids.add(root);
+        if(ids.isEmpty()){Ui.notifyUser("Translate this book first to compare versions.");return;}
+        String[] names=new String[ids.size()];for(int i=0;i<names.length;i++)names[i]=n.books.getString(ids.get(i),"Original text");
+        new FolioSheet.Builder(this).setTitle("Compare language versions").setItems(names,(d,i)->comparison(ids.get(i),currentId)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void comparison(String other,String currentId){
+        if(!currentId.equals(n.id))return;List<String> currentLines=new ArrayList<>(n.lines);String currentName=n.title,otherName=n.books.getString(other,"Original text");int position=n.pos;
+        new Thread(()->{try{
+            if(Narrator.SAMPLE.equals(other)){Ui.notifyUser("Open the original sample separately to compare it.");return;}
+            List<String> otherLines=Passages.split(Documents.read(openFileInput(other),Documents.MAX*4));if(otherLines.isEmpty())throw new IOException();
+            runOnUiThread(()->{if(isDestroyed()||!currentId.equals(n.id))return;
+                LinearLayout panel=box(true);panel.addView(label("Approximate matching sections; sentences can split differently after translation.",14,MUTED,false));
+                SeekBar seek=new SeekBar(this);seek.setMax(Math.max(0,(currentLines.size()-1)/8));seek.setProgress(position/8);panel.addView(seek,-1,dp(48));
+                LinearLayout columns=box(false);panel.addView(columns,-1,-2);TextView left=label("",17,INK,false),right=label("",17,INK,false);pad(left,8,8);pad(right,8,8);left.setTextIsSelectable(true);right.setTextIsSelectable(true);flex(columns,left);flex(columns,right);
+                Runnable update=()->{int start=seek.getProgress()*8;int otherStart=(int)((long)start*otherLines.size()/Math.max(1,currentLines.size()));left.setText(currentName+"\n\n"+String.join("\n\n",currentLines.subList(start,Math.min(start+8,currentLines.size()))));right.setText(otherName+"\n\n"+String.join("\n\n",otherLines.subList(Math.min(otherStart,otherLines.size()-1),Math.min(otherStart+8,otherLines.size()))));};
+                seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean user){update.run();}});update.run();ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);new FolioSheet.Builder(this).setTitle("Compare versions").setView(sc).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+            });
+        }catch(Exception e){Ui.notifyUser("Could not open the other edition.");}},"Compare versions").start();
+    }
+    void vocabulary(){if(vocabularyScreen!=null&&vocabularyScreen.isShowing())return;vocabularyScreen=new VocabularyScreen(this);vocabularyScreen.show();}
+    static long bytes(File f){if(f.isFile())return f.length();long total=0;File[] list=f.listFiles();if(list!=null)for(File child:list)total+=bytes(child);return total;}
+    void storageSummary(){
+        new Thread(()->{
+            long documents=0,dict=0;File[] files=getFilesDir().listFiles();
+            if(files!=null)for(File f:files){if(f.getName().startsWith("dictionary"))dict+=bytes(f);else documents+=bytes(f);}
+            long models=bytes(getNoBackupFilesDir()),cache=bytes(getCacheDir()),free=getFilesDir().getUsableSpace();
+            String result="Books, notes and other files: "+mb(documents)+"\\nDictionaries: "+mb(dict)+"\\nModels and other private resources: "+mb(models)+"\\nTemporary cache: "+mb(cache)+"\\nAvailable device storage: "+mb(free);
+            runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())new FolioSheet.Builder(this).setTitle("Storage").setMessage(result).setPositiveButton(Ui.s(R.string.ui_done),null).show();});
+        },"Folio storage").start();
+    }
+    static String mb(long n){return String.format(Locale.getDefault(),"%.1f MB",n/1000000.0);}
+    LinearLayout mainNavigation(int active,Runnable close){
+        LinearLayout outer=box(true);pad(outer,3,3);
+        if(active!=0)outer.addView(new NavigationMini(this),-1,-2);
+        LinearLayout bar=box(false);pad(bar,4,4);GlassUI.floatBar(this,bar);
+        outer.addView(bar,-1,-2);
+        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir")};
+        String[] symbols={"Home","Library","Search"};
+        for(int i=0;i<names.length;i++){
+            final int dest=i;boolean chosen=i==active;
+            LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(54));
+            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.enabled()?GlassUI.gradient(this,GlassUI.radius(Themes.current(),25),0x90ffffff,GlassUI.alpha(GlassUI.tint(),62)):GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
+            else item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24245843),null,GlassUI.solid(this,Color.WHITE,20)));
+            Icons icon=new Icons(this,symbols[i],chosen?GlassUI.accent():INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(icon,dp(27),dp(27));
+            TextView caption=label(names[i],12,chosen?GlassUI.accent():MUTED,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
+            item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
+                if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
+            });
+            GlassUI.pressMotion(item);flex(bar,item);
+        }
+        return outer;
+    }
+    void findVoices(String query){voices();if(picker!=null&&picker.isShowing())picker.searchFor(query);}
+    void backup(){new FolioSheet.Builder(this).setTitle("Backup and restore").setItems(new String[]{"Export backup","Restore backup"},(d,i)->{if(i==0)BackupTools.export(this);else BackupTools.chooseRestore(this);}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
+    void bookTrash(){
+        if(n==null)return;SharedPreferences trash=getSharedPreferences("bookTrash",0);ArrayList<String> keys=new ArrayList<>(trash.getAll().keySet());Collections.sort(keys);
+        if(keys.isEmpty()){Ui.notifyUser("No recently removed books.");return;}
+        String[] labels=new String[keys.size()];for(int i=0;i<labels.length;i++)labels[i]=trash.getString(keys.get(i),"Book");
+        new FolioSheet.Builder(this).setTitle("Recently removed books").setItems(labels,(d,i)->{
+            String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
+                if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
+                else new FolioSheet.Builder(this).setTitle("Permanently delete this book?").setMessage("The local text will be removed. Notes are kept.").setPositiveButton("Delete",(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void moreMenu(){
+        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void defaultVoiceMenu(){
+        if(n==null||n.loading||n.making||n.choosing)return;
+        String current=n.defaultSpeaker()<0?"Automatic · phone language":Neural.name(n.defaultSpeaker());
+        new FolioSheet.Builder(this).setTitle("Default voice · "+current)
+            .setItems(new String[]{"Choose natural voice","Automatic · match phone / book language"},(d,i)->{
+                if(i==0){picker=new VoicePicker(this,n,true);picker.show();}
+                else{n.setDefaultSpeaker(-1);Ui.notifyUser("Automatic narrator restored");}
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void voiceTestMenu(){
+        if(n==null||n.loading||n.making)return;
+        int id=n.castEnabled()?n.castNarrator():n.speaker;
+        if(id<0){Ui.notifyUser("Choose a natural voice to test it.");defaultVoiceMenu();return;}
+        if(!VoicePacks.installed(getNoBackupFilesDir(),id)){DownloadWork.voice(this,id);downloads();return;}
+        String language=Narrator.voiceLanguage(id);
+        String sample=language.equals("es")?"Hola, esta es una prueba de voz.":language.equals("ro")?"Bună, aceasta este o probă de voce.":language.equals("fr")?"Bonjour, ceci est un test de voix.":language.equals("ar")?"مرحباً، هذا اختبار للصوت.":language.equals("en")?"This is a voice test.":n.lines.isEmpty()?"Folio":n.lines.get(Math.min(n.pos,n.lines.size()-1));
+        n.pause();
+        TextView status=label("Preparing "+Neural.name(id)+" and testing speech synthesis…",16,INK,false);pad(status,12,12);
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Voice engine test").setView(status).setNegativeButton(Ui.s(R.string.ui_close),null).create();
+        dialog.show();n.neural.check(id,sample,message->{if(dialog.isShowing())status.setText(message);});
+    }
+    OnlineLibrary onlineLibrary;
+    void catalog(){if(n==null||busy||n.loading||n.making)return;if(onlineLibrary!=null&&onlineLibrary.isShowing())return;onlineLibrary=new OnlineLibrary(this);onlineLibrary.show();}
+    static final String[] FONT_NAMES={"Source Serif 4","DM Sans","Serif","Sans serif","Monospace","Classic serif italic","Sans condensed","Sans light","Sans medium","Sans condensed medium","Serif bold"};
+    int readerFont(){return Math.max(0,Math.min(FONT_NAMES.length-1,n.prefs.getInt("readerTypeface",n.prefs.getBoolean("serif",true)?0:1)));}
+    Typeface readingFace(int i){
+        switch(i){case 1:return regular;case 2:return Typeface.SERIF;
+            case 3:return Typeface.create("sans-serif",Typeface.NORMAL);
+            case 4:return Typeface.MONOSPACE;case 5:return Typeface.create("serif",Typeface.ITALIC);case 6:return Typeface.create("sans-serif-condensed",Typeface.NORMAL);case 7:return Typeface.create("sans-serif-light",Typeface.NORMAL);case 8:return Typeface.create("sans-serif-medium",Typeface.NORMAL);case 9:return Typeface.create("sans-serif-condensed-medium",Typeface.NORMAL);case 10:return Typeface.create("serif",Typeface.BOLD);default:return prose;}
+    }
+    void drawings(){if(n==null||n.loading||n.archive!=null)return;String book=n.id;List<String> files=InkStore.locations(getFilesDir(),book);if(files.isEmpty()){Ui.notifyUser("No drawings yet. Tap Draw on page while reading.");return;}
+        String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
+        new FolioSheet.Builder(this).setTitle("Saved page drawings").setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);scroll.post(()->{if(n!=null&&book.equals(n.id)&&at>=page*PAGE&&at-page*PAGE<rows.size()){View row=rows.get(at-page*PAGE);View parent=(View)row.getParent();scroll.scrollTo(0,parent instanceof FrameLayout?parent.getTop():row.getTop());}});}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
+    void appearance(){
+        if(n==null || n.loading || n.making)return;
+        openReader();if(!InkStore.locations(getFilesDir(),n.id).isEmpty())Ui.notifyUser("Changing text layout may shift handwritten ink. Original PDF markings retain page coordinates.");LinearLayout panel=box(true);pad(panel,4,8);
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
+            .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
+        TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
+        font.setTypeface(readingFace(readerFont()));
+        if(n.archive==null)panel.addView(actionButton("Reading layout · "+layoutName(),()->{dialog.dismiss();readingLayout();},false),-1,-2);
+        LinearLayout size=box(false);panel.addView(size,-1,-2);
+        TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
+        size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
+        TextView theme=actionButton("Paper · "+PaperPatterns.NAMES[pageTheme()],()->{dialog.dismiss();paperMenu();},false);panel.addView(theme,-1,-2);
+        LinearLayout margins=box(false);panel.addView(margins,-1,-2);
+        TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
+        String[] alignments={"Left aligned","Justified"};
+        panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
+        dialog.show();
+    }
+    void fontMenu(){
+        LinearLayout panel=box(true);
+        TextView preview=label("The best stories stay with us.\nAa Bb Cc 123",22,INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,8,12);panel.addView(preview,-1,-2);
+        TextView selectedFont=label("Selected: "+FONT_NAMES[readerFont()],15,MUTED,true);panel.addView(selectedFont);
+        for(int i=0;i<FONT_NAMES.length;i++){
+            final int index=i;TextView choice=actionButton(FONT_NAMES[i],()->{
+                n.prefs.edit().putInt("readerTypeface",index).putBoolean("serif",index==0||index==2||index==5||index==10).apply();
+                preview.setTypeface(readingFace(index));selectedFont.setText("Selected: "+FONT_NAMES[index]);redrawReading();
+            },false);choice.setTypeface(readingFace(i));choice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);panel.addView(choice,-1,-2);
+        }
+        new FolioSheet.Builder(this).setTitle("Fonts · available offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
+    void redrawReading(){saveVisibleReading();boolean following=tracking;shown=null;show();tracking=following;if(!bookPages())restoreReadingPosition();}
+    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");redrawReading();}
+    void resizeReading(int delta,TextView number){
+        int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
+        n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
+    }
+    void turnSection(int index,int direction){saveVisibleReading();jump(index);FolioMotion.enter(body,direction*dp(36),0);if(focusedReading&&!n.playing){if(direction>0)scroll.post(()->scroll.scrollTo(0,0));else restoreReadingPosition();}}
+    int pageTheme(){return PaperPatterns.clamp(n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0));}
+    int paperIntensity(){return Math.max(0,Math.min(2,n.prefs.getInt("paperIntensity",1)));}
+    Drawable paperDrawable(int style,int intensity){
+        Bitmap bitmap=Bitmap.createBitmap(PaperPatterns.pixels(style,intensity),PaperPatterns.SIZE,PaperPatterns.SIZE,Bitmap.Config.ARGB_8888);
+        BitmapDrawable tile=new BitmapDrawable(getResources(),bitmap);tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
+    }
+    void paperMenu(){
+        LinearLayout panel=box(true);
+        TextView preview=label("A good book is a quiet place.\nEvery page brings a new story.",21,PaperPatterns.dark(pageTheme())?0xffe6eee9:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
+        TextView heading=label("Paper texture strength",16,INK,true);pad(heading,0,8);panel.addView(heading);
+        LinearLayout strength=box(false);panel.addView(strength,-1,-2);
+        String[] names={"Off","Low","Medium"};TextView[] choices=new TextView[3];ArrayList<TextView> swatches=new ArrayList<>();
+        Runnable refresh=()->{
+            preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));preview.setTextColor(PaperPatterns.dark(pageTheme())?0xffe6eee9:INK);
+            for(int k=0;k<3;k++){if(choices[k]!=null){choices[k].setText((k==paperIntensity()?"✓ ":"")+names[k]);choices[k].setSelected(k==paperIntensity());}}
+            for(int k=0;k<swatches.size();k++){TextView v=swatches.get(k);v.setText((k==pageTheme()?"✓  ":"")+PaperPatterns.NAMES[k]);v.setBackground(paperDrawable(k,paperIntensity()));}
+            paperTile=null;paperKey=-1;redrawReading();
+        };
+        for(int i=0;i<3;i++){final int j=i;choices[i]=actionButton(names[i],()->{n.prefs.edit().putInt("paperIntensity",j).apply();refresh.run();},false);flex(strength,choices[i]);}
+        for(int i=0;i<PaperPatterns.NAMES.length;i++){
+            final int j=i;TextView v=label(PaperPatterns.NAMES[i],19,PaperPatterns.dark(i)?0xffe6eee9:INK,true);v.setMinHeight(dp(54));v.setGravity(Gravity.CENTER_VERTICAL);pad(v,14,12);v.setFocusable(true);
+            v.setOnClickListener(view->{n.prefs.edit().putInt("pageTheme",j).putBoolean("night",PaperPatterns.dark(j)).putBoolean("paperTexture",j!=0).apply();Ui.prefs().edit().remove("visualPaper").apply();refresh.run();});
+            swatches.add(v);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);panel.addView(v,lp);
+        }
+        refresh.run();new FolioSheet.Builder(this).setTitle("Paper · included offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
+    Drawable paper(){
+        int style=pageTheme(),intensity=paperIntensity(),key=style*3+intensity;
+        if(paperTile==null||paperKey!=key){
+            Drawable photo=style==1&&intensity>0?VisualAssets.paper(this,false):null;
+            paperTile=photo instanceof BitmapDrawable?((BitmapDrawable)photo).getBitmap():Bitmap.createBitmap(PaperPatterns.pixels(style,intensity),PaperPatterns.SIZE,PaperPatterns.SIZE,Bitmap.Config.ARGB_8888);
+            paperKey=key;
+        }
+        BitmapDrawable tile=new BitmapDrawable(getResources(),paperTile);tile.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);return tile;
+    }
     void render(){
-        scroll.setBackgroundColor(night?0xff101b2a:PAPER);
-        body.removeAllViews();rows.clear();
-        int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE);
+        scroll.setBackground(paper());
+        if(wordSelection!=null)wordSelection.finish();
+        body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null&&ink.drawing?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
+        int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE*3);
         LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
         art.addView(new Artwork(this,n.id),dp(64),dp(90));
         LinearLayout captions=box(true);pad(captions,18,6);
-        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffffbc96:ORANGE,true);
+        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffd0d0d0:MUTED,true);
         tag.setLetterSpacing(.13f);captions.addView(tag);
         TextView title=label(n.title,24,night?Color.WHITE:INK,true);title.setTypeface(display);
         title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
         captions.addView(title);
         flex(art,captions);
         art.setOnClickListener(v->library());
-        LinearLayout options=box(false);pad(options,2,8);body.addView(options,-1,-2);
+        art.setVisibility(focusedReading?View.GONE:View.VISIBLE);
+        LinearLayout options=box(true);pad(options,2,8);body.addView(options,-1,-2);
         String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+n.archive.voice+" · "+rate(n.speed):
             !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
-        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);flex(options,hint);
-        TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
-        pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
-        if(n.archive==null){options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
-            boolean es=Ui.locale().getLanguage().equals("es");
-            LinearLayout quick=box(false);body.addView(quick,-1,-2);
-            flex(quick,chip(es?"Capítulos":"Chapters",this::chapters));
-            quick.addView(new Space(this),dp(5),1);
-            flex(quick,chip(es?"Voces · Demo":"Character voices · Demo",this::castMenu));
+        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
+        if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word, adjust the selection handles, then tap Dictionary.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
+        TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
+        pad(notebook,8,8);options.addView(notebook,-1,-2);
+        if(n.archive==null)options.addView(actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),this::castMenu,false),-1,-2);
+        LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
+        flex(lookup,actionButton(tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->new ReadingTools(this).find(),false));
+        lookup.addView(new Space(this),dp(8),1);
+        flex(lookup,actionButton(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->dictionary(""),false));
+        if(n.archive==null){
+            // Translation and appearance remain visible in the reader header.
+            LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
+            TextView font=chip(tr("Aa  Text & paper","Aa  Texto y papel","Aa  Text și hârtie","Aa  Texte et papier"),this::appearance);font.setSingleLine(false);font.setTextSize(15);flex(quick,font);
+            quick.addView(new Space(this),dp(6),1);
+            String original=n.family(n.id);
+            if(!original.equals(n.id)&&(n.books.contains(original)||Narrator.SAMPLE.equals(original))){
+                TextView source=chip(tr("Original text","Texto original","Text original","Texte original"),()->n.open(original));source.setSingleLine(false);source.setTextSize(15);flex(quick,source);
+            }else{TextView narrator=chip(Ui.s(R.string.ui_voice_library),this::voices);narrator.setSingleLine(false);narrator.setTextSize(15);flex(quick,narrator);}
         }
-        if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
-        for(int i=first;i<last;i++){
-            final int index=i;
-            TextView t=label(n.lines.get(i),n.prefs.getInt("font",20),night?0xffe6eee9:0xff333b49,false);
-            t.setTypeface(n.prefs.getBoolean("serif",true)?prose:regular);
-            t.setOnLongClickListener(v->{notes.open(index);return true;});
-            t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
-            t.setOnClickListener(v->{jump(index);if(!n.playing)n.play();});
-            body.addView(t,-1,-2);rows.add(t);
+        if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
+        else{if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book))options.addView(actionButton("View original PDF",this::originalPdf,false),-1,-2);options.addView(actionButton("Study this book",()->new StudyScreen(this).show(),false),-1,-2);if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
+
+        if(first>0){while(body.getChildCount()>0)body.removeViewAt(0);}
+        for(int i=first;i<last;i++)insertReadingRow(i,false);
+        scrollGeneration++;adjustingScroll=false;scroll.scrollTo(0,0);
+    }
+    void insertReadingRow(int index,boolean prepend){
+        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xffe6eee9:0xff222222,false);
+        t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
+        installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
+        t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
+        View outer=t;
+        if(n.archive==null){
+            FrameLayout layer=new FrameLayout(this);layer.addView(t,new FrameLayout.LayoutParams(-1,-2));
+            if(!focusedReading)layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));
+            outer=layer;
         }
-        if(last<n.lines.size())body.addView(chip(Ui.s(R.string.ui_next_section),()->jump(last)));
-        body.addView(new Space(this),1,dp(40));scroll.scrollTo(0,0);
+        if(prepend){body.addView(outer,0,new LinearLayout.LayoutParams(-1,-2));rows.add(0,t);}
+        else{body.addView(outer,-1,-2);rows.add(t);}
+    }
+    void extendScrollWindow(){
+        if(adjustingScroll||bookPages()||showingHome||n==null||n.loading||rows.isEmpty()||!Objects.equals(n.id,shown)||wordSelection!=null||ink.drawing)return;
+        int y=scroll.getScrollY(),h=scroll.getHeight(),first=page*PAGE,last=first+rows.size();
+        if(h<=0)return;
+        boolean top=y<Math.max(dp(100),h/2)&&first>0;
+        boolean bottom=body.getHeight()-y-h<Math.max(dp(100),h/2)&&last<n.lines.size();
+        if(!top&&!bottom)return;
+        int visible=0;while(visible<rows.size()-1&&outerRow(visible).getBottom()<=y+dp(8))visible++;
+        View anchor=outerRow(visible);int offset=y-anchor.getTop();
+        adjustingScroll=true;int ticket=++scrollGeneration;
+        if(bottom){
+            for(int i=last;i<Math.min(n.lines.size(),last+PAGE);i++)insertReadingRow(i,false);
+            if(rows.size()>PAGE*5&&visible>=PAGE*2&&selected>=first+PAGE){
+                for(int i=0;i<PAGE;i++){body.removeView(outerRow(0));rows.remove(0);}
+                page++;
+                // Header artwork is only at the start of the book.
+                while(body.getChildCount()>rows.size())body.removeViewAt(0);
+            }
+        }else{
+            int newFirst=Math.max(0,first-PAGE);
+            for(int i=first-1;i>=newFirst;i--)insertReadingRow(i,true);
+            page=newFirst/PAGE;
+            if(rows.size()>PAGE*5&&selected<first+PAGE*3){
+                for(int i=0;i<PAGE;i++){int k=rows.size()-1;body.removeView(outerRow(k));rows.remove(k);}
+            }
+        }
+        notes.refresh();
+        scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            public boolean onPreDraw(){
+                if(scroll.getViewTreeObserver().isAlive())scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(ticket==scrollGeneration){if(anchor.getParent()==body)scroll.scrollTo(0,Math.max(0,anchor.getTop()+offset));adjustingScroll=false;if(manualReadingScroll)queueReadingCheckpoint();}
+                return true;
+            }
+        });
+        scroll.requestLayout();
     }
     String rate(float f){return (f==1?"1":Float.toString(f))+"×";}
     void speedMenu(){
@@ -288,7 +974,7 @@ public class Reader extends Activity {
     }
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused)FolioScreen.focus(this,getWindow());
+        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::offerBookCast);}
     }
     protected void onResume(){
         super.onResume();
@@ -300,23 +986,77 @@ public class Reader extends Activity {
     }
     CastLab castLab;
     void testCast(String lang){
-        if(n==null||n.loading||n.making||n.choosing||isFinishing())return;
         if(castLab!=null&&castLab.isShowing()){castLab.choose(lang);return;}
+        if(n==null||n.loading||n.making||n.choosing||isFinishing())return;
         castLab=new CastLab(this,n,lang);castLab.show();
     }
     void castMenu(){
-        if(n==null||n.id==null||n.archive!=null||n.loading||n.making)return;
+        if(n==null||n.id==null||n.loading||n.making)return;
+        if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
         boolean es=Ui.locale().getLanguage().equals("es");
         String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz"}:
             new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator"};
-        new FolioSheet.Builder(this).setTitle(es?"Voces de personajes":"Character voices")
+        new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
-                else if(i==2||i==3){String lang=i==2?"en":"es";n.setCast(true,lang);if(!n.castReady())confirmCastDownload(lang);}
+                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
                 else if(i==4)confirmCastDownload("both");
-                else if(i==5||i==6){n.open(i==5?Cast.EN:Cast.ES);}
-                else{n.setCast(false,n.castLang());voices();}
+                else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
+                else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    boolean castOfferOpen;
+    boolean eligibleCast(String book){
+        if(book==null||!n.books.contains(book)&&!Cast.demo(book)||n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return false;
+        String lang=n.language(book);
+        return (lang.startsWith("en")||lang.startsWith("es"))&&(Cast.demo(book)||n.prefs.getBoolean("dialogueFound."+book,false));
+    }
+    void offerBookCast(){
+        if(castOfferOpen||isFinishing()||isDestroyed()||busy||Imports.active.get()||n==null||n.loading||n.making||n.playing||n.choosing||!hasWindowFocus())return;
+        String target=null;
+        if(!showingHome&&n.archive==null&&eligibleCast(n.id))target=n.id;
+        if(target==null){
+            // Acquisitions performed in the background or via batch import are offered on return
+            // to the main window, never stacked over the import or download dialog.
+            for(String key:n.books.getAll().keySet())if(n.prefs.getBoolean("dialogueFound."+key,false)&&eligibleCast(key)){target=key;break;}
+        }
+        if(target==null)return;
+        final String book=target,lang=n.language(book).startsWith("es")?"es":"en";
+        String title=n.books.getString(book,book.equals(n.id)?n.title:"Book");
+        long bytes=castBytes(lang);
+        castOfferOpen=true;
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Conversations detected")
+            .setMessage("Would you like different natural voices for the characters in "+title+"? "+(bytes==0?"No additional model download needed.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
+            .setCancelable(false)
+            .setPositiveButton("Yes · character voices",(d,i)->{
+                if(n==null)return;
+                if(book.equals(n.id)){n.setCast(true,lang);if(!n.castReady())n.downloadCast(lang);}
+                else{
+                    n.prefs.edit().putBoolean("cast.on."+book,true).putBoolean("castAsked."+book,true).putString("cast.lang."+book,lang).apply();
+                    for(int id:Cast.packs(lang))DownloadWork.voice(this,id);
+                    DownloadWork.voice(this,Cast.narrator(lang));
+                }
+                Ui.notifyUser("Character voices enabled. Check Downloads for any needed models.");
+            })
+            .setNegativeButton("No · one narrator",(d,i)->{
+                if(n==null)return;
+                if(book.equals(n.id))n.setCast(false,lang);
+                else n.prefs.edit().putBoolean("cast.on."+book,false).putBoolean("castAsked."+book,true).putString("cast.lang."+book,lang).apply();
+            }).create();
+        dialog.setOnDismissListener(d->{castOfferOpen=false;getWindow().getDecorView().postDelayed(this::offerBookCast,250);});dialog.show();
+    }
+    long castBytes(String lang){
+        long bytes=0;java.util.HashSet<Integer> counted=new java.util.HashSet<>();
+        for(String l:new String[]{"en","es"})if("both".equals(lang)||l.equals(lang)){
+            for(int id:Cast.packs(l))if(counted.add(VoicePacks.pack(id))&&!VoicePacks.installed(getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
+            int narrator=Cast.narrator(l);if(counted.add(VoicePacks.pack(narrator))&&!VoicePacks.installed(getNoBackupFilesDir(),narrator))bytes+=VoicePacks.size(narrator);
+        }
+        return bytes;
+    }
+    void prepareCastForReading(){
+        if(n==null)return;
+        String lang=n.castLang();
+        n.downloadCast(lang);downloads();
     }
     void confirmCastDownload(String lang){
         long bytes=0;
@@ -328,16 +1068,6 @@ public class Reader extends Activity {
             .setMessage(((bytes+999999)/1000000)+" MB · "+(es?"Funcionan sin internet después de la descarga.":"Works offline after download."))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(d,i)->n.downloadCast(lang)).show();
     }
-    boolean castWelcome;
-    void offerCastDemo(){
-        if(castWelcome||n==null||n.loading||n.id==null||n.playing||n.prefs.getBoolean("cast.intro.v2",false))return;
-        castWelcome=true;n.prefs.edit().putBoolean("cast.intro.v2",true).apply();
-        boolean es=Ui.locale().getLanguage().equals("es");
-        new FolioSheet.Builder(this).setTitle(es?"Descubre las voces de personajes":"Meet the character voices")
-            .setMessage(es?"Escucha un diálogo con distintas voces. Elige un idioma.":"Hear a story with different character voices. Choose a language.")
-            .setItems(new String[]{"English · Test now","Español · Probar ahora"},(d,i)->testCast(i==0?"en":"es"))
-            .setNegativeButton(es?"Ahora no":"Not now",null).show();
-    }
     VoicePicker picker;
     void voices(){
         if(n==null || busy || n.choosing || n.making)return;
@@ -346,15 +1076,16 @@ public class Reader extends Activity {
             else n.message(Ui.s(R.string.ui_the_source_book_was_removed_your_sav));
             return;
         }
-        picker=new VoicePicker(this,n);
+        openReader();picker=new VoicePicker(this,n);
         picker.show();
     }
-    protected void onPause(){notes.flush();super.onPause();}
+    protected void onPause(){saveVisibleReading();notes.flush();super.onPause();}
     protected void onStop(){
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
         if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
+        if(notes!=null)BackupTools.automatic(this);
         super.onStop();
     }
     Discover discover;
@@ -373,8 +1104,8 @@ public class Reader extends Activity {
     void add(){
         if(n==null || busy || n.making)return;
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
-            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books)},(d,i)->{
-                if(i==0)pickFile();else if(i==1)pasteText();else discover("");
+            .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Scan phone downloads","Import multiple files"},(d,i)->{
+                if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else if(i==3)DownloadScanner.launch(this);else Imports.prompt(this);
             }).show();
     }
     void pickFile(){
@@ -393,6 +1124,9 @@ public class Reader extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==DownloadScanner.ACCESS){if(DownloadScanner.permitted(this))DownloadScanner.launch(this);else Ui.notifyUser("Permission not granted. You can still choose files or folders.");return;}
+        if(request==BackupTools.EXPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.write(this,data.getData());
+        if(request==BackupTools.IMPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.restore(this,data.getData());
         if(request==Notebook.EXPORT && result==RESULT_OK && data!=null && data.getData()!=null)notes.write(data.getData());
         if((request==41 || request==42) && result==RESULT_OK && data!=null)Imports.start(this,request,data);
         if(request==13 && result==RESULT_OK && data!=null && data.getData()!=null && exportDir!=null){
@@ -403,21 +1137,21 @@ public class Reader extends Activity {
             importBook(()->Documents.load(getApplicationContext(),uri));
         }
     }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==DownloadScanner.LEGACY&&DownloadScanner.permitted(this))DownloadScanner.launch(this);
+    }
     void importBook(java.util.concurrent.Callable<String> task){
         busy=true;if(n!=null)n.pause();
         new Thread(()->{
             try{
                 String id=task.call();
-                runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
-            }catch(Exception | StackOverflowError | OutOfMemoryError e){
-                android.util.Log.w("FolioImport","Import failed",e);
+                runOnUiThread(()->{busy=false;if(n!=null){openReader();n.open(id);}else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
+            }catch(Exception e){
                 runOnUiThread(()->{
-                    busy=false;
-                    if(isDestroyed()||isFinishing())return;
-                    show();
-                    String detail=e instanceof OutOfMemoryError?"Not enough memory to import this document":Documents.describe(e);
-                    new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke))
-                        .setMessage(detail).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+                    busy=false;show();
+                    Ui.notifyUser(e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
+                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke));
                 });
             }
         }).start();

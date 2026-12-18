@@ -30,9 +30,27 @@ class Icons extends View {
             for(int y:new int[]{-5,5}){
                 c.drawLine(-9,y,y-3,y,p);c.drawCircle(y,y,2.7f,p);c.drawLine(y+3,y,9,y,p);
             }
+        }else if(type.equals("Home")){
+            p.setStyle(Paint.Style.STROKE);Path roof=new Path();roof.moveTo(-10,-1);roof.lineTo(0,-10);roof.lineTo(10,-1);c.drawPath(roof,p);c.drawRoundRect(-7,-1,7,10,2,2,p);c.drawLine(-2,10,-2,3,p);c.drawLine(-2,3,2,3,p);c.drawLine(2,3,2,10,p);
+        }else if(type.equals("More")){
+            p.setStyle(Paint.Style.FILL);for(int x=-7;x<=7;x+=7)c.drawCircle(x,0,1.9f,p);
         }else if(type.equals("Download")){
             c.drawLine(0,-9,0,4,p);c.drawLine(-5,-1,0,4,p);c.drawLine(5,-1,0,4,p);
             c.drawLine(-7,9,7,9,p);
+        }else if(type.equals("Search")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(-2,-2,6,p);c.drawLine(3,3,9,9,p);
+        }else if(type.equals("Article")||type.equals("Note")){
+            p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-8,-10,8,10,2,2,p);
+            for(int y=-5;y<=5;y+=5)c.drawLine(-4,y,4,y,p);
+        }else if(type.equals("Voice")){
+            p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-4,-10,4,3,4,4,p);c.drawArc(-8,-6,8,8,0,180,false,p);c.drawLine(0,8,0,11,p);c.drawLine(-4,11,4,11,p);
+        }else if(type.equals("Translate")){
+            p.setStyle(Paint.Style.STROKE);c.drawLine(-10,-7,1,-7,p);c.drawLine(-4,-10,-4,-7,p);
+            c.drawLine(-7,-5,-1,1,p);c.drawLine(-1,-5,-7,1,p);
+            c.drawLine(1,9,6,-3,p);c.drawLine(6,-3,11,9,p);c.drawLine(3,5,9,5,p);
+        }else if(type.equals("Text")){
+            p.setStyle(Paint.Style.STROKE);c.drawLine(-10,9,-3,-9,p);c.drawLine(-3,-9,4,9,p);c.drawLine(-7,2,1,2,p);
+            c.drawLine(5,9,8,0,p);c.drawLine(8,0,11,9,p);
         }else if(type.equals("Library")){
             for(int x=-9;x<=2;x+=5)c.drawLine(x,-8,x,8,p);
             c.drawLine(6,-8,10,8,p);

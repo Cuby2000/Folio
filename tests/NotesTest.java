@@ -26,7 +26,7 @@ public class NotesTest {
             check(!reopened.damaged && reopened.entries.size()==3);
             Entry last=reopened.entries.get(0);
             check(last.text.equals("edit 99") && last.color==1 && last.key().equals(a.key()));
-            check(last.matches("EDIT 99") && last.matches("DIMINEAȚĂ") && !last.matches("unrelated"));
+            check(last.matches("EDIT 99") && last.matches("DIMINEAȚĂ") && last.matches("dimineata") && !last.matches("unrelated"));
             check(last.locate(List.of("a",a.quote,"b"),new int[]{0,4,20})==1);
             check(last.locate(List.of("a",a.quote,"b"),new int[]{0,7,20})==-2);
             check(last.locate(List.of("a","b",a.quote),null)==2);
@@ -49,7 +49,14 @@ public class NotesTest {
             check(export.contains("Sentence 5")&&export.contains(large.text)&&export.contains("Book note")&&!export.contains("unrelated"));
             store.delete(a);
             check(store.load().entries.size()==2);
-            store.delete(b);check(store.load().entries.get(0).text.equals("whole"));
+            check(store.removed().size()==1 && store.removed().get(0).text.equals(large.text));
+            store.restore(store.removed().get(0));check(store.load().entries.size()==3&&store.removed().isEmpty());
+            store.delete(a);store.delete(b);check(store.load().entries.get(0).text.equals("whole"));
+            check(store.removed().size()==2);
+            store.save(make("B",4,"newer note",300));
+            Entry oldB=store.removed().stream().filter(e->e.book.equals("B")).findFirst().orElseThrow();
+            try{store.restore(oldB);throw new AssertionError("Must not overwrite a newer note");}catch(IOException expected){}
+            check(store.load().entries.stream().anyMatch(e->e.text.equals("newer note")));
             System.out.println("Notes passed: reopening, ordered saves, failed replacement, Unicode, audio mapping, search, export and deletion.");
         }finally{IO.shutdown();}
     }

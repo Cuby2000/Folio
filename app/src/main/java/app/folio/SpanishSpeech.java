@@ -7,6 +7,51 @@ import java.util.Locale;
  * Does not change book text, sentence indices, or the speaker's pitch. */
 final class SpanishSpeech {
     private SpanishSpeech(){}
+    private static final String[] SMALL=("cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés veinticuatro veinticinco veintiséis veintisiete veintiocho veintinueve").split(" ");
+    private static final String[] TENS="a b c treinta cuarenta cincuenta sesenta setenta ochenta noventa".split(" ");
+    private static final String[] HUNDREDS="a ciento doscientos trescientos cuatrocientos quinientos seiscientos setecientos ochocientos novecientos".split(" ");
+    private static final String[] MONTHS="a enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
+    private static String cardinal(int n){
+        if(n<30)return SMALL[n];
+        if(n==100)return "cien";
+        int unit=n<100?10:n<1000?100:n<1000000?1000:1000000;
+        String prefix;
+        if(unit==10)prefix=TENS[n/10];
+        else if(unit==100)prefix=HUNDREDS[n/100];
+        else if(n/unit==1)prefix=unit==1000?"mil":"un millón";
+        else prefix=cardinal(n/unit).replaceFirst("veintiuno$","veintiún").replaceFirst("uno$","un")+
+                (unit==1000?" mil":" millones");
+        return n%unit==0?prefix:prefix+(unit==10?" y ":" ")+cardinal(n%unit);
+    }
+    private static final java.util.regex.Pattern NUMBERS=java.util.regex.Pattern.compile(
+        "(?<![\\p{L}\\d/])(?<!\\d[.,])(?:(\\d{1,2})/(\\d{1,2})/(\\d{4})|(\\d{1,9})(?:,(\\d{1,6}))?(\\s*%)?)(?![\\p{L}\\d/]|[.,]\\d)");
+    private static String numbers(String s){
+        java.util.regex.Matcher m=NUMBERS.matcher(s);
+        StringBuffer out=new StringBuffer();
+        while(m.find()){
+            String value;
+            if(m.group(1)!=null){
+                try{
+                    java.time.LocalDate d=java.time.LocalDate.of(Integer.parseInt(m.group(3)),Integer.parseInt(m.group(2)),Integer.parseInt(m.group(1)));
+                    value=cardinal(d.getDayOfMonth())+" de "+MONTHS[d.getMonthValue()]+" de "+cardinal(d.getYear());
+                }catch(java.time.DateTimeException invalid){continue;}
+            }else{
+                String digits=m.group(4);
+                if(digits.startsWith("0")&&digits.length()>1)continue;
+                value=cardinal(Integer.parseInt(digits));
+                if(m.group(5)!=null){
+                    value+=" coma";
+                    for(char digit:m.group(5).toCharArray())value+=" "+SMALL[digit-'0'];
+                }
+                if(m.group(6)!=null)value+=" por ciento";
+                else if(m.end()<s.length()&&s.substring(m.end()).matches("(?s)^\\s+(años?|días?|meses|euros?|libros?|minutos?|segundos?)\\b.*"))
+                    value=value.replaceFirst("veintiuno$","veintiún").replaceFirst("uno$","un");
+            }
+            m.appendReplacement(out,value);
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
     static String prepare(String text){
         String s=Normalizer.normalize(text,Normalizer.Form.NFC)
             .replace("\u00ad","").replace("\u200b","").replace("\u00a0"," ")
@@ -18,7 +63,8 @@ final class SpanishSpeech {
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Dr\\.(?=\\s|$)","doctor")
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Uds\\.(?=\\s|$)","ustedes")
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Ud\\.(?=\\s|$)","usted");
-        return normalizeCaps(s);
+        return numbers(normalizeCaps(s.replaceAll("(?iu)\\bEE\\.\\s*UU\\.","Estados Unidos")
+            .replaceAll("(?iu)\\bpág\\.","página").replaceAll("(?iu)\\bp\\.\\s*ej\\.","por ejemplo")));
     }
     // Keep normal names and sentence case; spell common initialisms explicitly.
     static String normalizeCaps(String text){
@@ -49,9 +95,9 @@ final class SpanishSpeech {
     static int pauseMs(String text){
         String s=ending(text);
         if(s.endsWith("...")||s.endsWith("…"))return 340;
-        if(s.endsWith("?")||s.endsWith("!"))return 230;
-        if(s.endsWith("."))return 205;
-        if(s.endsWith(";")||s.endsWith(":"))return 155;
+        if(s.endsWith("?")||s.endsWith("!"))return 185;
+        if(s.endsWith("."))return 165;
+        if(s.endsWith(";")||s.endsWith(":"))return 110;
         if(s.endsWith(","))return 110;
         return 75; // A continuation, not a finished thought.
     }
@@ -70,14 +116,14 @@ final class SpanishSpeech {
         float peak=0f;
         for(float v:raw)peak=Math.max(peak,Math.abs(v));
         if(peak<1e-6f)return new short[raw.length]; // Do not invent speech.
-        // Conservative endpoint detector: leave 70–85 ms around the first/last
+        // Conservative endpoint detector: leave 35–85 ms around the first/last
         // audible samples, trim only outer silence, never internal consonants.
         float threshold=Math.min(.002f,Math.max(.00015f,peak*.0015f));
         int first=0,last=raw.length-1;
         while(first<raw.length&&Math.abs(raw[first])<threshold)first++;
         while(last>first&&Math.abs(raw[last])<threshold)last--;
         if(first>=raw.length)return toPcm(raw,1f);
-        int lead=rate*70/1000;
+        int lead=rate*35/1000;
         int start=Math.max(0,first-lead);
         int keepTail=rate*85/1000;
         int end=Math.min(raw.length,last+1+keepTail);

@@ -24,7 +24,7 @@ final class TranslateBook extends FolioScreen {
     final Map<String,String> localVoices=new HashMap<>();
     final Map<String,String> versions=new HashMap<>();
     TextView from,to;
-    TextView status,listen,save,close,notice;
+    TextView status,listen,save,close,notice,downloadLanguages;
     Controls.Meter bar;
     volatile boolean canceled;
     boolean running;
@@ -33,14 +33,12 @@ final class TranslateBook extends FolioScreen {
         r=reader;n=r.n;sourceId=n.id;root=n.family(sourceId);
         base=n.books.getString(root,n.prefs.getString("base."+sourceId,n.title));
         known=n.language(sourceId);
-        sources.addAll(TranslateLanguage.getAllLanguages());
-        sources.sort(Comparator.comparing(Ui::language));
+        sources.addAll(Languages.translations());
         for(Voice v:n.voices){
             String code=v.getLocale().getLanguage();
             if(sources.contains(code))localVoices.putIfAbsent(code,v.getName());
         }
-        targets.addAll(Arrays.asList("en","es","ro"));
-        for(String code:sources)if((localVoices.containsKey(code) || Catalog.recommended(code)>=0) && !targets.contains(code))targets.add(code);
+        targets.addAll(sources);
         for(String key:n.books.getAll().keySet()){
             if(!key.equals(sourceId) && n.family(key).equals(root) && !n.language(key).isEmpty())versions.put(n.language(key),key);
         }
@@ -79,8 +77,8 @@ final class TranslateBook extends FolioScreen {
         close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
-        String target=n.prefs.getString("to","es");
-        if(target.equals(start)||!targets.contains(target))target=start.equals("en")?"es":"en";
+        String target=n.prefs.getString("to",Ui.phone().getLanguage());
+        if(target.equals(start)||!targets.contains(target))target=targets.stream().filter(code->!code.equals(start)).findFirst().orElse("en");
         heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
         heading(body,Ui.s(R.string.ui_listen_in));to=field(body,targets,target);
@@ -92,6 +90,11 @@ final class TranslateBook extends FolioScreen {
         listen.setBackground(r.round(INK,28));r.pad(listen,4,16);body.addView(listen,-1,-2);
         body.addView(new Space(r),1,r.dp(10));
         save=r.chip(Ui.s(R.string.ui_save_translated_text),()->start(false));r.pad(save,4,14);body.addView(save,-1,-2);
+        downloadLanguages=r.actionButton(Reader.tr("Download languages for offline use","Descargar idiomas sin conexión","Descarcă limbile pentru utilizare offline","Télécharger les langues hors ligne"),()->{
+            if(source().equals(target()))return;
+            DownloadWork.language(r,source(),target());
+            r.downloads();
+        },false);body.addView(downloadLanguages,-1,-2);
         TextView help=r.label(Ui.s(R.string.ui_translated_by_google_on_this_phone_t),14,MUTED,false);
         r.pad(help,4,18);body.addView(help,-1,-2);describe();
     }
@@ -104,9 +107,8 @@ final class TranslateBook extends FolioScreen {
         if(existing==null)return fallback;
         int prev=n.prefs.getInt("speaker."+existing,fallback);
         if(prev>=10000 && Catalog.of(prev).locale.getLanguage().equals(code))return prev;
-        if(code.equals("es"))return 230;
-        if(PremiumVoice.is(prev)&&PremiumVoice.lang(prev).equals(code))return prev;
-        if(code.equals("es")||code.equals("en"))return fallback;
+        if(code.equals("es") && prev>=100 && prev<=102)return prev;
+        if(code.equals("en") && prev>=0 && prev<100)return prev;
         return fallback;
     }
     void describe(){
@@ -117,10 +119,11 @@ final class TranslateBook extends FolioScreen {
         boolean available=VoicePacks.installed(r.getNoBackupFilesDir(),voice);
         notice.setText(language(code)+"  ·  "+name+(available?Ui.s(R.string.ui_on_device):"  ·  "+((VoicePacks.size(voice)+999999)/1000000)+Ui.s(R.string.ui_mb_voice)));
         status.setText(same?Ui.s(R.string.ui_choose_a_different_language):exists?Ui.s(R.string.ui_this_version_is_already_in_your_libr):
-            Ui.s(R.string.ui_a_new_copy_will_be_saved_your_origin));
+            Reader.tr("The translated text will replace the text on screen. Your original stays in the library.","El texto traducido reemplazará el texto en pantalla. El original seguirá en la biblioteca.","Textul tradus va înlocui textul de pe ecran. Originalul rămâne în bibliotecă.","Le texte traduit remplacera le texte affiché. L’original reste dans la bibliothèque."));
         listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
-        save.setText(exists?Ui.s(R.string.ui_open_book):Ui.s(R.string.ui_save_translated_text));
-        save.setEnabled(!same);listen.setEnabled(!same);listen.setAlpha(same?.5f:1);
+        save.setText(exists?Ui.s(R.string.ui_open_book):Reader.tr("Translate & read","Traducir y leer","Tradu și citește","Traduire et lire"));
+        save.setSingleLine(false);save.setTextSize(17);
+        save.setEnabled(!same);listen.setEnabled(!same&&(voice>=0||localVoices.containsKey(code)));downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
         r.runOnUiThread(()->{
@@ -145,7 +148,7 @@ final class TranslateBook extends FolioScreen {
         n.pause();n.finishSession();n.making=true;running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
         from.setEnabled(false);to.setEnabled(false);close.setText(Ui.s(R.string.ui_pause));
-        listen.setVisibility(View.GONE);save.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
+        listen.setVisibility(View.GONE);save.setVisibility(View.GONE);downloadLanguages.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         update(Ui.s(R.string.ui_preparing_language_models),-1);
         n.worker.execute(()->{

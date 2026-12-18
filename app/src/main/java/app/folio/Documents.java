@@ -58,6 +58,7 @@ final class Documents {
             Files.write(target.toPath(),text.getBytes(StandardCharsets.UTF_8));
             if(!c.getSharedPreferences("books",0).edit().putString(id,title).commit())
                 throw new IOException("Could not save book to library");
+            if(Cast.hasDialogue(text))c.getSharedPreferences("state",0).edit().putBoolean("dialogueFound."+id,true).apply();
             return id;
         }catch(IOException | RuntimeException e){
             c.getSharedPreferences("books",0).edit().remove(id).apply();
@@ -111,7 +112,12 @@ final class Documents {
                 s=read(new FileInputStream(tmp),MAX*4);
                 if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s);
             }
-            return save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            if(ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime)||hasPdfHeader(tmp)){
+                try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+                catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
+            }
+            return id;
         } finally { tmp.delete(); }
     }
     // Some Android document providers report generic MIME types or omit the extension.

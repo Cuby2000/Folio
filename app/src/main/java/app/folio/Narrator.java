@@ -46,6 +46,29 @@ public class Narrator extends Service {
     String language(String book){return SAMPLE.equals(book)||Cast.EN.equals(book)?"en":Cast.ES.equals(book)?"es":prefs.getString("lang."+book,"");}
     String castLang(){String known=language(id);return prefs.getString("cast.lang."+id,known.startsWith("es")?"es":known.startsWith("en")?"en":Ui.preferred().getLanguage().equals("es")?"es":"en");}
     boolean castEnabled(){return id!=null&&archive==null&&prefs.getBoolean("cast.on."+id,Cast.demo(id));}
+    String playbackFailure="";
+    static String voiceLanguage(int id){
+        if(id<0)return "";
+        if(Neural.spanish(id))return "es";
+        if(id>=10000)return Catalog.of(id).locale.getLanguage();
+        if(id<100)return NaturalVoices.language(id);
+        return id==103?"ro":"en";
+    }
+    int defaultSpeaker(){return prefs.getInt("defaultNaturalVoice",Ui.preferredVoice());}
+    int castNarrator(){return Cast.narrator(castLang());}
+    int defaultFor(String key){
+        int preferred=defaultSpeaker();
+        String lang=language(key);
+        return lang.isEmpty()||Locale.forLanguageTag(lang).getLanguage().equals(voiceLanguage(preferred))?
+            preferred:SetupRules.narrator(Locale.forLanguageTag(lang));
+    }
+    void setDefaultSpeaker(int value){
+        if(value<0)prefs.edit().remove("defaultNaturalVoice").apply();
+        else prefs.edit().putInt("defaultNaturalVoice",value).apply();
+        if(id!=null&&archive==null&&!prefs.getBoolean("voice.manual."+id,prefs.getBoolean("manualSpeaker."+id,false))){
+            pause();speaker=defaultFor(id);saveSettings();
+        }
+    }
     String castStatus="";
     boolean castDownloading;
     private String plannedLang="";
@@ -96,10 +119,10 @@ public class Narrator extends Service {
     }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v2 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v3 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
-            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",2))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
-        if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · caps-v1 · expressive-v3 · cleanup-v2";
+            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",1))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
+        if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v4";
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -244,24 +267,9 @@ public class Narrator extends Service {
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
-                    int defaultVoice=Ui.preferredVoice();
-                    String language=language(key);
-                    if(!language.isEmpty()){
-                        int matching=SetupRules.narrator(Locale.forLanguageTag(language));
-                        if(matching>=0)defaultVoice=matching;
-                        else defaultVoice=-1;
-                    }
-                    boolean manual=prefs.getBoolean("voice.manual."+key,false);
+                    int defaultVoice=defaultFor(key);
+                    boolean manual=prefs.getBoolean("voice.manual."+key,prefs.getBoolean("manualSpeaker."+key,false));
                     int previousChoice=prefs.getInt("speaker."+key,defaultVoice);
-                    // Switch existing English and Spanish books once, then keep new choices.
-                    if(rec==null && defaultVoice==230 && !prefs.getBoolean("pocket.es.migrated."+key,false)){
-                        manual=false;
-                        prefs.edit().putBoolean("pocket.es.migrated."+key,true).putBoolean("voice.manual."+key,false).apply();
-                    }
-                    if(rec==null && PremiumVoice.is(defaultVoice) && !prefs.getBoolean("premium.migrated."+key,false)){
-                        manual=false;
-                        prefs.edit().putBoolean("premium.migrated."+key,true).putBoolean("voice.manual."+key,false).apply();
-                    }
                     speaker=manual||rec!=null?previousChoice:defaultVoice;
                     if(rec!=null){speaker=-2;speed=rec.speed;}
                     if(speaker==-1 && engine!=null)scanVoices();
@@ -339,7 +347,7 @@ public class Narrator extends Service {
         }catch(IllegalStateException e){
             message(Ui.s(R.string.ui_open_folio_to_resume_playback));return;
         }
-        playing=true;sessionStarted=true;
+        playbackFailure="";playing=true;sessionStarted=true;
         session.setActive(true);
         state();
         startForeground(1,notification());
@@ -415,10 +423,18 @@ public class Narrator extends Service {
         if(engine!=null)engine.setSpeechRate(speed);
         String token="read"+(++revision);
         Recording rec=archive==null?edition():archive;
-        if(castEnabled()){
-            List<List<Cast.Part>> plan=castPlan();
-            neural.speakCast(rec,pos,plan.get(pos),pos+1<plan.size()?plan.get(pos+1):null,speed,
-                this::refresh,()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+        if(archive==null&&(castEnabled()||speaker>=0)){
+            neural.readBook(rec,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
+                if(!playing||!("read"+revision).equals(token))return;
+                if(index!=pos){
+                    if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){
+                        afterSentence=false;timer(0);pause();seek(index);return;
+                    }
+                    pos=index;start=end=0;checkpoint(false);updateSoundscape();
+                    lock.acquire(300000L);
+                }
+                refresh();
+            },()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else if(archive!=null || speaker>=0){
             neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
                 archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
@@ -472,7 +488,7 @@ public class Narrator extends Service {
             complete(token,false);
             main.post(()->{
                 finishPreview(token);
-                if(current(token)){pause();message(Ui.s(R.string.ui_playback_failed_try_a_phone_voice_or));}
+                if(current(token)){playbackFailure="Voice unavailable";pause();message(Ui.s(R.string.ui_playback_failed_try_a_phone_voice_or));}
             });
         }
     };

@@ -38,7 +38,8 @@ final class Neural {
             for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
         }
     }
-    private File install(int id) throws IOException {
+    private File install(int id) throws IOException { synchronized(Neural.class){return installLocked(id);} }
+    private File installLocked(int id)throws IOException{
         File dir=installVocabulary();
         if(id<100){
             File model=new File(dir,"model.int8.onnx");
@@ -122,6 +123,18 @@ final class Neural {
         if(model!=null)model.release();
         model=null;cache=null;cacheKey=null;
     }
+    static boolean assetsReady(Context c,int id){return VoicePacks.installed(c.getNoBackupFilesDir(),id);}
+    static void prepareFiles(Context c,int id)throws IOException{
+        if(id>=0&&id!=230&&!PremiumVoice.is(id))new Neural(c,new Handler(c.getMainLooper())).install(id);
+    }
+    void check(int id,String sample,java.util.function.Consumer<String> result){
+        queue.execute(()->{
+            try{
+                Recording.Clip clip=render(sample,id,1f,smoothing(null));
+                main.post(()->result.accept(name(id)+" · "+clip.rate+" Hz · "+clip.pcm.length*1000L/clip.rate+" ms"));
+            }catch(Exception|LinkageError e){main.post(()->result.accept("Voice test failed · "+e.getMessage()));}
+        });
+    }
     void warm(int id){
         int request=generation;
         queue.execute(()->{
@@ -130,7 +143,7 @@ final class Neural {
         });
     }
     private int smoothing(Recording recording){
-        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",2);
+        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",1);
         int expression=context.getSharedPreferences("state",0).getInt("spanish.expression",2);
         int smooth=recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
         int expressive=recording==null?VoiceExpression.clamp(expression):VoiceExpression.fromRecording(recording.voice,expression);
@@ -145,22 +158,31 @@ final class Neural {
     private Recording.Clip render(String text,int id,float speed,int smoothing)throws IOException{
         return render(text,id,speed,smoothing,"");
     }
-    private Recording.Clip render(String text,int id,float speed,int smoothing,String delivery)throws IOException{
-        String key=id+"/"+speed+"/"+smoothing+"/"+text+"\u0000"+delivery;
+    Recording.Clip render(String text,int id,float speed,int smoothing,String delivery)throws IOException{
+        return render(text,id,speed,smoothing,delivery,false);
+    }
+    private Recording.Clip render(String text,int id,float speed,int smoothing,String delivery,boolean previous)throws IOException{
+        String key=previous+"/"+id+"/"+speed+"/"+smoothing+"/"+text+"\u0000"+delivery;
         if(key.equals(cacheKey))return cache;
         load(id);
         boolean es=spanish(id);
         int expression=smoothing/4;
-        float pace=es?VoiceExpression.pace(text,delivery,speed,expression):speed;
+        boolean directed=es||(!previous&&PremiumVoice.is(id)&&!delivery.isEmpty());
+        float pace=directed?VoiceExpression.pace(text,delivery,speed,expression):speed;
+        if(!previous&&directed&&expression>0&&!delivery.isEmpty()){
+            // Slight, repeatable timing variation across occurrences, independent of pronunciation.
+            pace=Math.max(.6f,Math.min(2f,pace*(1f+(Math.floorMod(delivery.hashCode(),9)-4)*.003f)));
+        }
         String spoken=es?SpanishSpeech.prepare(text):text;
-        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace):model.generate(spoken,VoicePacks.speaker(id),pace);
+        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace,previous,delivery):model.generate(spoken,VoicePacks.speaker(id),pace);
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(es){
-            float[] cleaned=VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4);
-            float[] shaped=VoiceExpression.process(cleaned,audio.getSampleRate(),text,delivery,expression);
+        if(directed){
+            float[] cleaned=es?VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4):raw;
+            float[] shaped=previous?VoiceExpression.process(cleaned,audio.getSampleRate(),text,delivery,expression):
+                VoiceExpression.envelope(cleaned,VoiceExpression.delivery(text,delivery),expression);
             pcm=SpanishSpeech.finish(shaped,audio.getSampleRate(),text,speed);
             // Retain intentional quiet delivery after whole-utterance level matching.
             if(expression>0&&VoiceExpression.delivery(text,delivery)==VoiceExpression.Mood.SOFT){
@@ -176,11 +198,16 @@ final class Neural {
         return cache;
     }
     private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed,int smoothing)throws IOException{
-        final int rate=parts.stream().anyMatch(part->PremiumVoice.studio(part.voice))?44100:24000;
+        return renderCast(parts,speed,smoothing,false);
+    }
+    private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed,int smoothing,boolean previous)throws IOException{
+        // Every segment of an edition needs the same rate, including Pocket-only turns.
+        final int rate=44100;
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){
-            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context);
+            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,previous?part.context.split("\u001f",-1)[0]:part.context,previous);
+            if(clip.rate==rate&&part.pitch==1f){chunks.add(clip.pcm);total+=clip.pcm.length;continue;}
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
             short[] resampled=new short[count];
@@ -211,14 +238,109 @@ final class Neural {
         try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
-    void speakCast(Recording recording,int index,java.util.List<Cast.Part> parts,java.util.List<Cast.Part> next,float speed,
-                   Runnable started,Runnable done,Runnable failed,Runnable warning){
-        speakInternal(recording,index,false,null,null,0,speed,parts,next,started,done,failed,warning);
+    interface Source { Recording.Clip read(int i)throws IOException; }
+    void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
+                  int id,float speed,java.util.function.IntConsumer position,Runnable done,Runnable failed,Runnable warning){
+        long ticket=Recording.epoch;
+        stream(from,lines.size(),i->{
+            if(cast!=null)return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+            Recording.Clip clip=rec.read(i);
+            if(clip!=null)return clip;
+            clip=BreathGroup.narrate(this,rec,lines,i,id,speed,smoothing(rec),ticket,()->main.post(warning));
+            try{rec.save(i,clip,ticket);}catch(IOException ex){main.post(warning);}
+            return clip;
+        },position,done,failed);
     }
-    Future<?> generate(Recording recording,int index,String text,int id,float speed){
+    void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+        int style=smoothing(null);
+        stream(0,parts.size(),i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
+    }
+    // All stream state lives on the main looper. Only synthesis and disk IO
+    // use the worker. A seek invalidates both pending renders and writes.
+    private void stream(int from,int end,Source source,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+        stop();
+        waiting=true;
+        int request=generation;
+        class Pump implements Runnable {
+            final java.util.ArrayDeque<Recording.Clip> ready=new java.util.ArrayDeque<>();
+            final java.util.ArrayDeque<Long> boundaries=new java.util.ArrayDeque<>();
+            int next=from,current=from,offset,rate;
+            long written,head;
+            boolean loading,broken,scheduled;
+            void fill(){
+                if(loading||broken||next>=end||next-current>=4||generation!=request)return;
+                loading=true;
+                int index=next++;
+                queue.execute(()->{
+                    if(generation!=request)return;
+                    try{
+                        Recording.Clip clip=source.read(index);
+                        main.post(()->{
+                            if(generation!=request)return;
+                            loading=false;ready.add(clip);fill();schedule(0);
+                        });
+                    }catch(Exception|LinkageError e){
+                        main.post(()->{if(generation==request){broken=true;schedule(0);}});
+                    }
+                });
+            }
+            void schedule(int delay){
+                if(!scheduled){scheduled=true;main.postDelayed(this,delay);}
+            }
+            void open(int hz){
+                rate=hz;
+                int min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+                track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min*2,rate/3)).build();
+            }
+            public void run(){
+                scheduled=false;
+                if(generation!=request)return;
+                try{
+                    if(track!=null){
+                        long raw=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
+                        head+=(raw-head)&0xffffffffL;
+                        while(!boundaries.isEmpty()&&head>=boundaries.peek()){
+                            boundaries.remove();
+                            if(++current==end){stop();done.run();return;}
+                            position.accept(current);
+                            if(generation!=request)return;
+                            fill();
+                        }
+                    }
+                    if(ready.isEmpty()&&boundaries.isEmpty()){
+                        if(broken)throw new IllegalStateException();
+                        waiting=true;
+                        return; // Producer wakes us.
+                    }
+                    while(!ready.isEmpty()){
+                        Recording.Clip clip=ready.peek();
+                        if(track==null)open(clip.rate);
+                        if(clip.rate!=rate||clip.pcm.length==0)throw new IllegalStateException();
+                        int n=track.write(clip.pcm,offset,clip.pcm.length-offset,AudioTrack.WRITE_NON_BLOCKING);
+                        if(n<0)throw new IllegalStateException();
+                        if(n==0)break;
+                        written+=n;offset+=n;
+                        if(waiting){
+                            waiting=false;track.play();position.accept(current);
+                            if(generation!=request)return;
+                        }
+                        if(offset<clip.pcm.length)break;
+                        ready.remove();offset=0;boundaries.add(written);
+                    }
+                    schedule(16);
+                }catch(RuntimeException e){stop();failed.run();}
+            }
+        }
+        new Pump().fill();
+    }
+    Future<?> generate(Recording recording,int index,java.util.List<String> lines,int id,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,render(text,id,speed,smoothing(recording)),ticket);
+            if(!recording.part(index).exists())recording.save(index,BreathGroup.narrate(this,recording,lines,index,id,speed,smoothing(recording),ticket,()->{}),ticket);
             return null;
         });
     }

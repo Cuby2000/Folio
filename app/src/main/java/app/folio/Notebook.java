@@ -56,6 +56,9 @@ final class Notebook extends FolioScreen {
             b.putString("notes",editor==null?"list":editor.entry.key());
         }
     }
+    void reloadAfterRestore(){
+        IO.execute(()->{NoteStore.Result result=store.load();main.post(()->{if(r.isDestroyed())return;entries.clear();entries.addAll(result.entries);ready=true;refresh();if(isShowing()&&editor==null)list();});});
+    }
     void refresh(){
         Narrator n=r.n;
         if(!ready||n==null||n.loading||n.id==null||r.shown==null||!r.shown.equals(n.id))return;
@@ -87,6 +90,7 @@ final class Notebook extends FolioScreen {
         }
     }
     void shade(TextView line,int index){
+        if(r.focusedReading){line.setBackground(null);return;}
         Entry e=visible.get(index);
         int[] dark={0xff493a20,0xff1b4037,0xff3a3055};
         line.setBackground(e==null?null:r.round(r.night?dark[e.color]:light[e.color],9));
@@ -160,6 +164,8 @@ final class Notebook extends FolioScreen {
         }
         EditText search=input(R.string.note_search,15);search.setSingleLine();search.setText(query);
         root.addView(search,-1,-2);
+        root.addView(r.actionButton("Saved drawings in current book",()->{dismiss();r.drawings();},false),-1,-2);
+        root.addView(r.actionButton("Recently removed notes",this::removed,false),-1,-2);
         ScrollView scroll=new ScrollView(r);LinearLayout results=r.box(true);scroll.addView(results,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bottom=r.box(false);root.addView(bottom,-1,-2);
@@ -168,6 +174,7 @@ final class Notebook extends FolioScreen {
             button.setSingleLine(false);r.pad(button,4,8);r.flex(bottom,button);
         }
         TextView export=r.chip(s(R.string.ui_export),this::exportNotes);export.setBackgroundColor(PAPER);bottom.addView(export);
+        GlassUI.floatBar(r,bottom);LiquidSurface.mount(r,root,scroll,bottom);
         Runnable filter=()->{
             query=search.getText().toString();results.removeAllViews();scroll.scrollTo(0,0);
             for(Entry e:entries){
@@ -193,11 +200,21 @@ final class Notebook extends FolioScreen {
         };
         watch(search,filter);filter.run();
     }
+    void removed(){
+        IO.execute(()->{List<Entry> gone=store.removed();main.post(()->{
+            if(!isShowing()||r.isDestroyed())return;
+            if(gone.isEmpty()){Ui.notifyUser("No recently removed notes");return;}
+            String[] titles=new String[gone.size()];for(int i=0;i<titles.length;i++){Entry e=gone.get(i);titles[i]=title(e)+" · "+locator(e)+"\n"+e.text.substring(0,Math.min(100,e.text.length()));}
+            new FolioSheet.Builder(r).setTitle("Restore a removed note").setItems(titles,(d,i)->{
+                Entry e=gone.get(i);IO.execute(()->{try{store.restore(e);main.post(()->{entries.add(0,e);refresh();if(isShowing()&&editor==null)list();Ui.notifyUser("Note restored");});}catch(IOException ex){Ui.notifyUser("Could not restore; a newer note may already exist.");}});
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        });});
+    }
     void edit(Entry e,boolean backToList){
         fromList=backToList;editor=new Editor(e);
     }
     void jump(Entry e){
-        dismiss();
+        dismiss();r.openReader();
         if(!source.equals(e.book)){
             if(!r.n.books.contains(e.book)&&!Narrator.SAMPLE.equals(e.book)){
                 pending=null;Ui.notifyUser(s(R.string.note_lost));return;
@@ -276,6 +293,10 @@ final class Notebook extends FolioScreen {
             body.setMinLines(6);body.setFilters(new InputFilter[]{new InputFilter.LengthFilter(50000)});
             body.setText(e.text);body.setSelection(body.length());page.addView(body,-1,-2);
             watch(body,this::changed);
+            page.addView(r.actionButton(tr("Write by hand","Escribir a mano","Scrie de mână","Écrire à la main"),()->{
+                Handwriting hand=new Handwriting(r,text->{if(editor!=this||!isShowing())return;int start=Math.max(0,body.getSelectionStart()),end=Math.max(0,body.getSelectionEnd());body.getText().replace(Math.min(start,end),Math.max(start,end),text+" ");});hand.show();
+            },false),-1,-2);
+            page.addView(r.actionButton(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->{int a=body.getSelectionStart(),b=body.getSelectionEnd();r.dictionary(a>=0&&b>=0&&a!=b?body.getText().subSequence(Math.min(a,b),Math.max(a,b)).toString():"");},false),-1,-2);
             LinearLayout actions=r.box(false);r.pad(actions,0,5);root.addView(actions,-1,-2);
             TextView listButton=r.chip(s(R.string.notes),()->leave(Notebook.this::list));r.flex(actions,listButton);
             if(e.position!=BOOK){

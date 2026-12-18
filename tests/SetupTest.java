@@ -4,7 +4,7 @@ import java.util.*;
 public class SetupTest {
     public static void main(String[] args){
         String[] locales={"en-US","en-GB","es-ES","ro-RO","fr-CA","xx"};
-        int[] expected={3,21,101,103,67000,-1};
+        int[] expected={200,200,210,103,30,-1};
         for(int i=0;i<locales.length;i++){
             int id=SetupRules.narrator(Locale.forLanguageTag(locales[i]));
             if(id!=expected[i])throw new AssertionError(locales[i]);

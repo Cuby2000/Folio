@@ -25,7 +25,9 @@ final class CastLab extends FolioScreen {
     private List<String> sceneLines=Collections.emptyList();
     private Soundscape soundscape;
     private android.content.SharedPreferences soundPrefs;
-    private boolean pocket(){return "es".equals(lang);}
+    private boolean previous;
+    private Switch lola;
+    private boolean pocket(){return "es".equals(lang)&&(previous||lola.isChecked());}
     private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
@@ -67,6 +69,17 @@ final class CastLab extends FolioScreen {
         ScrollView scroll=new ScrollView(r);LinearLayout contents=r.box(true);scroll.addView(contents);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         engineLabel=r.label("",13,MUTED,true);r.pad(engineLabel,3,12);contents.addView(engineLabel);
+        Switch compare=Controls.toggle(r);
+        compare.setText(words("Compare with previous delivery","Comparar con la lectura anterior"));
+        compare.setTextColor(INK);contents.addView(compare,-1,-2);
+        lola=Controls.toggle(r);
+        lola.setText(words("Mara · Lola (Pocket Spanish)","Mara · Lola (Pocket en español)"));
+        lola.setTextColor(INK);contents.addView(lola,-1,-2);
+        compare.setOnCheckedChangeListener((v,on)->{
+            stop();previous=on;lola.setVisibility(!previous&&"es".equals(lang)?View.VISIBLE:View.GONE);
+            analyze();updateEngine();
+        });
+        lola.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
         TextView help=r.label(words("Listen to the example or edit the text. Folio finds speakers and reads each part aloud.","Escucha el ejemplo o edita el texto. Folio identifica los personajes y lee cada parte."),15,MUTED,false);
         contents.addView(help);
         input=new EditText(r);input.setTextColor(INK);input.setTextSize(16);
@@ -82,7 +95,7 @@ final class CastLab extends FolioScreen {
         contents.addView(r.chip(words("Reset example","Restaurar ejemplo"),()->choose(lang)));
         contents.addView(r.chip(words("Try a soundscape scene","Probar una escena sonora"),()->{
             stop();
-            input.setText(pocket()?Cast.ES_TEXT+"\n\nLa lluvia golpeaba suavemente el techo de la cabaña. Mara escuchó el fuego crepitar en la chimenea. Por primera vez en mucho tiempo, sintió una profunda calma.\n\nMara susurró: «Quédate conmigo. Ya estamos a salvo.»\n\nLeo exclamó: «¡Lo conseguimos!»\n\nEsteban recordó con tristeza los días que había pasado lejos de su familia.":Cast.EN_TEXT+"\n\nRain fell gently against the cabin roof. The fire crackled in the fireplace. For the first time in weeks, Mara felt calm.\n\nMara whispered, “Stay with me. We are safe now.”\n\nLeo exclaimed, “We made it!”\n\nEsteban recalled with sorrow the days he had spent away from his family.");
+            input.setText("es".equals(lang)?Cast.ES_TEXT+"\n\nLa lluvia golpeaba suavemente el techo de la cabaña. Mara escuchó el fuego crepitar en la chimenea. Por primera vez en mucho tiempo, sintió una profunda calma.\n\nMara susurró: «Quédate conmigo. Ya estamos a salvo.»\n\nLeo exclamó: «¡Lo conseguimos!»\n\nEsteban recordó con tristeza los días que había pasado lejos de su familia.":Cast.EN_TEXT+"\n\nRain fell gently against the cabin roof. The fire crackled in the fireplace. For the first time in weeks, Mara felt calm.\n\nMara whispered, “Stay with me. We are safe now.”\n\nLeo exclaimed, “We made it!”\n\nEsteban recalled with sorrow the days he had spent away from his family.");
             input.setSelection(0);
         }));
         TextView soundHelp=r.label(words("Optional background sound · downloads as needed; demo settings are separate from books.","Sonido de fondo opcional · descarga según el contexto; ajustes separados de los libros."),13,MUTED,false);
@@ -100,6 +113,7 @@ final class CastLab extends FolioScreen {
     void choose(String language){
         if(closed||input==null)return;
         stop();lang=language;
+        lola.setVisibility(!previous&&"es".equals(lang)?View.VISIBLE:View.GONE);
         input.setText("es".equals(lang)?Cast.ES_TEXT:Cast.EN_TEXT);
         input.setSelection(0);
         for(TextView t:new TextView[]{english,spanish}){
@@ -115,8 +129,8 @@ final class CastLab extends FolioScreen {
     private void updateEngine(){
         if(closed||engineLabel==null)return;
         boolean installed=models();
-        engineLabel.setText(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
-            words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas"));
+        engineLabel.setText((previous?words("Previous · ","Anterior · "):words("Contextual · ","Contextual · "))+(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
+            words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas")));
         if(!active&&action!=null)action.setText(waitingForModels?words("Cancel auto-play","Cancelar reproducción automática"):
             installed?words("Play test","Escuchar prueba"):words("Download natural voices & play","Descargar voces naturales y escuchar"));
     }
@@ -165,17 +179,17 @@ final class CastLab extends FolioScreen {
         input.clearFocus();
         android.view.inputmethod.InputMethodManager keyboard=r.getSystemService(android.view.inputmethod.InputMethodManager.class);
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
-        updateEngine();next(++serial);
-    }
-    private void next(int request){
-        if(closed||!active||request!=serial)return;
-        if(cursor>=parts.size()){stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));return;}
-        soundUpdate();
-        Cast.Part p=parts.get(cursor);
-        status.setText(p.character+" · "+(cursor+1)+"/"+parts.size()+"\n"+p.text);
-        n.neural.speakCast(null,0,Collections.singletonList(p),null,1f,()->{},()->{
-                if(request==serial&&active){cursor++;next(request);}
-            },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));},()->{});
+        updateEngine();
+        int request=++serial;
+        n.neural.demo(parts,previous,index->{
+            if(closed||!active||request!=serial)return;
+            cursor=index;soundUpdate();
+            Cast.Part p=parts.get(index);
+            status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
+        },()->{
+            if(request!=serial||!active)return;
+            stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));
+        },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));});
     }
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){

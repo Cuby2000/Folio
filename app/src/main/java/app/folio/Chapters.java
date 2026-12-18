@@ -16,7 +16,7 @@ final class Chapters {
     private static final Pattern CONTENTS=Pattern.compile("(?iu)^(?:table of contents|contents|contenido|[ií]ndice|sommaire|cuprins)\\s*$");
     private static String tidy(String s){return s.replaceAll("\\s+"," ").trim();}
     private static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
-    private static boolean heading(String s){
+    static boolean heading(String s){
         if(s.length()<2||s.length()>170)return false;
         if(EXPLICIT.matcher(s).matches()||FRONT.matcher(s).matches())return true;
         return NUMBER.matcher(s).matches()&&!s.matches(".*[.!?]$");
