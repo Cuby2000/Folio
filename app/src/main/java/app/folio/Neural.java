@@ -136,21 +136,37 @@ final class Neural {
         int expressive=recording==null?VoiceExpression.clamp(expression):VoiceExpression.fromRecording(recording.voice,expression);
         return smooth+4*expressive;
     }
+    static boolean spanish(int id){
+        if(id<0)return false;
+        if(id==230||PremiumVoice.studio(id)||id==100||id==101||id==102)return true;
+        if(id<100)return "es".equals(NaturalVoices.language(id));
+        return id>=10000&&"es".equals(Catalog.of(id).locale.getLanguage());
+    }
     private Recording.Clip render(String text,int id,float speed,int smoothing)throws IOException{
-        String key=id+"/"+speed+"/"+smoothing+"/"+text;
+        return render(text,id,speed,smoothing,"");
+    }
+    private Recording.Clip render(String text,int id,float speed,int smoothing,String delivery)throws IOException{
+        String key=id+"/"+speed+"/"+smoothing+"/"+text+"\u0000"+delivery;
         if(key.equals(cacheKey))return cache;
         load(id);
-        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,speed):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,speed):model.generate(text,VoicePacks.speaker(id),speed);
+        boolean es=spanish(id);
+        int expression=smoothing/4;
+        float pace=es?VoiceExpression.pace(text,delivery,speed,expression):speed;
+        String spoken=es?SpanishSpeech.prepare(text):text;
+        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace):model.generate(spoken,VoicePacks.speaker(id),pace);
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(id==230){
-            // Gentle optional expressive contour, with no additional EQ.
-            pcm=SpanishSpeech.finish(VoiceExpression.process(VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,smoothing/4),audio.getSampleRate(),text,speed);
-        }else if(PremiumVoice.studio(id)){
-            float[] shaped=VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4);
-            pcm=SpanishSpeech.finish(VoiceSmooth.process(shaped,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,speed);
+        if(es){
+            float[] cleaned=VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4);
+            float[] shaped=VoiceExpression.process(cleaned,audio.getSampleRate(),text,delivery,expression);
+            pcm=SpanishSpeech.finish(shaped,audio.getSampleRate(),text,speed);
+            // Retain intentional quiet delivery after whole-utterance level matching.
+            if(expression>0&&VoiceExpression.delivery(text,delivery)==VoiceExpression.Mood.SOFT){
+                float gain=expression==1?.91f:.79f;
+                for(int i=0;i<pcm.length;i++)pcm[i]=(short)Math.round(pcm[i]*gain);
+            }
         }
         else{
             pcm=new short[Math.max(4800,raw.length)];
@@ -164,7 +180,7 @@ final class Neural {
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){
-            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing);
+            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context);
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
             short[] resampled=new short[count];
