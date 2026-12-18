@@ -9,7 +9,8 @@ final class Cast {
     static final String EN_TEXT="At the lighthouse, a young woman named Mara met a boy named Leo and an elderly man named Esteban.\n\nMara said, “The storm is coming. We should hurry!”\n\nLeo shouted, “Look! There is a light on the boat!”\n\nEsteban whispered, “Stay calm, my friends. I have seen this before.”\n\nMara asked, “Can we help them?”\n\nLeo said, “I can ring the bell!”\n\nEsteban said, “Good idea. Let us guide them home.”\n\nTogether, they watched the boat reach the shore.";
     static final String ES_TEXT="En el faro, una joven llamada Mara conoció a un niño llamado Leo y a un anciano llamado Esteban.\n\nMara dijo: «Se acerca la tormenta. ¡Tenemos que darnos prisa!»\n\nLeo gritó: «¡Miren! ¡Hay una luz en el barco!»\n\nEsteban susurró: «Tranquilos, amigos. Ya he visto esto antes.»\n\nMara preguntó: «¿Podemos ayudarlos?»\n\nLeo dijo: «¡Yo puedo tocar la campana!»\n\nEsteban dijo: «Buena idea. Vamos a guiarlos a casa.»\n\nJuntos vieron cómo el barco llegaba a la orilla.";
     static boolean demo(String id){return EN.equals(id)||ES.equals(id);}
-    static int[] packs(String lang){return new int[]{narrator(lang)};}
+    static int[] packs(String lang){return packs(lang,false);}
+    static int[] packs(String lang,boolean pocketDemo){return pocketDemo&&"es".equals(lang)?new int[]{narrator(lang),230}:new int[]{narrator(lang)};}
     static int narrator(String lang){return "es".equals(lang)?210:200;}
     static final class Part {
         final String text,character;
@@ -60,7 +61,8 @@ final class Cast {
         else if(mood.matches("(?s).*(shouted|yelled|exclaimed|gritó|exclamó|excited|emocionad).*")||text.contains("!"))pace*=1.04f;
         out.add(new Part(text,p.name,voice,pace,pitch));
     }
-    static List<List<Part>> plan(List<String> lines,String lang){
+    static List<List<Part>> plan(List<String> lines,String lang){return plan(lines,lang,false);}
+    static List<List<Part>> plan(List<String> lines,String lang,boolean pocketDemo){
         Map<String,Person> people=new LinkedHashMap<>();
         // Collect explicit descriptions once, even when they appear after the first line.
         for(String line:lines){
@@ -116,6 +118,13 @@ final class Cast {
             if(out.isEmpty())add(out,line,null,line,lang);
             result.add(out);
         }
+        // Only the Spanish comparison demo uses Lola for Mara. Other
+        // characters retain their distinct voices, and books are unchanged.
+        if(pocketDemo&&"es".equals(lang))for(List<Part> parts:result)
+            for(int i=0;i<parts.size();i++){
+                Part part=parts.get(i);
+                if("Mara".equals(part.character))parts.set(i,new Part(part.text,part.character,230,1f,1f));
+            }
         return result;
     }
     private static int openAt(String s){for(int i=0;i<s.length();i++)if("“\"«".indexOf(s.charAt(i))>=0)return i;return -1;}
