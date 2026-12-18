@@ -130,7 +130,10 @@ final class Neural {
     }
     private int smoothing(Recording recording){
         int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",2);
-        return recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
+        int expression=context.getSharedPreferences("state",0).getInt("spanish.expression",2);
+        int smooth=recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
+        int expressive=recording==null?VoiceExpression.clamp(expression):VoiceExpression.fromRecording(recording.voice,expression);
+        return smooth+4*expressive;
     }
     private Recording.Clip render(String text,int id,float speed,int smoothing)throws IOException{
         String key=id+"/"+speed+"/"+smoothing+"/"+text;
@@ -141,7 +144,10 @@ final class Neural {
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(PremiumVoice.studio(id))pcm=SpanishSpeech.finish(VoiceSmooth.process(raw,audio.getSampleRate(),smoothing),audio.getSampleRate(),text,speed);
+        if(PremiumVoice.studio(id)){
+            float[] shaped=VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4);
+            pcm=SpanishSpeech.finish(VoiceSmooth.process(shaped,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,speed);
+        }
         else{
             pcm=new short[Math.max(4800,raw.length)];
             for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));

@@ -1,0 +1,31 @@
+package app.folio;
+
+public final class VoiceExpressionTest {
+    static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);}
+    static double crossings(float[] x,int from,int to){
+        int count=0;
+        for(int i=from+1;i<to;i++)if(x[i-1]<=0&&x[i]>0)count++;
+        return (double)count/(to-from);
+    }
+    public static void main(String[] args){
+        check(VoiceExpression.mood("¿Vienes mañana?")==VoiceExpression.Mood.QUESTION,"question");
+        check(VoiceExpression.mood("¿Dónde estás?")==VoiceExpression.Mood.WH_QUESTION,"wh question");
+        check(VoiceExpression.mood("¡Qué alegría!")==VoiceExpression.Mood.EXCITED,"exclamation");
+        check(VoiceExpression.mood("Lo recordó con tristeza.")==VoiceExpression.Mood.REFLECTIVE,"reflection");
+        check(VoiceExpression.mood("Susurró: «Ven.»")==VoiceExpression.Mood.SOFT,"soft");
+        check(VoiceExpression.semitones(VoiceExpression.Mood.QUESTION,.85)>VoiceExpression.semitones(VoiceExpression.Mood.QUESTION,.15),"rising contour");
+        check(VoiceExpression.semitones(VoiceExpression.Mood.NARRATIVE,.85)<VoiceExpression.semitones(VoiceExpression.Mood.NARRATIVE,.4),"falling contour");
+        int rate=24000;
+        float[] tone=new float[rate*3];
+        for(int i=0;i<tone.length;i++)tone[i]=(float)(.3*Math.sin(2*Math.PI*200*i/rate));
+        check(VoiceExpression.process(tone,rate,"Hola",0)==tone,"off");
+        float[] q=VoiceExpression.process(tone,rate,"¿Vienes mañana?",2);
+        check(q.length>tone.length*.94&&q.length<tone.length*1.06,"bounded timing");
+        check(crossings(q,q.length*7/10,q.length*9/10)>crossings(q,q.length/10,q.length*3/10),"audio contour");
+        for(float v:q)check(Float.isFinite(v)&&Math.abs(v)<=.971,"safe amplitude");
+        float[] silent=new float[rate];
+        check(VoiceExpression.process(silent,rate,"¡Hola!",2)==silent,"no generated noise");
+        check(VoiceExpression.fromRecording("voice"+VoiceExpression.suffix(1),2)==1,"cache identity");
+        System.out.println("Spanish expression tests passed");
+    }
+}

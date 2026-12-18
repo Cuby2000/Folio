@@ -82,6 +82,19 @@ final class VoicePicker extends FolioScreen {
                     }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
         r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
+        TextView expression=r.chip("",()->{});
+        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2)));
+        updateExpression.run();
+        expression.setOnClickListener(v->{
+            stop();
+            new FolioSheet.Builder(r).setTitle("Spanish expression")
+                .setSingleChoiceItems(new String[]{"Off — model's original delivery","Gentle — subtle audiobook contour","Expressive — warmer, more varied delivery"},
+                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(dialog,which)->{
+                        n.prefs.edit().putInt("spanish.expression",which).apply();
+                        updateExpression.run();dialog.dismiss();
+                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        });
+        r.pad(expression,8,10);root.addView(expression,-1,-2);
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
         search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
         search.setBackground(r.round(MINT,12));r.pad(search,14,12);
@@ -258,6 +271,7 @@ final class VoicePicker extends FolioScreen {
     }
     private String sampleText(int id){
         String lang=PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():NaturalVoices.language(id);
+        if(PremiumVoice.studio(id))return "La noche era tranquila. De pronto, oyó un ruido. ¿Estás ahí? ¡Qué alegría volver a verte! Al fin, sonrió y cerró los ojos.";
         if(lang.equals(n.language(n.id))&&!n.lines.isEmpty())return n.lines.get(n.pos);
         switch(lang){
             case "es":return "Cuando abrió la ventana, una brisa suave llenó la habitación. ¿Qué aventuras le esperaban hoy?";

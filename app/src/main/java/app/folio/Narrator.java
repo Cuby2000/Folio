@@ -94,7 +94,7 @@ public class Narrator extends Service {
     Recording edition(){
         String name=castEnabled()?("es".equals(castLang())?"Character cast v4 Natural Spanish · ":"Character cast v2 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         if(castEnabled()?"es".equals(castLang()):PremiumVoice.studio(speaker))
-            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",2));
+            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",2))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){

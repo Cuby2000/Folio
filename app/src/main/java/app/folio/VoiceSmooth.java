@@ -9,7 +9,7 @@ final class VoiceSmooth {
     static String label(int level){return new String[]{"Off","Light","Balanced","Strong"}[clamp(level)];}
     static String suffix(int level){return " · Smooth v1 "+label(level);}
     static int fromRecording(String name,int fallback){
-        for(int i=0;i<4;i++)if(name.endsWith(suffix(i)))return i;
+        for(int i=0;i<4;i++)if(name.endsWith(suffix(i))||name.contains(suffix(i)+" · Expression v1 "))return i;
         return clamp(fallback);
     }
     static float[] process(float[] in,int rate,int level){
