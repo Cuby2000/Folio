@@ -18,11 +18,11 @@ final class SoundScenes {
         String licenseUrl(){return license.equals("CC BY 3.0")?"https://creativecommons.org/licenses/by/3.0/":license.equals("CC0")?"https://creativecommons.org/publicdomain/zero/1.0/":"https://creativecommons.org/publicdomain/mark/1.0/";}
     }
     static final Track[] TRACKS={
-        new Track("rain","Rain","Lluvia","Rain_(1).ogg","ezwa","Public domain",false,"rain(?:ing|fall|drops|y)?|downpour|lluvia|llovia|lloviendo|aguacero|gotas de lluvia"),
+        new Track("rain","Rain","Lluvia","Rain_(1).ogg","ezwa","Public domain",false,"rain(?:ing|fall|drops|y)?|downpour|rainstorm|lluvia|llovia|lloviendo|aguacero|gotas de lluvia|tormenta"),
         new Track("fire","Crackling fire","Fuego","Campfire_sound_ambience.ogg","Glaneur de sons","CC BY 3.0",false,"campfire|fireplace|crackling fire|burning logs|chimenea|fogata|hoguera|lena ardiendo|fuego crepitaba"),
         new Track("cafe","Café chatter","Murmullo de café","Cafe_ambiance.ogg","Marble Toast","CC0",false,"cafe|coffee shop|restaurant|tavern|pub|crowded room|crowd murmured|cafeteria|restaurante|taberna|bar lleno|multitud murmuraba"),
         new Track("forest","Forest birds","Bosque y aves","20090610_0_ambience.ogg","nille","Public domain",false,"forest|woodland|woods|jungle|birds chirp(?:ed|ing)?|bosque|selva|pajaros cantaban|canto de aves"),
-        new Track("ocean","Ocean waves","Olas del mar","Oceanwavescrushing.ogg","Luftrum","CC BY 3.0",false,"ocean|sea shore|seashore|beach|waves crashed|waves lapped|shoreline|oceano|playa|orilla del mar|olas|costa"),
+        new Track("ocean","Ocean waves","Olas del mar","Oceanwavescrushing.ogg","Luftrum","CC BY 3.0",false,"ocean|sea|sea shore|seashore|beach|waves crashed|waves lapped|shoreline|oceano|mar|playa|orilla del mar|olas|costa"),
         new Track("wind","Howling wind","Viento","Howling_wind.ogg","Tvabutzku1234","CC0",false,"howling wind|wind howled|gale|wind whistled|viento aullaba|viento silbaba|vendaval|rafagas"),
         new Track("pond","Night pond","Estanque nocturno","Nature_sounds_ambience_in_a_Dordogne_pond.ogg","Glaneur de sons","CC BY 3.0",false,"crickets|frogs croak(?:ed|ing)?|pond at dusk|grillos|ranas croaban|estanque al anochecer"),
         new Track("calm","Satie · Gymnopédie No. 1","Satie · Gymnopédie n.º 1","Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg","Robin Alciatore","Public domain",true,"peaceful|serene|quietly|calm|at peace|tranquil[oa]s?|seren[oa]s?|en paz|calma"),
