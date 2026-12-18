@@ -390,11 +390,15 @@ public class Reader extends Activity {
             try{
                 String id=task.call();
                 runOnUiThread(()->{busy=false;if(n!=null)n.open(id);else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
-            }catch(Exception e){
+            }catch(Exception | StackOverflowError | OutOfMemoryError e){
+                android.util.Log.w("FolioImport","Import failed",e);
                 runOnUiThread(()->{
-                    busy=false;show();
-                    Ui.notifyUser(e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
-                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke));
+                    busy=false;
+                    if(isDestroyed()||isFinishing())return;
+                    show();
+                    String detail=e instanceof OutOfMemoryError?"Not enough memory to import this document":Documents.describe(e);
+                    new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke))
+                        .setMessage(detail).setPositiveButton(Ui.s(R.string.ui_done),null).show();
                 });
             }
         }).start();

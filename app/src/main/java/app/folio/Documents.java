@@ -6,6 +6,10 @@ import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.text.Html;
 import android.util.Xml;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
+import android.graphics.pdf.PdfRenderer;
+import android.graphics.pdf.content.PdfPageTextContent;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
@@ -38,25 +42,42 @@ final class Documents {
         if("Unsupported binary document".equals(reason))return Ui.s(R.string.ui_unsupported_binary_document);
         return reason;
     }
+    static String describe(Throwable e){
+        String detail=e.getMessage();
+        if(detail==null || detail.trim().isEmpty())detail=e.getClass().getSimpleName();
+        detail=error(detail).replaceAll("\\s+"," ").trim();
+        return detail.length()>240?detail.substring(0,240)+"…":detail;
+    }
     static String save(Context c,String title,String text) throws IOException {
         text=text.trim();
         if(text.isEmpty()) throw new IOException(Ui.s(R.string.ui_no_readable_text_scanned_pages_need));
         if(text.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
         String id=UUID.randomUUID().toString();
-        Files.write(new File(c.getFilesDir(),id).toPath(),text.getBytes(StandardCharsets.UTF_8));
-        c.getSharedPreferences("books",0).edit().putString(id,title).commit();
-        return id;
+        File target=new File(c.getFilesDir(),id);
+        try{
+            Files.write(target.toPath(),text.getBytes(StandardCharsets.UTF_8));
+            if(!c.getSharedPreferences("books",0).edit().putString(id,title).commit())
+                throw new IOException("Could not save book to library");
+            return id;
+        }catch(IOException | RuntimeException e){
+            c.getSharedPreferences("books",0).edit().remove(id).apply();
+            target.delete();
+            throw e;
+        }
     }
     static String load(Context c,Uri uri) throws Exception {
         ContentResolver cr=c.getContentResolver();
         String name=Ui.s(R.string.ui_document);
+        if(uri==null)throw new IOException("No document selected");
         try(Cursor cur=cr.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(cur!=null && cur.moveToFirst() && !cur.isNull(0)) name=cur.getString(0);
-        }
-        String ext=name.toLowerCase(Locale.ROOT),mime=cr.getType(uri);
+        }catch(RuntimeException ignored){ /* Some providers do not expose display metadata. */ }
+        String ext=name.toLowerCase(Locale.ROOT),mime=null;
+        try{mime=cr.getType(uri);}catch(RuntimeException ignored){}
         File tmp=File.createTempFile("import",null,c.getCacheDir());
         try {
             try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
+                if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
                 byte[] buf=new byte[32768];
                 int total=0;
                 for(int n;(n=in.read(buf))!=-1;){
@@ -65,22 +86,8 @@ final class Documents {
                 }
             }
             String s;
-            if(ext.endsWith(".pdf") || "application/pdf".equals(mime)){
-                PDFBoxResourceLoader.init(c);
-                try(PDDocument doc=PDDocument.load(tmp,MemoryUsageSetting.setupMixed(16000000).setTempDir(c.getCacheDir()))){
-                    if(!doc.getCurrentAccessPermission().canExtractContent()) throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
-                    PDFTextStripper stripper=new PDFTextStripper();
-                    stripper.setSortByPosition(true);
-                    stripper.setParagraphEnd("\n\n");
-                    StringBuilder result=new StringBuilder();
-                    for(int i=1;i<=doc.getNumberOfPages();i+=25){
-                        stripper.setStartPage(i);
-                        stripper.setEndPage(i+24);
-                        result.append(stripper.getText(doc)).append("\n\n");
-                        if(result.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));
-                    }
-                    s=result.toString().replaceAll("(?<=\\p{L})-\\r?\\n(?=\\p{Ll})","");
-                }
+            if(ext.endsWith(".pdf") || "application/pdf".equalsIgnoreCase(mime) || hasPdfHeader(tmp)){
+                s=pdf(c,tmp);
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
                 try(ZipFile z=new ZipFile(tmp)){
                     if(ext.endsWith(".epub")) s=epub(z);
@@ -106,6 +113,110 @@ final class Documents {
             }
             return save(c,name.replaceFirst("\\.[^.]+$",""),s);
         } finally { tmp.delete(); }
+    }
+    // Some Android document providers report generic MIME types or omit the extension.
+    static boolean hasPdfHeader(File file) throws IOException {
+        byte[] head=new byte[1024];
+        try(InputStream in=new FileInputStream(file)){
+            int n=0;
+            while(n<head.length){
+                int count=in.read(head,n,head.length-n);
+                if(count<0)break;
+                if(count==0)break;
+                n+=count;
+            }
+            return new String(head,0,n,StandardCharsets.ISO_8859_1).contains("%PDF-");
+        }
+    }
+    static String pdf(Context c,File file) throws Exception {
+        PDFBoxResourceLoader.init(c);
+        // Preserve access restrictions. Recovery is only allowed after PDFBox has
+        // opened the file and confirmed that extracting its text is permitted.
+        Exception first=null;
+        try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
+            if(!doc.getCurrentAccessPermission().canExtractContent())
+                throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
+            try{
+                String text=pdfBoxText(doc);
+                if(!text.trim().isEmpty())return text;
+                first=new IOException("PDFBox found no readable text");
+            }catch(PdfLimitException limit){throw limit;}
+            catch(IOException | RuntimeException e){first=e;}
+            catch(StackOverflowError e){first=new IOException("PDF structure is too deeply nested",e);}
+        }
+        // Native Android PDF extraction uses a different engine and is offline.
+        // Keep newer framework classes isolated from Android 8–14.
+        if(Build.VERSION.SDK_INT>=35){
+            try{
+                String recovered=NativePdf.text(file);
+                if(!recovered.trim().isEmpty())return recovered;
+                throw new IOException("Android PDF engine found no readable text");
+            }catch(PdfLimitException limit){throw limit;}
+            catch(Exception | LinkageError e){
+                throw new IOException("PDF import failed: "+describe(first)+"; recovery: "+describe(e),e);
+            }
+        }
+        throw new IOException("PDF import failed: "+describe(first),first);
+    }
+    static String pdfBoxText(PDDocument doc) throws IOException {
+        StringBuilder result=new StringBuilder();
+        int pages=doc.getNumberOfPages();
+        for(int page=1;page<=pages;page++){
+            String text;
+            try{text=pdfPage(doc,page,true);}
+            catch(IOException | RuntimeException e){
+                // Some font/layout errors only occur during position sorting.
+                text=pdfPage(doc,page,false);
+            }
+            appendPdfPage(result,text);
+        }
+        return normalizePdf(result.toString());
+    }
+    static String pdfPage(PDDocument doc,int page,boolean sorted) throws IOException {
+        PDFTextStripper stripper=new PDFTextStripper();
+        stripper.setSortByPosition(sorted);
+        stripper.setParagraphEnd("\n\n");
+        stripper.setStartPage(page);
+        stripper.setEndPage(page);
+        return stripper.getText(doc);
+    }
+    static class PdfLimitException extends IOException {
+        PdfLimitException(){super(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));}
+    }
+    static void appendPdfPage(StringBuilder result,String page) throws IOException {
+        if(page==null || page.trim().isEmpty())return;
+        if((long)result.length()+page.length()+2>MAX)throw new PdfLimitException();
+        result.append(page).append("\n\n");
+    }
+    static String normalizePdf(String text){
+        return text.replace("\u0000","").replace("\uFEFF","")
+            .replaceAll("(?<=\\p{L})-\\r?\\n(?=\\p{Ll})","");
+    }
+    @android.annotation.TargetApi(35)
+    static final class NativePdf {
+        static String text(File file) throws IOException {
+            StringBuilder result=new StringBuilder();
+            ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
+            PdfRenderer renderer;
+            try{renderer=new PdfRenderer(fd);}
+            catch(IOException | RuntimeException | LinkageError e){fd.close();throw e;}
+            try(PdfRenderer closeable=renderer){
+                for(int p=0;p<renderer.getPageCount();p++){
+                    try(PdfRenderer.Page page=renderer.openPage(p)){
+                        StringBuilder text=new StringBuilder();
+                        for(PdfPageTextContent block:page.getTextContents()){
+                            String value=block.getText();
+                            if(value==null || value.isEmpty())continue;
+                            if((long)result.length()+text.length()+value.length()+3>MAX)throw new PdfLimitException();
+                            if(text.length()>0)text.append('\n');
+                            text.append(value);
+                        }
+                        appendPdfPage(result,text.toString());
+                    }
+                }
+            }
+            return normalizePdf(result.toString());
+        }
     }
     static String html(String s){
         return Html.fromHtml(s.replaceAll("(?is)<(head|script|style)\\b.*?</\\1>",""),0).toString();

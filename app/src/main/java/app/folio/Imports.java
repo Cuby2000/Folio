@@ -35,6 +35,12 @@ final class Imports {
     final Handler main=new Handler(Looper.getMainLooper());
     volatile boolean canceled;
     int added,duplicates,errors;
+    final ArrayList<String> failures=new ArrayList<>();
+    void failed(String name,Throwable e){
+        errors++;
+        if(failures.size()<5)failures.add(name+": "+Documents.describe(e));
+        android.util.Log.w("FolioImport","Batch import failed",e);
+    }
     Imports(Context c){
         context=c.getApplicationContext();
         imported=context.getSharedPreferences("imports",0);
@@ -62,6 +68,7 @@ final class Imports {
                 active.set(false);
                 job.main.post(()->{
                     String msg=job.added+job.duplicates+job.errors==0&&!job.canceled?Ui.s(R.string.empty):job.summary();
+                    if(!job.failures.isEmpty())msg+="\n\n"+android.text.TextUtils.join("\n\n",job.failures);
                     if(r.isDestroyed()||r.isFinishing()){Ui.notifyUser(msg);return;}
                     progress.dismiss();r.importProgress=null;
                     new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files)).setMessage(msg)
@@ -73,10 +80,10 @@ final class Imports {
     }
     void single(Uri uri,FolioSheet progress){
         try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
-            if(c==null||!c.moveToFirst()){errors++;return;}
-            if(!SetupRules.supported(c.getString(0))){errors++;return;}
-            file(uri,c.getString(0),c.getLong(1),progress);
-        }catch(Exception e){errors++;}
+            if(c==null||!c.moveToFirst()){file(uri,"Document",-1,progress);return;}
+            String name=c.isNull(0)?"Document":c.getString(0);
+            file(uri,name,c.isNull(1)?-1:c.getLong(1),progress);
+        }catch(Exception e){failed("Document",e);}
     }
     void scan(Uri tree,FolioSheet progress){
         ArrayDeque<String> pending=new ArrayDeque<>();
@@ -102,13 +109,16 @@ final class Imports {
             String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
             String key=path+"#"+size,old=imported.getString(key,null);
             if(old!=null && books.contains(old) && new File(context.getFilesDir(),old).isFile()){duplicates++;return;}
-            if(size>100*1024*1024){errors++;return;}
-            if(context.getFilesDir().getUsableSpace()<Math.max(0,size)+32000000){errors++;canceled=true;return;}
+            if(size>100*1024*1024)throw new IOException("Maximum file size is 100 MB");
+            if(context.getFilesDir().getUsableSpace()<Math.max(0,size)+32000000){
+                canceled=true;throw new IOException("Not enough free storage");
+            }
             String status=summary()+"\n"+name;
             main.post(()->{if(progress.isShowing())progress.setMessage(status);});
             String id=Documents.load(context,uri);
             imported.edit().putString(key,id).apply();
             added++;
-        }catch(Exception e){errors++;}
+        }catch(Exception | StackOverflowError e){failed(name,e);}
+        catch(OutOfMemoryError e){canceled=true;failed(name,new IOException("Not enough memory to import this document"));}
     }
 }
