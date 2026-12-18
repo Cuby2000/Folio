@@ -30,6 +30,8 @@ public class Narrator extends Service {
     List<Voice> voices=new ArrayList<>();
     Voice voice;
     Neural neural;
+    Soundscape soundscape;
+    void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing);}
     int speaker;
     Runnable previewFinished,voicesUpdated;
     String previewToken;
@@ -134,6 +136,7 @@ public class Narrator extends Service {
     public void onCreate(){
         super.onCreate();
         prefs=getSharedPreferences("state",0);
+        soundscape=new Soundscape(this,main,prefs);
         books=getSharedPreferences("books",0);
         neural=new Neural(this,main);
         speaker=prefs.getInt("neuralVoice",Ui.preferredVoice());
@@ -377,6 +380,7 @@ public class Narrator extends Service {
             .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,speed).build());
     }
     void pause(){
+        if(soundscape!=null)soundscape.stop();
         phonePending=autoPlay=false;
         if(!making)capture=null;
         revision++;
@@ -404,6 +408,7 @@ public class Narrator extends Service {
         if(playing)speak(); else refresh();
     }
     void speak(){
+        updateSoundscape();
         lock.acquire(300000L);
         if(engine!=null)engine.setSpeechRate(speed);
         String token="read"+(++revision);
@@ -475,6 +480,7 @@ public class Narrator extends Service {
         update=null;
         pause();
         finishSession();
+        if(soundscape!=null)soundscape.close();
         neural.close();
         unregisterReceiver(noisy);
         session.release();
