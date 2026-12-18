@@ -16,6 +16,28 @@ public class CastTest {
         p=Cast.plan(Arrays.asList("Mara said, “First sentence.", "Second sentence.”", "Normal narration."),"en");
         check(p.get(1).get(0).character.equals("Mara"));
         check(p.get(2).get(0).character.equals("Narrator"));
+        List<String> demo=Arrays.asList(Cast.ES_TEXT.split("\\n\\n"));
+        List<List<Cast.Part>> oldDemo=Cast.plan(demo,"es");
+        List<List<Cast.Part>> newDemo=Cast.plan(demo,"es",true);
+        int pocket=0,other=0;
+        for(int i=0;i<newDemo.size();i++){
+            check(newDemo.get(i).size()==oldDemo.get(i).size());
+            for(int j=0;j<newDemo.get(i).size();j++){
+                Cast.Part part=newDemo.get(i).get(j), old=oldDemo.get(i).get(j);
+                check(part.text.equals(old.text)&&part.character.equals(old.character));
+                if(part.character.equals("Mara")){
+                    check(part.voice==230&&part.pace==1f&&part.pitch==1f&&old.voice!=230);
+                    pocket++;
+                }else{
+                    check(part.voice==old.voice&&part.voice!=230);
+                    other++;
+                }
+            }
+        }
+        check(pocket>=2&&other>0);
+        check(Arrays.stream(Cast.packs("es",true)).anyMatch(v->v==230));
+        check(Arrays.stream(Cast.packs("es")).noneMatch(v->v==230));
+        check(Cast.plan(Arrays.asList("Mara said, “Hello!”"),"en",true).get(0).get(1).voice!=230);
         System.out.println("Cast checks passed");
     }
 }
