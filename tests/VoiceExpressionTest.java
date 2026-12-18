@@ -28,6 +28,13 @@ public final class VoiceExpressionTest {
         check(VoiceExpression.mood("Tengo miedo.")==VoiceExpression.Mood.FEAR,"fear");
         check(VoiceExpression.mood("Estoy furioso.")==VoiceExpression.Mood.ANGER,"anger");
         check(VoiceExpression.mood("Estoy feliz.")==VoiceExpression.Mood.JOY,"joy");
+        check(VoiceExpression.delivery("Ven conmigo.","Esteban susurró:")==VoiceExpression.Mood.SOFT,"dialogue whisper cue");
+        check(VoiceExpression.delivery("Tenemos que irnos.","Mara gritó:")==VoiceExpression.Mood.EXCITED,"dialogue shout cue");
+        check(VoiceExpression.pace("Ven conmigo.","Esteban susurró:",1f,2)<.90f,"soft synthesis pacing");
+        check(VoiceExpression.pace("¡Vamos!","",1f,2)>1.05f,"excited synthesis pacing");
+        check(VoiceExpression.pace("¡Vamos!","",1f,0)==1f,"off preserves speed");
+        check(VoiceExpression.pace("¡Vamos!","",2f,2)==2f,"bounded speed");
+        check(VoiceExpression.fromRecording("voice · Expression v2 Gentle",2)==1,"old recording settings");
         float[] silent=new float[rate];
         check(VoiceExpression.process(silent,rate,"¡Hola!",2)==silent,"no generated noise");
         check(VoiceExpression.fromRecording("voice"+VoiceExpression.suffix(1),2)==1,"cache identity");
