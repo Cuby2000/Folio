@@ -147,7 +147,7 @@ final class Neural {
         short[] pcm;
         if(id==230){
             // Gentle optional expressive contour, with no additional EQ.
-            pcm=SpanishSpeech.finish(VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4),audio.getSampleRate(),text,speed);
+            pcm=SpanishSpeech.finish(VoiceExpression.process(VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,smoothing/4),audio.getSampleRate(),text,speed);
         }else if(PremiumVoice.studio(id)){
             float[] shaped=VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4);
             pcm=SpanishSpeech.finish(VoiceSmooth.process(shaped,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,speed);
