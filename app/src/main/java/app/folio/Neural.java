@@ -120,6 +120,7 @@ final class Neural {
         accent=language;
     }
     private void unload(){
+        Studio.close();
         if(model!=null)model.release();
         model=null;cache=null;cacheKey=null;
     }
@@ -143,8 +144,8 @@ final class Neural {
         });
     }
     private int smoothing(Recording recording){
-        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",1);
-        int expression=context.getSharedPreferences("state",0).getInt("spanish.expression",2);
+        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",0);
+        int expression=context.getSharedPreferences("state",0).getInt("spanish.expression",0);
         int smooth=recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
         int expressive=recording==null?VoiceExpression.clamp(expression):VoiceExpression.fromRecording(recording.voice,expression);
         return smooth+4*expressive;
@@ -167,9 +168,9 @@ final class Neural {
         load(id);
         boolean es=spanish(id);
         int expression=smoothing/4;
-        boolean directed=es||(!previous&&PremiumVoice.is(id)&&!delivery.isEmpty());
+        boolean directed=es||(PremiumVoice.is(id)&&!delivery.isEmpty());
         float pace=directed?VoiceExpression.pace(text,delivery,speed,expression):speed;
-        if(!previous&&directed&&expression>0&&!delivery.isEmpty()){
+        if(directed&&expression>0&&!delivery.isEmpty()){
             // Slight, repeatable timing variation across occurrences, independent of pronunciation.
             pace=Math.max(.6f,Math.min(2f,pace*(1f+(Math.floorMod(delivery.hashCode(),9)-4)*.003f)));
         }
@@ -179,9 +180,11 @@ final class Neural {
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(directed){
+        if(es&&!previous&&smoothing==0){
+            pcm=SpanishSpeech.transparent(raw);
+        }else if(directed){
             float[] cleaned=es?VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4):raw;
-            float[] shaped=previous?VoiceExpression.process(cleaned,audio.getSampleRate(),text,delivery,expression):
+            float[] shaped=
                 VoiceExpression.envelope(cleaned,VoiceExpression.delivery(text,delivery),expression);
             pcm=SpanishSpeech.finish(shaped,audio.getSampleRate(),text,speed);
             // Retain intentional quiet delivery after whole-utterance level matching.
@@ -202,11 +205,12 @@ final class Neural {
     }
     private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed,int smoothing,boolean previous)throws IOException{
         // Every segment of an edition needs the same rate, including Pocket-only turns.
-        final int rate=44100;
+        final int rate=parts.get(0).direction==null?44100:24000;
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){
-            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,previous?part.context.split("\u001f",-1)[0]:part.context,previous,speed);
+            if(part.direction!=null&&model!=null)unload();
+            Recording.Clip clip=part.direction!=null?Studio.generate(context,part,speed):render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context,previous,speed);
             if(clip.rate==rate&&part.pitch==1f){chunks.add(clip.pcm);total+=clip.pcm.length;continue;}
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
@@ -251,26 +255,9 @@ final class Neural {
             return clip;
         },position,done,failed);
     }
-    // Rendered by tests/narration_probe.py --demo from the same checkpoint,
-    // rates, seeds and finishing as live synthesis. Never used for custom text.
-    private Recording.Clip example(int index)throws IOException{
-        try(DataInputStream in=new DataInputStream(context.getAssets().open("demo/"+index+".pcm"))){
-            int size=in.available();
-            if(size<2||size%2!=0||size>4000000)throw new IOException("Invalid example");
-            byte[] bytes=new byte[size];in.readFully(bytes);
-            short[] pcm=new short[size/2];
-            java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-            return new Recording.Clip(pcm,44100);
-        }
-    }
-    void demo(java.util.List<Cast.Part> parts,boolean previous,boolean builtIn,java.util.function.IntConsumer position,Runnable done,Runnable failed){
-        int style=smoothing(null);
-        stream(0,parts.size(),i->{
-            if(builtIn&&!previous&&style==9){
-                try{return example(i);}catch(IOException ignored){/* Live synthesis fallback. */}
-            }
-            return renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous);
-        },position,done,failed);
+    void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+        int style=previous?9:smoothing(null);
+        stream(0,parts.size(),i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
@@ -372,7 +359,7 @@ final class Neural {
         return clip;
     }
     void stop(){
-        generation++;waiting=false;
+        generation++;waiting=false;Studio.stop();
         if(track!=null){track.release();track=null;}
     }
     void close(){stop();queue.execute(this::unload);}

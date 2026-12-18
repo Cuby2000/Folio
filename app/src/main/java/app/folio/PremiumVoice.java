@@ -70,12 +70,12 @@ final class PremiumVoice {
         config.setSid(sid(id));
         boolean spanish=studio(id);
         String normalized=spanish?SpanishSpeech.prepare(text):text;
-        config.setSpeed(!spanish?speed:previous?SpanishSpeech.pace(normalized,speed):
+        config.setSpeed(!spanish?speed:
             SpanishSpeech.directedPace(normalized,speed,userRate));
-        config.setNumSteps(previous?12:6);
+        config.setNumSteps(previous||!spanish?6:12);
         Map<String,String> extra=new HashMap<>();
         extra.put("lang",lang(id));
-        if(!previous)extra.put("seed",Integer.toString(Math.floorMod(scene.hashCode(),100000)+401));
+        extra.put("seed",Integer.toString(Math.floorMod(scene.hashCode(),100000)+401));
         if(spanish){
             // Avoid a second arbitrary split of Folio's existing 360-character passages.
             extra.put("max_len","360");

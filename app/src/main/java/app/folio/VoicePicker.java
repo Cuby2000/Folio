@@ -73,26 +73,26 @@ final class VoicePicker extends FolioScreen {
         }
         description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
         TextView smoothing=r.chip("",()->{});
-        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)));
+        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",0)));
         updateSmoothing.run();
         smoothing.setOnClickListener(v->{
             stop();
             new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
                 .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
-                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",1)),(dialog,which)->{
+                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",0)),(dialog,which)->{
                         n.prefs.edit().putInt("spanish.smoothing",which).apply();
                         updateSmoothing.run();dialog.dismiss();
                     }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
         r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
         TextView expression=r.chip("",()->{});
-        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2)));
+        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",0)));
         updateExpression.run();
         expression.setOnClickListener(v->{
             stop();
             new FolioSheet.Builder(r).setTitle("Spanish expression")
                 .setSingleChoiceItems(new String[]{"Off — model's original delivery","Gentle — subtle audiobook contour","Expressive — warmer, more varied delivery"},
-                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(dialog,which)->{
+                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",0)),(dialog,which)->{
                         n.prefs.edit().putInt("spanish.expression",which).apply();
                         updateExpression.run();dialog.dismiss();
                     }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();

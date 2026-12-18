@@ -75,9 +75,16 @@ public class Narrator extends Service {
     private List<String> plannedLines;
     private List<List<Cast.Part>> castParts;
     boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
+    boolean studio(){return castEnabled()&&"es".equals(castLang())&&prefs.getBoolean("qwen."+id,false);}
+    void useStudio(boolean on){
+        if(id==null||archive!=null||making)return;
+        setCast(true,"es");
+        prefs.edit().putBoolean("qwen."+id,on).apply();
+        plannedLines=null;refresh();
+    }
     List<List<Cast.Part>> castPlan(){
         String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang,pocketCastDemo());plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang,pocketCastDemo());if(studio())Director.plan(castParts,0,72);plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
@@ -121,8 +128,9 @@ public class Narrator extends Service {
     Recording edition(){
         String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v3 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
-            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",1))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
-        if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v4";
+            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
+        if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
+        if(studio())name="Character cast · Qwen ES v1";
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){

@@ -118,6 +118,15 @@ final class SpanishSpeech {
         float limit=words<=3?1f:words<=8?1.055f:1.08f;
         return Math.min(proposed,userRate*limit);
     }
+    // No gate, pitch envelope, tail trim, normalization or added silence.
+    static short[] transparent(float[] raw){
+        float peak=1f;
+        for(float v:raw){
+            if(!Float.isFinite(v))throw new IllegalArgumentException("Invalid speech");
+            peak=Math.max(peak,Math.abs(v));
+        }
+        return toPcm(raw,1f/peak);
+    }
     static short[] finish(float[] raw,int rate,String text,float speed){
         if(raw.length==0)return new short[0];
         float peak=0f;

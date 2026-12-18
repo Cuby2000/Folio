@@ -26,8 +26,29 @@ final class CastLab extends FolioScreen {
     private Soundscape soundscape;
     private android.content.SharedPreferences soundPrefs;
     private boolean previous;
-    private Switch lola;
-    private boolean pocket(){return "es".equals(lang)&&(previous||lola.isChecked());}
+    private Switch lola,studio;
+    private LinearLayout studioPanel;
+    private TextView emotion,intensity,download;
+    private int mood=0,level=72;
+    private boolean installing;
+    private boolean directed(){return "es".equals(lang)&&!previous&&studio.isChecked();}
+    private void installStudio(){
+        if(installing)return;
+        if(Studio.installed(r)){studio.setChecked(!studio.isChecked());return;}
+        new FolioSheet.Builder(r).setTitle("Qwen3-TTS · 1.82 GB")
+            .setMessage(words("Experimental offline model. Allow 2 GB free storage and several GB RAM. Generation may take minutes per turn. Use Wi-Fi.",
+                "Modelo experimental sin conexión. Necesita 2 GB libres y varios GB de RAM. Cada turno puede tardar minutos. Usa wifi."))
+            .setNegativeButton("Cancelar",null).setPositiveButton("Descargar",(dialog,i)->{
+                stop();installing=true;
+                new Thread(()->{
+                    try{
+                        Studio.install(r.getApplicationContext(),pct->main.post(()->{if(!closed)download.setText("Qwen · "+pct+"%");}));
+                        main.post(()->{if(!closed){installing=false;studio.setChecked(true);updateEngine();}});
+                    }catch(Exception e){main.post(()->{if(!closed){installing=false;updateEngine();status.setText("Qwen · "+e.getMessage());}});}
+                },"Qwen download").start();
+            }).show();
+    }
+    private boolean pocket(){return "es".equals(lang)&&!directed()&&lola.isChecked();}
     private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
@@ -80,7 +101,28 @@ final class CastLab extends FolioScreen {
             analyze();updateEngine();
         });
         lola.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
-        TextView help=r.label(words("The default Spanish scene is pre-rendered. Edit the text to hear live synthesis.","La escena inicial en español está pregenerada. Edita el texto para escuchar la síntesis en directo."),15,MUTED,false);
+        studioPanel=r.box(true);contents.addView(studioPanel,-1,-2);
+        download=r.chip("",this::installStudio);studioPanel.addView(download);
+        studio=Controls.toggle(r);studio.setText("Qwen3-TTS · 1.7B · experimental");studio.setTextColor(INK);
+        studio.setChecked(Studio.installed(r));studioPanel.addView(studio);
+        studio.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
+        emotion=r.chip("",()->new FolioSheet.Builder(r).setTitle("Emoción · Qwen")
+            .setSingleChoiceItems(Director.LABELS,mood,(dialog,i)->{dialog.dismiss();stop();mood=i;updateEngine();}).show());
+        studioPanel.addView(emotion);
+        intensity=r.label("",14,INK,true);studioPanel.addView(intensity);
+        SeekBar amount=new SeekBar(r);amount.setMax(100);amount.setProgress(level);studioPanel.addView(amount);
+        amount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar v,int value,boolean user){level=value;updateEngine();}
+            public void onStartTrackingTouch(SeekBar v){stop();}
+            public void onStopTrackingTouch(SeekBar v){}
+        });
+        studioPanel.addView(r.chip("La puerta está abierta. · Prueba",()->input.setText("La puerta está abierta.")));
+        studioPanel.addView(r.chip("Usar en el libro actual",()->{
+            if(n.id==null||n.making||n.archive!=null||previous){status.setText("Abre un libro editable y desactiva la comparación.");return;}
+            stop();n.useStudio(directed());status.setText(directed()?"Libro · Qwen automático":"Libro · reparto compacto");
+        }));
+        TextView help=r.label(words("Live generation. Emotion controls require Qwen. Books use automatic direction.",
+            "Síntesis en directo. Las emociones requieren Qwen. Los libros usan dirección automática."),15,MUTED,false);
         contents.addView(help);
         input=new EditText(r);input.setTextColor(INK);input.setTextSize(16);
         input.setGravity(android.view.Gravity.TOP);input.setMinLines(7);input.setMaxLines(12);
@@ -129,8 +171,19 @@ final class CastLab extends FolioScreen {
     private void updateEngine(){
         if(closed||engineLabel==null)return;
         boolean installed=models();
+        studioPanel.setVisibility("es".equals(lang)?View.VISIBLE:View.GONE);
+        boolean ready=Studio.installed(r);
+        studio.setVisibility(ready?View.VISIBLE:View.GONE);
+        studio.setEnabled(!previous);
+        if(!installing)download.setText(ready?(studio.isChecked()?"Cambiar a voces compactas":"Cambiar a Qwen"):"Descargar Qwen · 1,82 GB");
+        download.setEnabled(!previous&&!installing);
+        emotion.setText("Emoción · "+Director.LABELS[mood]);
+        emotion.setEnabled(directed());
+        intensity.setText("Intensidad Qwen · "+level+"%");
+        lola.setVisibility(!previous&&!directed()&&"es".equals(lang)?View.VISIBLE:View.GONE);
         engineLabel.setText((previous?words("Previous · ","Anterior · "):words("Contextual · ","Contextual · "))+(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
             words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas")));
+        if(directed())engineLabel.setText("Qwen · español · "+Director.LABELS[mood]+" · "+level+"%");
         if(!active&&action!=null)action.setText(waitingForModels?words("Cancel auto-play","Cancelar reproducción automática"):
             installed?words("Play test","Escuchar prueba"):words("Download natural voices & play","Descargar voces naturales y escuchar"));
     }
@@ -142,7 +195,9 @@ final class CastLab extends FolioScreen {
         // and free-form demo text retain their normal sentence boundaries.
         List<String> lines=text.equals(Cast.ES_TEXT)||text.equals(Cast.EN_TEXT)?
             Arrays.asList(text.split("\\n\\n")):Passages.split(text);
-        for(List<Cast.Part> line:Cast.plan(lines,lang,pocket()))all.addAll(line);
+        List<List<Cast.Part>> plan=Cast.plan(lines,lang,pocket());
+        if(directed())Director.plan(plan,mood,level);
+        for(List<Cast.Part> line:plan)all.addAll(line);
         return all;
     }
     private void analyze(){
@@ -152,7 +207,7 @@ final class CastLab extends FolioScreen {
         for(Cast.Part p:parse())if(!found.containsKey(p.character))found.put(p.character,p);
         for(Cast.Part p:found.values()){
             String who=p.character.equals("Narrator")?words("Narrator","Narrador"):p.character;
-            String style=Neural.name(p.voice);
+            String style=directed()?Director.speaker(p.voice):Neural.name(p.voice);
             TextView row=r.label(who+" · "+style,14,INK,true);r.pad(row,5,6);roles.addView(row);
         }
         if(found.isEmpty())roles.addView(r.label(words("Enter up to 12,000 characters.","Escribe hasta 12.000 caracteres."),14,MUTED,false));
@@ -185,8 +240,8 @@ final class CastLab extends FolioScreen {
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
         updateEngine();
         int request=++serial;
-        boolean builtIn="es".equals(lang)&&!pocket()&&Cast.ES_TEXT.equals(input.getText().toString());
-        n.neural.demo(parts,previous,builtIn,index->{
+        status.setText(words("Generating live…","Generando en directo…"));
+        n.neural.demo(parts,previous,index->{
             if(closed||!active||request!=serial)return;
             cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);

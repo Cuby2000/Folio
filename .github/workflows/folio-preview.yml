@@ -71,6 +71,8 @@ jobs:
           mkdir -p /tmp/folio-sound
           javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java
           java -cp /tmp/folio-sound app.folio.SoundScenesTest
+      - name: Build Qwen offline runtime
+        run: python3 tools/studio.py
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
       - uses: actions/setup-python@v5
@@ -86,7 +88,8 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview.studio'"
+          unzip -l "$APK" | grep -F "lib/arm64-v8a/libdirector.so"
           unzip -l "$APK" | grep -F "assets/speech/supertonic3.zip"
           if unzip -l "$APK" | grep -F "assets/speech/supertonic3-es-studio.zip"; then
             echo "Redundant Spanish FP32 pack must not be bundled"; exit 1
