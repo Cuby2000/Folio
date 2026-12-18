@@ -146,8 +146,8 @@ final class Neural {
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
         if(id==230){
-            // Use the native model waveform, without artificial pitch effects or EQ.
-            pcm=SpanishSpeech.finish(raw,audio.getSampleRate(),text,speed);
+            // Gentle optional expressive contour, with no additional EQ.
+            pcm=SpanishSpeech.finish(VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4),audio.getSampleRate(),text,speed);
         }else if(PremiumVoice.studio(id)){
             float[] shaped=VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4);
             pcm=SpanishSpeech.finish(VoiceSmooth.process(shaped,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,speed);
