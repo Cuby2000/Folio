@@ -23,6 +23,7 @@ final class ReadingTools {
         button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
         button(panel,Ui.s(R.string.import_files),()->{dialog.dismiss();Imports.prompt(r);});
         heading(panel,Ui.s(R.string.ui_current_book));
+        if(n.archive==null)button(panel,Ui.locale().getLanguage().equals("es")?"Capítulos":"Chapters",()->{dialog.dismiss();r.chapters();});
         button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
         button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
         if(n.archive==null)button(panel,Ui.s(R.string.ui_translate_listen),()->{dialog.dismiss();r.translate();});
