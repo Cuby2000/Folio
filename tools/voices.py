@@ -35,7 +35,7 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
 supertonic=get('tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2','supertonic3.tar.bz2','82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427')
 required={'duration_predictor.int8.onnx','text_encoder.int8.onnx','vector_estimator.int8.onnx','vocoder.int8.onnx','tts.json','unicode_indexer.bin','voice.bin'}
 seen=set()
-with tarfile.open(supertonic,'r:bz2') as src,zipfile.ZipFile(out/'supertonic3.zip','w',zipfile.ZIP_STORED) as z:
+with tarfile.open(supertonic,'r:bz2') as src,zipfile.ZipFile(out/'supertonic3.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     for item in src:
         if not item.isfile():continue
         name=pathlib.PurePosixPath(item.name).name
@@ -48,30 +48,8 @@ with tarfile.open(supertonic,'r:bz2') as src,zipfile.ZipFile(out/'supertonic3.zi
             if name not in z.namelist():z.writestr(name,src.extractfile(item).read())
 assert seen==required,required-seen
 
-# Keep the original English int8 engine. Spanish uses unquantized upstream ONNX weights.
-fp32_hashes={
-    'duration_predictor.onnx':'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db',
-    'text_encoder.onnx':'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff',
-    'vector_estimator.onnx':'883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c',
-    'vocoder.onnx':'085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba',
-}
-with zipfile.ZipFile(out/'supertonic3-es-studio.zip','w',zipfile.ZIP_STORED) as z:
-    for name,digest in fp32_hashes.items():
-        dest=cache/('supertonic3-fp32-'+name)
-        if not dest.exists():
-            tmp=dest.with_suffix('.part')
-            subprocess.run(['curl','-fLsS','--retry','3','https://huggingface.co/Supertone/supertonic-3/resolve/724fb5a/onnx/'+name,'-o',str(tmp)],check=True)
-            tmp.replace(dest)
-        with dest.open('rb') as inp:
-            assert hashlib.file_digest(inp,'sha256').hexdigest()==digest,name
-        z.write(dest,name)
-    # Reuse verified matching speaker style, configuration and converted index.
-    with zipfile.ZipFile(out/'supertonic3.zip') as common:
-        for name in ('tts.json','unicode_indexer.bin','voice.bin'):
-            z.writestr(name,common.read(name))
-        for name in common.namelist():
-            if name.lower().startswith(('license','notice','readme')):
-                z.writestr(name,common.read(name))
+# Remove stale full-precision assets from previous local builds.
+(out/'supertonic3-es-studio.zip').unlink(missing_ok=True)
 
 # Native Spanish Pocket TTS checkpoint and upstream's packaged Lola voice.
 # Pin the export revision and verify the archive SHA-256 published by Hugging Face.
@@ -84,7 +62,7 @@ with pocket.open('rb') as inp:
     assert hashlib.file_digest(inp,'sha256').hexdigest()=='06bba2e2855f806b460ec69179ae02e76fc1a3f381a2d944eeed34e5dce388c1'
 required={'lm_flow.int8.onnx','lm_main.int8.onnx','encoder.onnx','decoder.onnx','text_conditioner.onnx','vocab.json','token_scores.json','lola.wav'}
 seen=set()
-with tarfile.open(pocket,'r:bz2') as src,zipfile.ZipFile(out/'pocket-es.zip','w',zipfile.ZIP_STORED) as z:
+with tarfile.open(pocket,'r:bz2') as src,zipfile.ZipFile(out/'pocket-es.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     for item in src:
         if not item.isfile():continue
         name=pathlib.PurePosixPath(item.name).name

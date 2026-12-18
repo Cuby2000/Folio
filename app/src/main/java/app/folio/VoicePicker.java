@@ -144,7 +144,7 @@ final class VoicePicker extends FolioScreen {
                 for(int j=0;j<10;j++){
                     int id=("es".equals(lang)?210:200)+j;
                     String region="es".equals(lang)?"Español · Spanish":"English";
-                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Natural Spanish v2 · included":" · Supertonic 3 · included"),id,null);
+                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact · included":" · Supertonic 3 · included"),id,null);
                 }
             }
             ArrayList<Integer> featured=new ArrayList<>();

@@ -110,7 +110,7 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=id==230?"pocket-es-d92afeb":PremiumVoice.is(id)?(PremiumVoice.studio(id)?"supertonic3-es-fp32":"supertonic3"):id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
+        String language=id==230?"pocket-es-d92afeb":PremiumVoice.is(id)?"supertonic3":id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
         File models=context.getNoBackupFilesDir();

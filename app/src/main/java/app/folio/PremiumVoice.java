@@ -12,26 +12,22 @@ final class PremiumVoice {
     static final String[] FILES={"duration_predictor.int8.onnx","text_encoder.int8.onnx","vector_estimator.int8.onnx","vocoder.int8.onnx","tts.json","unicode_indexer.bin","voice.bin"};
     static boolean is(int id){return id>=200&&id<220;}
     static boolean studio(int id){return is(id)&&id>=210;}
-    static String[] files(boolean studio){
-        String[] names=FILES.clone();
-        if(studio)for(int j=0;j<4;j++)names[j]=names[j].replace(".int8","");
-        return names;
-    }
+    static String[] files(){return FILES.clone();}
     static String lang(int id){return id>=210?"es":"en";}
     static int sid(int id){return (id-200)%10;}
-    static String name(int id){int j=sid(id);return ("es".equals(lang(id))?"Español":"English")+" · "+(j<5?"F"+(j+1):"M"+(j-4))+" · "+(studio(id)?"Natural Spanish v2":"Supertonic");}
-    static File install(Context c,boolean studio)throws IOException{
-        String[] files=files(studio);
-        File dir=new File(c.getNoBackupFilesDir(),studio?"supertonic3-20260511-es-fp32":"supertonic3-20260511-int8");
+    static String name(int id){int j=sid(id);return ("es".equals(lang(id))?"Español":"English")+" · "+(j<5?"F"+(j+1):"M"+(j-4))+" · "+(studio(id)?"Supertonic Compact":"Supertonic");}
+    static File install(Context c)throws IOException{
+        String[] files=files();
+        File dir=new File(c.getNoBackupFilesDir(),"supertonic3-20260511-int8");
         File flag=new File(dir,"ready");
         boolean complete=flag.isFile();
         for(String file:files)complete&=new File(dir,file).length()>0;
         if(complete)return dir;
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot prepare voice storage");
-        if(dir.getUsableSpace()<(studio?480000000L:180000000L))throw new IOException("Free at least "+(studio?480:180)+" MB to prepare the included voices");
+        if(dir.getUsableSpace()<180000000L)throw new IOException("Free at least 180 MB to prepare the included voices");
         flag.delete();
         Set<String> expected=new HashSet<>(Arrays.asList(files));
-        try(ZipInputStream zip=new ZipInputStream(c.getAssets().open(studio?"speech/supertonic3-es-studio.zip":"speech/supertonic3.zip"))){
+        try(ZipInputStream zip=new ZipInputStream(c.getAssets().open("speech/supertonic3.zip"))){
             byte[] buf=new byte[65536];
             for(ZipEntry e;(e=zip.getNextEntry())!=null;){
                 String name=e.getName();
@@ -52,9 +48,8 @@ final class PremiumVoice {
         return dir;
     }
     static OfflineTts create(Context c,int id)throws IOException{
-        boolean studio=studio(id);
-        String[] files=files(studio);
-        File dir=install(c,studio);
+        String[] files=files();
+        File dir=install(c);
         OfflineTtsConfig config=new OfflineTtsConfig();
         config.getModel().setNumThreads(4);
         config.setMaxNumSentences(1);
