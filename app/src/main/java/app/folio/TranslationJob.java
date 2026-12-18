@@ -19,7 +19,7 @@ final class TranslationJob {
     }
     static int speaker(String code){
         switch(code){
-            case "es":return 210;
+            case "es":return 230;
             case "ro":return 103;
             case "en":return 200;
             default:return -1;

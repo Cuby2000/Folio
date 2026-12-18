@@ -14,6 +14,7 @@ final class Neural {
     static final int[] IDS={3,16,21,26,2,14,22,24};
     static final String[] NAMES={"Heart","Michael","Emma","George","Bella","Fenrir","Isabella","Daniel"};
     static String name(int id){
+        if(id==230)return "Lola · Pocket Spanish";
         if(PremiumVoice.is(id))return PremiumVoice.name(id);
         String natural=NaturalVoices.name(id);if(natural!=null)return natural;
         for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
@@ -109,12 +110,12 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=PremiumVoice.is(id)?(PremiumVoice.studio(id)?"supertonic3-es-fp32":"supertonic3"):id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
+        String language=id==230?"pocket-es-d92afeb":PremiumVoice.is(id)?(PremiumVoice.studio(id)?"supertonic3-es-fp32":"supertonic3"):id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
         File models=context.getNoBackupFilesDir();
         if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
-        model=PremiumVoice.is(id)?PremiumVoice.create(context,id):id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
+        model=id==230?PocketSpanish.create(context):PremiumVoice.is(id)?PremiumVoice.create(context,id):id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
         accent=language;
     }
     private void unload(){
@@ -139,12 +140,15 @@ final class Neural {
         String key=id+"/"+speed+"/"+smoothing+"/"+text;
         if(key.equals(cacheKey))return cache;
         load(id);
-        GeneratedAudio audio=PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,speed):model.generate(text,VoicePacks.speaker(id),speed);
+        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,speed):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,speed):model.generate(text,VoicePacks.speaker(id),speed);
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(PremiumVoice.studio(id)){
+        if(id==230){
+            // Use the native model waveform, without artificial pitch effects or EQ.
+            pcm=SpanishSpeech.finish(raw,audio.getSampleRate(),text,speed);
+        }else if(PremiumVoice.studio(id)){
             float[] shaped=VoiceExpression.process(raw,audio.getSampleRate(),text,smoothing/4);
             pcm=SpanishSpeech.finish(VoiceSmooth.process(shaped,audio.getSampleRate(),smoothing%4),audio.getSampleRate(),text,speed);
         }

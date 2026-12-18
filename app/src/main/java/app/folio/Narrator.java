@@ -247,6 +247,10 @@ public class Narrator extends Service {
                     boolean manual=prefs.getBoolean("voice.manual."+key,false);
                     int previousChoice=prefs.getInt("speaker."+key,defaultVoice);
                     // Switch existing English and Spanish books once, then keep new choices.
+                    if(rec==null && defaultVoice==230 && !prefs.getBoolean("pocket.es.migrated."+key,false)){
+                        manual=false;
+                        prefs.edit().putBoolean("pocket.es.migrated."+key,true).putBoolean("voice.manual."+key,false).apply();
+                    }
                     if(rec==null && PremiumVoice.is(defaultVoice) && !prefs.getBoolean("premium.migrated."+key,false)){
                         manual=false;
                         prefs.edit().putBoolean("premium.migrated."+key,true).putBoolean("voice.manual."+key,false).apply();

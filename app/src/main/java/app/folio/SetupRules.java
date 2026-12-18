@@ -6,7 +6,7 @@ final class SetupRules {
     static int narrator(Locale locale){
         switch(locale.getLanguage()){
             case "en":return 200;
-            case "es":return 210;
+            case "es":return 230;
             case "pt":return 42;
             case "it":return 35;
             case "ro":return 103;

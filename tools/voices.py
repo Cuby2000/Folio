@@ -9,7 +9,7 @@ def get(url,filename,digest):
         subprocess.run(['curl','-fLsS','--retry','2','https://github.com/k2-fsa/sherpa-onnx/releases/download/'+url,'-o',dest],check=True)
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==digest,filename
     return dest
-aar=get('v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar','sherpa-1.13.8.aar','b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471')
+aar=get('v2.0.1/sherpa-onnx-static-link-onnxruntime-2.0.1.aar','sherpa-2.0.1.aar','07e042d97f3a6bd5b7fe74d4eef0513dc01a714b16c15a903250095aba43a575')
 archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653')
 libs=root/'app/libs'
 libs.mkdir(exist_ok=True)
@@ -72,3 +72,26 @@ with zipfile.ZipFile(out/'supertonic3-es-studio.zip','w',zipfile.ZIP_STORED) as 
         for name in common.namelist():
             if name.lower().startswith(('license','notice','readme')):
                 z.writestr(name,common.read(name))
+
+# Native Spanish Pocket TTS checkpoint and upstream's packaged Lola voice.
+# Pin the export revision and verify the archive SHA-256 published by Hugging Face.
+pocket=cache/'pocket-spanish-d92afeb.tar.bz2'
+if not pocket.exists():
+    temp=pocket.with_suffix('.part')
+    subprocess.run(['curl','-fLsS','--retry','3','https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx/resolve/d92afeb/pocket-spanish-int8.tar.bz2','-o',str(temp)],check=True)
+    temp.replace(pocket)
+with pocket.open('rb') as inp:
+    assert hashlib.file_digest(inp,'sha256').hexdigest()=='06bba2e2855f806b460ec69179ae02e76fc1a3f381a2d944eeed34e5dce388c1'
+required={'lm_flow.int8.onnx','lm_main.int8.onnx','encoder.onnx','decoder.onnx','text_conditioner.onnx','vocab.json','token_scores.json','lola.wav'}
+seen=set()
+with tarfile.open(pocket,'r:bz2') as src,zipfile.ZipFile(out/'pocket-es.zip','w',zipfile.ZIP_STORED) as z:
+    for item in src:
+        if not item.isfile():continue
+        name=pathlib.PurePosixPath(item.name).name
+        if name in required:
+            assert name not in seen and item.size>0,name
+            seen.add(name)
+            with src.extractfile(item) as inp,z.open(name,'w') as dst:
+                shutil.copyfileobj(inp,dst)
+    z.writestr('NOTICE.txt','Pocket TTS by Kyutai, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . ONNX export by Duf-1, https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx (revision d92afeb). Lola is the Spanish example voice supplied by the exporter, sourced from Mozilla Common Voice (CC0), as documented in its model card. For synthetic audiobook narration only; do not impersonate speakers.')
+assert seen==required,required-seen
