@@ -34,6 +34,21 @@ public class Reader extends Activity {
         recordings=new AudioLibrary(this);
         recordings.show();
     }
+    void chapters(){
+        if(n==null||n.loading||n.making||n.archive!=null)return;
+        boolean es=Ui.locale().getLanguage().equals("es");
+        List<Chapters.Entry> entries=n.chapters;
+        if(entries.isEmpty()){
+            new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters")
+                .setMessage(es?"No se detectaron encabezados claros en este documento. Puedes buscar un título en Ajustes.":"No clear chapter headings were detected in this document. You can search for a title in Settings.")
+                .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
+        }
+        String[] labels=new String[entries.size()];
+        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title+" · "+Math.round(100f*e.position/Math.max(1,n.lines.size()))+"%";}
+        final String book=n.id;
+        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id))jump(entries.get(i).position);})
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
     void tools(){
         if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
     }
@@ -241,7 +256,11 @@ public class Reader extends Activity {
         TextView notebook=chip(Ui.s(R.string.notes),()->notes.open(Notebook.LIST));
         pad(notebook,8,8);options.addView(notebook);options.addView(new Space(this),dp(5),1);
         if(n.archive==null){options.addView(chip(Ui.s(R.string.ui_translate),this::translate));
-            body.addView(chip(Ui.locale().getLanguage().equals("es")?"Voces de personajes · Demo":"Character voices · Demo",this::castMenu),-1,-2);
+            boolean es=Ui.locale().getLanguage().equals("es");
+            LinearLayout quick=box(false);body.addView(quick,-1,-2);
+            flex(quick,chip(es?"Capítulos":"Chapters",this::chapters));
+            quick.addView(new Space(this),dp(5),1);
+            flex(quick,chip(es?"Voces · Demo":"Character voices · Demo",this::castMenu));
         }
         if(first>0)body.addView(chip(Ui.s(R.string.ui_previous_section),()->jump(first-1)));
         for(int i=first;i<last;i++){
