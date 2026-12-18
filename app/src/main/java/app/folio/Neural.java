@@ -136,8 +136,12 @@ final class Neural {
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
-        short[] pcm=new short[Math.max(4800,raw.length)];
-        for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
+        short[] pcm;
+        if(PremiumVoice.studio(id))pcm=SpanishSpeech.finish(raw,audio.getSampleRate(),text,speed);
+        else{
+            pcm=new short[Math.max(4800,raw.length)];
+            for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
+        }
         cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
         return cache;
     }

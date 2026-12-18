@@ -46,6 +46,11 @@ jobs:
           mkdir -p /tmp/folio-cast
           javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java
           java -cp /tmp/folio-cast app.folio.CastTest
+      - name: Test Spanish prosody and audio finishing
+        run: |
+          mkdir -p /tmp/folio-spanish
+          javac -encoding UTF-8 -d /tmp/folio-spanish app/src/main/java/app/folio/SpanishSpeech.java tests/SpanishSpeechTest.java
+          java -cp /tmp/folio-spanish app.folio.SpanishSpeechTest
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
       - name: Compile preview APK
@@ -67,4 +72,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Spanish Studio FP32 Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
+          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Natural Spanish v2 Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."

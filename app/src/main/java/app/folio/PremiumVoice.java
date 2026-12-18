@@ -19,7 +19,7 @@ final class PremiumVoice {
     }
     static String lang(int id){return id>=210?"es":"en";}
     static int sid(int id){return (id-200)%10;}
-    static String name(int id){int j=sid(id);return ("es".equals(lang(id))?"Español":"English")+" · "+(j<5?"F"+(j+1):"M"+(j-4))+" · "+(studio(id)?"Studio FP32":"Supertonic");}
+    static String name(int id){int j=sid(id);return ("es".equals(lang(id))?"Español":"English")+" · "+(j<5?"F"+(j+1):"M"+(j-4))+" · "+(studio(id)?"Natural Spanish v2":"Supertonic");}
     static File install(Context c,boolean studio)throws IOException{
         String[] files=files(studio);
         File dir=new File(c.getNoBackupFilesDir(),studio?"supertonic3-20260511-es-fp32":"supertonic3-20260511-int8");
@@ -73,10 +73,18 @@ final class PremiumVoice {
     static GeneratedAudio generate(OfflineTts tts,String text,int id,float speed){
         GenerationConfig config=new GenerationConfig();
         config.setSid(sid(id));
-        config.setSpeed(speed);
+        boolean spanish=studio(id);
+        String normalized=spanish?SpanishSpeech.prepare(text):text;
+        config.setSpeed(spanish?SpanishSpeech.pace(normalized,speed):speed);
         config.setNumSteps(12);
-        config.setExtra(Collections.singletonMap("lang",lang(id)));
-        String normalized=studio(id)?java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC).replace('\u00ad','\u200b').replace("\u200b","").replace("\u00a0"," "):text;
+        Map<String,String> extra=new HashMap<>();
+        extra.put("lang",lang(id));
+        if(spanish){
+            // Avoid a second arbitrary split of Folio's existing 360-character passages.
+            extra.put("max_len","360");
+            extra.put("silence_duration","0.18");
+        }
+        config.setExtra(extra);
         return tts.generateWithConfig(normalized,config);
     }
 }

@@ -117,7 +117,7 @@ final class VoicePicker extends FolioScreen {
                 for(int j=0;j<10;j++){
                     int id=("es".equals(lang)?210:200)+j;
                     String region="es".equals(lang)?"Español · Spanish":"English";
-                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Studio FP32 · included":" · Supertonic 3 · included"),id,null);
+                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Natural Spanish v2 · included":" · Supertonic 3 · included"),id,null);
                 }
             }
             ArrayList<Integer> featured=new ArrayList<>();
@@ -259,7 +259,7 @@ final class VoicePicker extends FolioScreen {
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
         if(PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
             String passage=(PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
-            if(passage.length()>200)passage=passage.substring(0,200);
+            if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
             n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
                 ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
             return;
