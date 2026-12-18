@@ -61,6 +61,16 @@ jobs:
           mkdir -p /tmp/folio-expression
           javac -encoding UTF-8 -d /tmp/folio-expression app/src/main/java/app/folio/VoiceExpression.java tests/VoiceExpressionTest.java
           java -cp /tmp/folio-expression app.folio.VoiceExpressionTest
+      - name: Test chapter navigation
+        run: |
+          mkdir -p /tmp/folio-chapters
+          javac -encoding UTF-8 -d /tmp/folio-chapters app/src/main/java/app/folio/Passages.java app/src/main/java/app/folio/Chapters.java tests/ChaptersTest.java
+          java -cp /tmp/folio-chapters app.folio.ChaptersTest
+      - name: Test contextual sound scene detection
+        run: |
+          mkdir -p /tmp/folio-sound
+          javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java
+          java -cp /tmp/folio-sound app.folio.SoundScenesTest
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
       - uses: actions/setup-python@v5
@@ -93,4 +103,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Compact Pocket Spanish Preview" --notes "Compact edition: unchanged Pocket Spanish, shared int8 English/Spanish fallback, no duplicate FP32 model. Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
+          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Combined Reader Preview" --notes "Chapter navigation, Spanish expressive voices, character demo, and optional contextual music and ambience. Includes the existing reader features on main. Separate preview application ID; install alongside original Folio, with separate storage."
