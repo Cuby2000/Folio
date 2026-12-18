@@ -13,11 +13,14 @@ final class Cast {
     static int[] packs(String lang,boolean pocketDemo){return pocketDemo&&"es".equals(lang)?new int[]{narrator(lang),230}:new int[]{narrator(lang)};}
     static int narrator(String lang){return "es".equals(lang)?210:200;}
     static final class Part {
-        final String text,character;
+        final String text,character,context;
         final int voice;
         final float pace,pitch;
         Part(String text,String character,int voice,float pace,float pitch){
-            this.text=text;this.character=character;this.voice=voice;this.pace=pace;this.pitch=pitch;
+            this(text,character,voice,pace,pitch,"");
+        }
+        Part(String text,String character,int voice,float pace,float pitch,String context){
+            this.text=text;this.character=character;this.voice=voice;this.pace=pace;this.pitch=pitch;this.context=context;
         }
     }
     private static final String NAME="([\\p{Lu}][\\p{L}'’\\-]{1,35})";
@@ -57,9 +60,9 @@ final class Cast {
         int base="es".equals(lang)?210:200;
         voice=base+(female?(young?1:3):male?(old?8:young?6:5):new int[]{2,7,4,9}[hash]);
         float pitch=1f, pace=young?1.03f:old?.95f:1f;
-        if(mood.matches("(?s).*(whispered|murmured|susurró|murmuró|softly|gently|suavemente).*"))pace*=.96f;
-        else if(mood.matches("(?s).*(shouted|yelled|exclaimed|gritó|exclamó|excited|emocionad).*")||text.contains("!"))pace*=1.04f;
-        out.add(new Part(text,p.name,voice,pace,pitch));
+        if(!"es".equals(lang)&&mood.matches("(?s).*(whispered|murmured|susurró|murmuró|softly|gently|suavemente).*"))pace*=.96f;
+        else if(!"es".equals(lang)&&(mood.matches("(?s).*(shouted|yelled|exclaimed|gritó|exclamó|excited|emocionad).*")||text.contains("!")))pace*=1.04f;
+        out.add(new Part(text,p.name,voice,pace,pitch,context));
     }
     static List<List<Part>> plan(List<String> lines,String lang){return plan(lines,lang,false);}
     static List<List<Part>> plan(List<String> lines,String lang,boolean pocketDemo){
@@ -123,7 +126,7 @@ final class Cast {
         if(pocketDemo&&"es".equals(lang))for(List<Part> parts:result)
             for(int i=0;i<parts.size();i++){
                 Part part=parts.get(i);
-                if("Mara".equals(part.character))parts.set(i,new Part(part.text,part.character,230,1f,1f));
+                if("Mara".equals(part.character))parts.set(i,new Part(part.text,part.character,230,1f,1f,part.context));
             }
         return result;
     }
