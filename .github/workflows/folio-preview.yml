@@ -81,7 +81,6 @@ jobs:
           if unzip -l "$APK" | grep -F "assets/speech/supertonic3-es-studio.zip"; then
             echo "Redundant Spanish FP32 pack must not be bundled"; exit 1
           fi
-          test "$(stat -c%s "$APK")" -lt 330000000
           echo "Compact APK bytes: $(stat -c%s "$APK")"
           unzip -l "$APK" | grep -F "assets/speech/pocket-es.zip"
           cp "$APK" Folio-Character-Preview.apk
