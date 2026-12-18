@@ -48,13 +48,14 @@ public class Narrator extends Service {
     private String plannedLang="";
     private List<String> plannedLines;
     private List<List<Cast.Part>> castParts;
+    boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
     List<List<Cast.Part>> castPlan(){
         String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang);plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang,pocketCastDemo());plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
-        for(int voice:Cast.packs(castLang()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
+        for(int voice:Cast.packs(castLang(),pocketCastDemo()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
         return true;
     }
     void setCast(boolean enabled,String lang){
@@ -69,7 +70,7 @@ public class Narrator extends Service {
             try{
                 LinkedHashSet<Integer> ids=new LinkedHashSet<>();
                 if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
-                if(!"en".equals(lang))for(int v:Cast.packs("es"))ids.add(v);
+                if(!"en".equals(lang))for(int v:Cast.packs("es",pocketCastDemo()))ids.add(v);
                 int i=0,total=ids.size();
                 for(int voice:ids){
                     final int current=++i;
@@ -92,7 +93,7 @@ public class Narrator extends Service {
     }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?("es".equals(castLang())?"Character cast v5 Compact Spanish · ":"Character cast v2 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v2 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         if(castEnabled()?"es".equals(castLang()):PremiumVoice.studio(speaker))
             name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",2))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
