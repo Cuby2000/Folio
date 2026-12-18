@@ -22,6 +22,16 @@ final class CastLab extends FolioScreen {
     private boolean active, focusHeld, closed, waitingForModels;
     private int serial, cursor;
     private List<Cast.Part> parts=Collections.emptyList();
+    private List<String> sceneLines=Collections.emptyList();
+    private Soundscape soundscape;
+    private android.content.SharedPreferences soundPrefs;
+    private boolean pocket(){return "es".equals(lang);}
+    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
+    private void soundToggle(LinearLayout parent,String label,String key){
+        Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
+        toggle.setChecked(soundPrefs.getBoolean(key,false));parent.addView(toggle,-1,-2);
+        toggle.setOnCheckedChangeListener((v,on)->{soundPrefs.edit().putBoolean(key,on).apply();soundUpdate();});
+    }
     private final Runnable downloadCheck=new Runnable(){
         public void run(){
             if(closed||!waitingForModels)return;
@@ -42,6 +52,8 @@ final class CastLab extends FolioScreen {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         n.pause();n.choosing=true;n.previewFinished=this::stop;
+        soundPrefs=r.getSharedPreferences("soundscape.demo",android.content.Context.MODE_PRIVATE);
+        soundscape=new Soundscape(r,main,soundPrefs);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=r.box(true);r.pad(root,18,12);root.setBackgroundColor(PAPER);
         setContentView(root);
@@ -68,6 +80,15 @@ final class CastLab extends FolioScreen {
             public void afterTextChanged(android.text.Editable s){if(roles!=null)analyze();}
         });
         contents.addView(r.chip(words("Reset example","Restaurar ejemplo"),()->choose(lang)));
+        contents.addView(r.chip(words("Try a soundscape scene","Probar una escena sonora"),()->{
+            stop();
+            input.setText(pocket()?Cast.ES_TEXT+"\n\nLa lluvia golpeaba suavemente el techo de la cabaña. Mara escuchó el fuego crepitar en la chimenea. Por primera vez en mucho tiempo, sintió una profunda calma.\n\nMara susurró: «Quédate conmigo. Ya estamos a salvo.»\n\nLeo exclamó: «¡Lo conseguimos!»\n\nEsteban recordó con tristeza los días que había pasado lejos de su familia.":Cast.EN_TEXT+"\n\nRain fell gently against the cabin roof. The fire crackled in the fireplace. For the first time in weeks, Mara felt calm.\n\nMara whispered, “Stay with me. We are safe now.”\n\nLeo exclaimed, “We made it!”\n\nEsteban recalled with sorrow the days he had spent away from his family.");
+            input.setSelection(0);
+        }));
+        TextView soundHelp=r.label(words("Optional background sound · downloads as needed; demo settings are separate from books.","Sonido de fondo opcional · descarga según el contexto; ajustes separados de los libros."),13,MUTED,false);
+        r.pad(soundHelp,3,8);contents.addView(soundHelp);
+        soundToggle(contents,words("Contextual ambience","Sonidos del entorno"),Soundscape.AMBIENCE);
+        soundToggle(contents,words("Classical music","Música clásica"),Soundscape.MUSIC);
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
         status=r.label("",14,MUTED,true);r.pad(status,4,12);root.addView(status);
@@ -88,7 +109,7 @@ final class CastLab extends FolioScreen {
         analyze();updateEngine();
     }
     private boolean models(){
-        for(int id:Cast.packs(lang))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))return false;
+        for(int id:Cast.packs(lang,pocket()))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))return false;
         return true;
     }
     private void updateEngine(){
@@ -103,7 +124,7 @@ final class CastLab extends FolioScreen {
         String text=input.getText().toString();
         if(text.length()>12000)return Collections.emptyList();
         List<Cast.Part> all=new ArrayList<>();
-        for(List<Cast.Part> line:Cast.plan(Passages.split(text),lang))all.addAll(line);
+        for(List<Cast.Part> line:Cast.plan(Passages.split(text),lang,pocket()))all.addAll(line);
         return all;
     }
     private void analyze(){
@@ -124,7 +145,7 @@ final class CastLab extends FolioScreen {
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
         if(!models()){
             long bytes=0;
-            for(int id:Cast.packs(lang))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
+            for(int id:Cast.packs(lang,pocket()))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
             final String requested=lang;
             new FolioSheet.Builder(r).setTitle(words("Download natural voices","Descargar voces naturales"))
                 .setMessage(((bytes+999999)/1000000)+" MB · "+words("Downloads once and works offline. Playback starts when ready.","Se descarga una vez y funciona sin conexión. La reproducción comienza al terminar."))
@@ -139,6 +160,7 @@ final class CastLab extends FolioScreen {
         }
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(words("Audio is in use.","Audio en uso."));return;}
         focusHeld=true;active=true;cursor=0;
+        sceneLines=new ArrayList<>();for(Cast.Part p:parts)sceneLines.add(p.text);
         action.setText(words("Stop test","Detener prueba"));
         input.clearFocus();
         android.view.inputmethod.InputMethodManager keyboard=r.getSystemService(android.view.inputmethod.InputMethodManager.class);
@@ -148,6 +170,7 @@ final class CastLab extends FolioScreen {
     private void next(int request){
         if(closed||!active||request!=serial)return;
         if(cursor>=parts.size()){stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));return;}
+        soundUpdate();
         Cast.Part p=parts.get(cursor);
         status.setText(p.character+" · "+(cursor+1)+"/"+parts.size()+"\n"+p.text);
         n.neural.speakCast(null,0,Collections.singletonList(p),null,1f,()->{},()->{
@@ -157,6 +180,7 @@ final class CastLab extends FolioScreen {
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){
         serial++;waitingForModels=false;main.removeCallbacks(downloadCheck);
+        if(soundscape!=null)soundscape.stop();
         if(active)n.neural.stop();
         active=false;
         if(focusHeld){focusHeld=false;n.audio.abandonAudioFocusRequest(n.focus);}
@@ -166,6 +190,7 @@ final class CastLab extends FolioScreen {
     public void dismiss(){
         if(closed)return;
         stop();closed=true;
+        if(soundscape!=null)soundscape.close();
         n.previewFinished=null;n.choosing=false;
         super.dismiss();n.refresh();
     }
