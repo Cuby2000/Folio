@@ -18,7 +18,30 @@ final class SpanishSpeech {
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Dr\\.(?=\\s|$)","doctor")
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Uds\\.(?=\\s|$)","ustedes")
            .replaceAll("(?iu)(?<![\\p{L}\\p{N}])Ud\\.(?=\\s|$)","usted");
-        return s;
+        return normalizeCaps(s);
+    }
+    // Keep normal names and sentence case; spell common initialisms explicitly.
+    static String normalizeCaps(String text){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])[\\p{Lu}]{2,}(?![\\p{L}\\p{N}])").matcher(text);
+        StringBuffer out=new StringBuffer();
+        while(m.find()){
+            String word=m.group(), spoken;
+            switch(word){
+                case "ONU": spoken="onu";break;
+                case "NASA": spoken="nasa";break;
+                case "ADN": spoken="a de ene";break;
+                case "DNI": spoken="de ene i";break;
+                case "USB": spoken="u ese be";break;
+                case "PDF": spoken="pe de efe";break;
+                case "GPS": spoken="ge pe ese";break;
+                case "IA": spoken="i a";break;
+                case "EE": case "UU": spoken=word;break;
+                default: spoken=word.toLowerCase(Locale.ROOT);
+            }
+            m.appendReplacement(out,java.util.regex.Matcher.quoteReplacement(spoken));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
     static String ending(String text){
         return text.trim().replaceFirst("[»”’\"')\\]}]+$","").trim();
