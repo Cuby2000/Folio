@@ -62,7 +62,7 @@ final class Soundscape implements AutoCloseable {
             File target=file(t),temp=new File(folder,t.id+".part");
             try{
                 if(!allowed(t.music))throw new InterruptedIOException();
-                if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Cannot create sound cache");
+                if(!folder.isDirectory()&&!folder.mkdirs()&&!folder.isDirectory())throw new IOException("Cannot create sound cache");
                 if(!valid(target)){
                     URL url=new URL("https://commons.wikimedia.org/wiki/Special:FilePath/"+Uri.encode(t.file));
                     HttpURLConnection conn=null;
