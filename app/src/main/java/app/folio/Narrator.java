@@ -92,7 +92,7 @@ public class Narrator extends Service {
     }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?"Character cast v2 · "+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?("es".equals(castLang())?"Character cast v3 Studio · ":"Character cast v2 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){

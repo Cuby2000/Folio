@@ -109,12 +109,12 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=PremiumVoice.is(id)?"supertonic3":id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
+        String language=PremiumVoice.is(id)?(PremiumVoice.studio(id)?"supertonic3-es-fp32":"supertonic3"):id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
         File models=context.getNoBackupFilesDir();
         if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
-        model=PremiumVoice.is(id)?PremiumVoice.create(context):id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
+        model=PremiumVoice.is(id)?PremiumVoice.create(context,id):id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
         accent=language;
     }
     private void unload(){
@@ -142,7 +142,7 @@ final class Neural {
         return cache;
     }
     private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed)throws IOException{
-        final int rate=24000;
+        final int rate=parts.stream().anyMatch(part->PremiumVoice.studio(part.voice))?44100:24000;
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){

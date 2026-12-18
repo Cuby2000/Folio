@@ -47,3 +47,28 @@ with tarfile.open(supertonic,'r:bz2') as src,zipfile.ZipFile(out/'supertonic3.zi
         elif name.lower().startswith(('license','notice','readme')):
             if name not in z.namelist():z.writestr(name,src.extractfile(item).read())
 assert seen==required,required-seen
+
+# Keep the original English int8 engine. Spanish uses unquantized upstream ONNX weights.
+fp32_hashes={
+    'duration_predictor.onnx':'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db',
+    'text_encoder.onnx':'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff',
+    'vector_estimator.onnx':'883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c',
+    'vocoder.onnx':'085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba',
+}
+with zipfile.ZipFile(out/'supertonic3-es-studio.zip','w',zipfile.ZIP_STORED) as z:
+    for name,digest in fp32_hashes.items():
+        dest=cache/('supertonic3-fp32-'+name)
+        if not dest.exists():
+            tmp=dest.with_suffix('.part')
+            subprocess.run(['curl','-fLsS','--retry','3','https://huggingface.co/Supertone/supertonic-3/resolve/724fb5a/onnx/'+name,'-o',str(tmp)],check=True)
+            tmp.replace(dest)
+        with dest.open('rb') as inp:
+            assert hashlib.file_digest(inp,'sha256').hexdigest()==digest,name
+        z.write(dest,name)
+    # Reuse verified matching speaker style, configuration and converted index.
+    with zipfile.ZipFile(out/'supertonic3.zip') as common:
+        for name in ('tts.json','unicode_indexer.bin','voice.bin'):
+            z.writestr(name,common.read(name))
+        for name in common.namelist():
+            if name.lower().startswith(('license','notice','readme')):
+                z.writestr(name,common.read(name))
