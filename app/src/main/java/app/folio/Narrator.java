@@ -179,7 +179,7 @@ public class Narrator extends Service {
         error=ready?null:Ui.s(R.string.ui_install_an_offline_voice_in_android);
     }
     int rank(Voice v){
-        Locale l=v.getLocale(), here=Ui.preferred();
+        Locale l=v.getLocale(), here=id!=null&&!language(id).isEmpty()?Locale.forLanguageTag(language(id)):Ui.preferred();
         return (v.getName().equals(prefs.getString("phone."+id,prefs.getString("voice","")))?100000:0)
             +(l.getLanguage().equals(here.getLanguage())?10000:0)
             +(l.getCountry().equals(here.getCountry())?1000:0)+v.getQuality();
@@ -212,6 +212,10 @@ public class Narrator extends Service {
                 String source=rec==null?key:rec.book;
                 String text=SAMPLE.equals(source)?STORY:new File(getFilesDir(),source).isFile()?
                     Documents.read(openFileInput(source),Documents.MAX*4):"";
+                if(rec==null && language(source).isEmpty() && text.length()>100){
+                    String detected=BookLanguage.detect(text);
+                    if(!detected.isEmpty())prefs.edit().putString("lang."+source,detected).apply();
+                }
                 List<String> all=Passages.split(text);
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
@@ -233,13 +237,15 @@ public class Narrator extends Service {
                     int previous=speaker;
                     int defaultVoice=Ui.preferredVoice();
                     String language=language(key);
-                    if(!language.isEmpty() && !language.equals(Ui.preferred().getLanguage())){
+                    if(!language.isEmpty()){
                         int matching=SetupRules.narrator(Locale.forLanguageTag(language));
-                        if(matching>=0 && VoicePacks.installed(getNoBackupFilesDir(),matching))defaultVoice=matching;
+                        if(matching>=0)defaultVoice=matching;
+                        else defaultVoice=-1;
                     }
-                    speaker=prefs.getInt("speaker."+key,defaultVoice);
+                    speaker=prefs.getBoolean("voice.manual."+key,false)||rec!=null?
+                        prefs.getInt("speaker."+key,defaultVoice):defaultVoice;
                     if(rec!=null){speaker=-2;speed=rec.speed;}
-                    if(speaker==-1 && ready)scanVoices();
+                    if(speaker==-1 && engine!=null)scanVoices();
                     if(speaker>=0 && previous!=speaker)neural.warm(speaker);
                     if(speaker<0 && previous>=0)neural.close();
                     saveSettings();
@@ -279,16 +285,35 @@ public class Narrator extends Service {
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
             .setOngoing(playing).build();
     }
+    private boolean narratorDownloading;
+    private void downloadNarrator(){
+        if(narratorDownloading){message("Preparing natural voice…");return;}
+        final int selected=speaker;
+        narratorDownloading=true;
+        message("Downloading "+Neural.name(selected)+" for offline narration…");
+        new Thread(()->{
+            try{
+                VoicePacks.download(getNoBackupFilesDir(),selected,p->{});
+                main.post(()->{narratorDownloading=false;refresh();message(Neural.name(selected)+" is ready. Tap Play.");});
+            }catch(Exception e){
+                main.post(()->{narratorDownloading=false;refresh();message(VoicePacks.failure(e));});
+            }
+        },"Folio narrator download").start();
+    }
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
         if(castEnabled()&&!castReady()){downloadCast(castLang());return;}
-        if(!castEnabled() && speaker==-1 && ready && !family(id).equals(id) && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
+        if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
         }
         if(!castEnabled() && speaker==-1 && !ready){
             phonePending=error==null;message(phonePending?Ui.s(R.string.ui_preparing_offline_voices):error);return;
         }
-        if(!castEnabled() && !VoicePacks.installed(getNoBackupFilesDir(),speaker)){message(Ui.s(R.string.ui_open_voice_to_download_this_voice_ag));return;}
+        if(!castEnabled() && !VoicePacks.installed(getNoBackupFilesDir(),speaker)){
+            if(prefs.getBoolean("autoVoice",true))downloadNarrator();
+            else message(Ui.s(R.string.ui_open_voice_to_download_this_voice_ag));
+            return;
+        }
         main.removeCallbacks(expire);
         try{
             startForegroundService(new Intent(this,Narrator.class).setAction("started"));

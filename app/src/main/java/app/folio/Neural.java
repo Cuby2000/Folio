@@ -14,7 +14,7 @@ final class Neural {
     static final int[] IDS={3,16,21,26,2,14,22,24};
     static final String[] NAMES={"Heart","Michael","Emma","George","Bella","Fenrir","Isabella","Daniel"};
     static String name(int id){
-        for(int i=0;i<IDS.length;i++)if(id==IDS[i])return NAMES[i];
+        String natural=NaturalVoices.name(id);if(natural!=null)return natural;
         for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
         return id>=10000?Catalog.of(id).title(id):"Phone";
     }
@@ -80,7 +80,7 @@ final class Neural {
     }
     private File installVocabulary() throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
-        File flag=new File(dir,"ready");
+        File flag=new File(dir,"ready-voices-v2");
         if(flag.isFile())return dir;
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
         try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("speech/english.zip"))){
@@ -108,7 +108,7 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=id>=100?"piper"+VoicePacks.pack(id):id>=20?"en":"en-us";
+        String language=id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
         File models=context.getNoBackupFilesDir();
@@ -133,6 +133,8 @@ final class Neural {
         load(id);
         GeneratedAudio audio=model.generate(text,VoicePacks.speaker(id),speed);
         float[] raw=audio.getSamples();
+        if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
+        for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm=new short[Math.max(4800,raw.length)];
         for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
         cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());

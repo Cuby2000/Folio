@@ -6,9 +6,11 @@ final class SetupRules {
     static int narrator(Locale locale){
         switch(locale.getLanguage()){
             case "en":return "GB".equals(locale.getCountry())?21:3;
-            case "es":return 101;
+            case "es":return 28;
+            case "pt":return 42;
+            case "it":return 35;
             case "ro":return 103;
-            case "fr":return 67000;
+            case "fr":return 30;
             default:return Catalog.recommended(locale.getLanguage());
         }
     }

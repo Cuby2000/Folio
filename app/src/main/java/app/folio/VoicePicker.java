@@ -111,10 +111,19 @@ final class VoicePicker extends FolioScreen {
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
-            for(int id:new int[]{3,16,21,26,2,14,22,24,101,100,102,103}){
-                String region=id==103?Ui.s(R.string.ui_romanian_rom_n):id>=100?Ui.s(R.string.ui_spanish_spain_espa_a):id<20?Ui.s(R.string.ui_english_united_states):Ui.s(R.string.ui_english_united_kingdom);
-                if(matches(Neural.name(id)+" "+region+" "+(id<20?"US":id<100?"UK":"")+" "+(id<100?"Kokoro":"Piper")+" GitHub") && (!installedOnly || local(id)))
-                    row(Neural.name(id),region,id,null);
+            ArrayList<Integer> featured=new ArrayList<>();
+            for(int id:NaturalVoices.IDS)featured.add(id);
+            String language=n.language(n.id);
+            featured.sort(Comparator.comparingInt(id->NaturalVoices.language(id).equals(language)?0:1));
+            for(int id:featured){
+                Locale locale=Locale.forLanguageTag(NaturalVoices.locale(id));
+                String region=locale.getDisplayName(Ui.locale());
+                if(matches(Neural.name(id)+" "+region+" "+locale.getDisplayName(locale)+" "+locale.toLanguageTag()+" Kokoro") && (!installedOnly || local(id)))
+                    row(Neural.name(id),region+" · Kokoro neural",id,null);
+            }
+            for(int id:new int[]{101,100,102,103}){
+                String region=id==103?Ui.s(R.string.ui_romanian_rom_n):Ui.s(R.string.ui_spanish_spain_espa_a);
+                if(matches(Neural.name(id)+" "+region+" Piper") && (!installedOnly || local(id)))row(Neural.name(id),region+" · Piper",id,null);
             }
             List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());
             sorted.sort(Comparator.comparing(a->a.locale.getDisplayName(Ui.locale())+" "+a.name));
@@ -198,7 +207,7 @@ final class VoicePicker extends FolioScreen {
             });
             down.setContentDescription(Ui.s(R.string.ui_download_216)+name);
         }
-        if(!ready && pack!=null)return;
+        if(!ready && (pack!=null || (id>=0 && id<100 && !legacyPreview(id))))return;
         Icons play=r.icon(line,"Play",48,0,INK,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
         play.setOnClickListener(b->{
@@ -220,11 +229,27 @@ final class VoicePicker extends FolioScreen {
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
+    private static boolean legacyPreview(int id){
+        for(int old:Neural.IDS)if(old==id)return true;
+        for(int old:VoicePacks.IDS)if(old==id)return true;
+        return false;
+    }
+    private String sampleText(int id){
+        String lang=id>=10000?Catalog.of(id).locale.getLanguage():NaturalVoices.language(id);
+        if(lang.equals(n.language(n.id))&&!n.lines.isEmpty())return n.lines.get(n.pos);
+        switch(lang){
+            case "es":return "Cuando abrió la ventana, una brisa suave llenó la habitación. ¿Qué aventuras le esperaban hoy?";
+            case "pt":return "Quando abriu a janela, uma brisa suave entrou no quarto. Que aventuras o esperavam hoje?";
+            case "fr":return "Elle ouvrit la fenêtre. Une brise légère traversa la pièce. Que lui réservait cette journée ?";
+            case "it":return "Aprì la finestra e una brezza leggera entrò nella stanza. Che cosa sarebbe successo oggi?";
+            default:return "She opened the window and felt the gentle morning breeze. What adventures would today bring?";
+        }
+    }
     private void preview(Icons icon,int id,Voice voice){
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
-        if(id>=10000){
-            String passage=n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos);
+        if(id>=10000 || (id>=0&&id<100&&local(id))){
+            String passage=id<100?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
             if(passage.length()>200)passage=passage.substring(0,200);
             n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
                 ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
@@ -301,7 +326,7 @@ final class VoicePicker extends FolioScreen {
             n.voice=device;n.ready=true;n.prefs.edit().putString("voice",device.getName()).apply();
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
-        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).apply();n.saveSettings();
+        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();
     }

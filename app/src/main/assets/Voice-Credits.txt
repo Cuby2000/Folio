@@ -28,3 +28,5 @@ Check each model card for usage terms. Speaker indices belong to the respective 
 Phoneme maps from those conversions are identified by their Git blob hashes in assets/phonemes.
 Additional eSpeak NG pronunciation dictionaries use the same GPL source listed above.
 DM Sans and Source Serif 4 are distributed under the SIL Open Font License in assets/fonts.
+
+Multilingual Kokoro voices use the same pinned upstream Kokoro v1 package and speaker IDs; Spanish, Brazilian Portuguese, French and Italian are available in this build. Google ML Kit bundled Language Identification is used on-device to select the book language. See https://developers.google.com/ml-kit/language/identification/android.

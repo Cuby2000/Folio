@@ -1,4 +1,4 @@
-"""Prepare the arm64 Android runtime and the English subset of Kokoro v1."""
+"""Prepare the pinned arm64 Android runtime and multilingual Kokoro v1 voices."""
 import hashlib, pathlib, subprocess, sys, tarfile, shutil, zipfile
 root=pathlib.Path(__file__).resolve().parents[1]
 cache=pathlib.Path(sys.argv[1] if len(sys.argv)>1 else root/'build'/'speech')
@@ -25,8 +25,8 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
             data=src.extractfile(item).read()
             assert len(data)==stride*54
             selected=bytearray(len(data))
-            for i in (3,2,16,14,21,22,26,24):
+            for i in range(54):
                 selected[i*stride:(i+1)*stride]=data[i*stride:(i+1)*stride]
             z.writestr(name,selected)
-        elif name in ['tokens.txt','espeak-ng-data/en_dict'] or (name.startswith('espeak-ng-data/') and not name.endswith('_dict')):
+        elif name=='tokens.txt' or name.startswith('espeak-ng-data/'):
             z.writestr(name,src.extractfile(item).read())

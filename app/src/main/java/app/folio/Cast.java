@@ -9,8 +9,8 @@ final class Cast {
     static final String EN_TEXT="At the lighthouse, a young woman named Mara met a boy named Leo and an elderly man named Esteban.\n\nMara said, “The storm is coming. We should hurry!”\n\nLeo shouted, “Look! There is a light on the boat!”\n\nEsteban whispered, “Stay calm, my friends. I have seen this before.”\n\nMara asked, “Can we help them?”\n\nLeo said, “I can ring the bell!”\n\nEsteban said, “Good idea. Let us guide them home.”\n\nTogether, they watched the boat reach the shore.";
     static final String ES_TEXT="En el faro, una joven llamada Mara conoció a un niño llamado Leo y a un anciano llamado Esteban.\n\nMara dijo: «Se acerca la tormenta. ¡Tenemos que darnos prisa!»\n\nLeo gritó: «¡Miren! ¡Hay una luz en el barco!»\n\nEsteban susurró: «Tranquilos, amigos. Ya he visto esto antes.»\n\nMara preguntó: «¿Podemos ayudarlos?»\n\nLeo dijo: «¡Yo puedo tocar la campana!»\n\nEsteban dijo: «Buena idea. Vamos a guiarlos a casa.»\n\nJuntos vieron cómo el barco llegaba a la orilla.";
     static boolean demo(String id){return EN.equals(id)||ES.equals(id);}
-    static int[] packs(String lang){return "es".equals(lang)?new int[]{100,102,52000,53000}:new int[]{3};}
-    static int narrator(String lang){return "es".equals(lang)?101:3;}
+    static int[] packs(String lang){return new int[]{3};}
+    static int narrator(String lang){return "es".equals(lang)?29:3;}
     static final class Part {
         final String text,character;
         final int voice;
@@ -54,7 +54,7 @@ final class Cast {
         int hash=Math.floorMod(p.name.hashCode(),4);
         int voice;
         if("es".equals(lang)){
-            voice=female?(young?52000:100):male?(old?53000:102):new int[]{100,102,52000,53000}[hash];
+            voice=female?28:male?(old?53:29):new int[]{28,29,53,28}[hash];
         }else{
             voice=female?(young?2:21):male?(old?26:young?16:14):new int[]{2,14,22,24}[hash];
         }
