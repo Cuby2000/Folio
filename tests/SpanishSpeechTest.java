@@ -6,6 +6,9 @@ public final class SpanishSpeechTest {
         check(SpanishSpeech.prepare("  El\u00a0Sr.  Muñoz preguntó: ¿Qué tal?  ").equals("El señor Muñoz preguntó: ¿Qué tal?"),"normalization");
         check(SpanishSpeech.prepare("cancio\u0301n 3,14 y 25 %").equals("canción 3,14 y 25 %"),"accent/number preservation");
         check(SpanishSpeech.prepare("La Sra. Ruiz y el Dr. Díaz").equals("La señora Ruiz y el doctor Díaz"),"titles");
+        check(SpanishSpeech.prepare("¡HOLA, CÓMO ESTÁS!").equals("¡hola, cómo estás!"),"uppercase speech");
+        check(SpanishSpeech.prepare("Mara leyó un PDF y habló con José.").equals("Mara leyó un pe de efe y habló con José."),"initialisms and names");
+        check(SpanishSpeech.prepare("CAPÍTULO II: EL FARO").equals("capítulo ii: el faro"),"uppercase heading");
         check(SpanishSpeech.pauseMs("«¿Qué tal?»")>SpanishSpeech.pauseMs("porque"),"question pause");
         check(SpanishSpeech.pauseMs("No sé…")>SpanishSpeech.pauseMs("No sé."),"ellipsis pause");
         check(Math.abs(SpanishSpeech.pace("¡Hola!",1f)-1f)<.04f,"subtle speed");
