@@ -65,12 +65,13 @@ final class PremiumVoice {
         if(tts.numSpeakers()<10){tts.release();throw new IOException("Unexpected Supertonic speaker count");}
         return tts;
     }
-    static GeneratedAudio generate(OfflineTts tts,String text,int id,float speed,boolean previous,String scene){
+    static GeneratedAudio generate(OfflineTts tts,String text,int id,float speed,boolean previous,String scene,float userRate){
         GenerationConfig config=new GenerationConfig();
         config.setSid(sid(id));
         boolean spanish=studio(id);
         String normalized=spanish?SpanishSpeech.prepare(text):text;
-        config.setSpeed(spanish?SpanishSpeech.pace(normalized,speed):speed);
+        config.setSpeed(!spanish?speed:previous?SpanishSpeech.pace(normalized,speed):
+            SpanishSpeech.directedPace(normalized,speed,userRate));
         config.setNumSteps(previous?12:6);
         Map<String,String> extra=new HashMap<>();
         extra.put("lang",lang(id));

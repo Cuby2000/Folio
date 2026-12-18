@@ -1,7 +1,7 @@
 """Run after tools/voices.py with JDK 17, sherpa-onnx==1.13.8, numpy and soundfile.
 Creates three PCM WAVs for blind review. Timing excludes model initialization."""
 from pathlib import Path
-import os, subprocess, tempfile, zipfile, time, resource
+import os, sys, subprocess, tempfile, zipfile, time, resource
 import numpy as np
 import soundfile as sf
 import sherpa_onnx as s
@@ -37,6 +37,11 @@ with tempfile.TemporaryDirectory() as tmp:
         x.tofile(i+".f32")
         print(row, "RTF",round(dt*44100/len(x),3),"peak RSS (Linux MiB)",resource.getrusage(0).ru_maxrss//1024,flush=True)
     subprocess.run(probe+['finish'],check=True,stdout=subprocess.DEVNULL)
+    if "--demo" in sys.argv:
+        folder=assets.parent/'demo'
+        folder.mkdir(exist_ok=True)
+        for i in range(3,len(rows)):
+            (folder/f"{i-3}.pcm").write_bytes(Path(f"{i}.pcm").read_bytes())
     for name,indices in [('Quijote',range(2)),('Fecha',[2]),('Dialogo',range(3,len(rows)))]:
         samples=np.concatenate([np.fromfile(str(i)+'.pcm',dtype='<i2') for i in indices])
         assert np.abs(samples.astype(float)).max()<32767

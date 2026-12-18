@@ -80,7 +80,7 @@ final class CastLab extends FolioScreen {
             analyze();updateEngine();
         });
         lola.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
-        TextView help=r.label(words("Listen to the example or edit the text. Folio finds speakers and reads each part aloud.","Escucha el ejemplo o edita el texto. Folio identifica los personajes y lee cada parte."),15,MUTED,false);
+        TextView help=r.label(words("The default Spanish scene is pre-rendered. Edit the text to hear live synthesis.","La escena inicial en español está pregenerada. Edita el texto para escuchar la síntesis en directo."),15,MUTED,false);
         contents.addView(help);
         input=new EditText(r);input.setTextColor(INK);input.setTextSize(16);
         input.setGravity(android.view.Gravity.TOP);input.setMinLines(7);input.setMaxLines(12);
@@ -138,7 +138,11 @@ final class CastLab extends FolioScreen {
         String text=input.getText().toString();
         if(text.length()>12000)return Collections.emptyList();
         List<Cast.Part> all=new ArrayList<>();
-        for(List<Cast.Part> line:Cast.plan(Passages.split(text),lang,pocket()))all.addAll(line);
+        // Keep each short turn intact in the built-in scripts. Edited books
+        // and free-form demo text retain their normal sentence boundaries.
+        List<String> lines=text.equals(Cast.ES_TEXT)||text.equals(Cast.EN_TEXT)?
+            Arrays.asList(text.split("\\n\\n")):Passages.split(text);
+        for(List<Cast.Part> line:Cast.plan(lines,lang,pocket()))all.addAll(line);
         return all;
     }
     private void analyze(){
@@ -181,7 +185,8 @@ final class CastLab extends FolioScreen {
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
         updateEngine();
         int request=++serial;
-        n.neural.demo(parts,previous,index->{
+        boolean builtIn="es".equals(lang)&&!pocket()&&Cast.ES_TEXT.equals(input.getText().toString());
+        n.neural.demo(parts,previous,builtIn,index->{
             if(closed||!active||request!=serial)return;
             cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);

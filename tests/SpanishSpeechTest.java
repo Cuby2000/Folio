@@ -16,6 +16,8 @@ public final class SpanishSpeechTest {
         check(SpanishSpeech.prepare("31/02/2025 B2 3.14 001").equals("31/02/2025 B2 3.14 001"),"ambiguous forms");
         check(SpanishSpeech.prepare("21 años").equals("veintiún años"),"apocope");
         check(SpanishSpeech.prepare("VOLVER A VERTE Y OÍRTE").equals("volver a verte y oírte"),"unaccented links");
+        check(SpanishSpeech.directedPace("¡Lo conseguimos!",1.13f,1f)==1f,"retain short endings");
+        check(SpanishSpeech.directedPace("¡Lo conseguimos!",1.65f,1.5f)==1.5f,"listener speed");
         int rate=24000;
         float[] raw=new float[rate*3];
         // Two voiced bursts separated by an internal pause; verify both survive.

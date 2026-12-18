@@ -159,10 +159,10 @@ final class Neural {
         return render(text,id,speed,smoothing,"");
     }
     Recording.Clip render(String text,int id,float speed,int smoothing,String delivery)throws IOException{
-        return render(text,id,speed,smoothing,delivery,false);
+        return render(text,id,speed,smoothing,delivery,false,speed);
     }
-    private Recording.Clip render(String text,int id,float speed,int smoothing,String delivery,boolean previous)throws IOException{
-        String key=previous+"/"+id+"/"+speed+"/"+smoothing+"/"+text+"\u0000"+delivery;
+    private Recording.Clip render(String text,int id,float speed,int smoothing,String delivery,boolean previous,float userRate)throws IOException{
+        String key=previous+"/"+userRate+"/"+id+"/"+speed+"/"+smoothing+"/"+text+"\u0000"+delivery;
         if(key.equals(cacheKey))return cache;
         load(id);
         boolean es=spanish(id);
@@ -174,7 +174,7 @@ final class Neural {
             pace=Math.max(.6f,Math.min(2f,pace*(1f+(Math.floorMod(delivery.hashCode(),9)-4)*.003f)));
         }
         String spoken=es?SpanishSpeech.prepare(text):text;
-        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace,previous,delivery):model.generate(spoken,VoicePacks.speaker(id),pace);
+        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace,previous,delivery,userRate):model.generate(spoken,VoicePacks.speaker(id),pace);
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
@@ -206,7 +206,7 @@ final class Neural {
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){
-            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,previous?part.context.split("\u001f",-1)[0]:part.context,previous);
+            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,previous?part.context.split("\u001f",-1)[0]:part.context,previous,speed);
             if(clip.rate==rate&&part.pitch==1f){chunks.add(clip.pcm);total+=clip.pcm.length;continue;}
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
@@ -251,9 +251,26 @@ final class Neural {
             return clip;
         },position,done,failed);
     }
-    void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    // Rendered by tests/narration_probe.py --demo from the same checkpoint,
+    // rates, seeds and finishing as live synthesis. Never used for custom text.
+    private Recording.Clip example(int index)throws IOException{
+        try(DataInputStream in=new DataInputStream(context.getAssets().open("demo/"+index+".pcm"))){
+            int size=in.available();
+            if(size<2||size%2!=0||size>4000000)throw new IOException("Invalid example");
+            byte[] bytes=new byte[size];in.readFully(bytes);
+            short[] pcm=new short[size/2];
+            java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+            return new Recording.Clip(pcm,44100);
+        }
+    }
+    void demo(java.util.List<Cast.Part> parts,boolean previous,boolean builtIn,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=smoothing(null);
-        stream(0,parts.size(),i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
+        stream(0,parts.size(),i->{
+            if(builtIn&&!previous&&style==9){
+                try{return example(i);}catch(IOException ignored){/* Live synthesis fallback. */}
+            }
+            return renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous);
+        },position,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.

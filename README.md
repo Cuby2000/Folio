@@ -1,8 +1,20 @@
 # Folio for Android
 
-[Download Folio 1.9 for Android](https://raw.githubusercontent.com/Cuby2000/Folio/v1.9/downloads/Folio-1.9.apk) · [Previous version](https://github.com/Cuby2000/Folio/releases/tag/v1.8)
+## Audiobook preview for ARM64 Android 8 and later
 
-On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
+Choose the APK attached to the [prerelease](https://github.com/Cuby2000/Folio/releases) matching the desired revision. The 1.10 preview contains the reader, library, handwriting, dictionaries, PDF support, translations, chapters and the offline voice engines. It uses `app.folio.preview` with its own storage. Original Folio (`app.folio`) and Folio Dev (`app.folio.dev`) can remain installed. A previous preview may use a different debug signing key. **Keep your existing installation if Android refuses to update it.** Uninstalling erases private app data. The preview cannot import another app's private storage automatically.
+
+Open **Character voices · Demo → Test now · Spanish**. At default settings, the Spanish script plays locally rendered clips made by the same synthesis pipeline. Edit the text to synthesize live. Select Lola for Mara or compare the previous delivery (Pocket for Mara, 12-step Supertonic and the old pitch processing for Spanish). The comparison shares the current text normalization and playback code. English is synthesized live. Both demos have independent controls for ambience and music, initially off.
+
+## Spanish voice choices
+
+* [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) provides ten consistent voices in one bundled quantized model. Six synthesis steps worked well on a short Spanish date and name probe. The desktop tests also found that speech tags could produce stray syllables, so the demo uses written laughter. Whispering and shouting are approximations. No pitch resampling is applied to the new delivery.
+* [Pocket Spanish](https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx) provides Lola. Her Spanish output was fast in syllables per second but more expensive to synthesize and less reliable at the beginning of the test passage. It remains selectable offline. Existing Piper and Kokoro downloads remain supported. Sherpa 1.13.8 retains the phoneme frontend for those packs.
+* [Chatterbox](https://huggingface.co/ResembleAI/chatterbox) has separate Spain and Latin American variants and an exaggeration control. [Qwen3-TTS CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice) offers Spanish with natural-language instructions. Neither has a validated drop-in path through this APK's Sherpa Android bindings. Both require additional model storage and runtime work. They have not been benchmarked on a phone here.
+
+A local rule system weighs nearby narration and speaker cues, with limited handling of negation and irony. It can miss implied feelings. The streaming player queues up to three future clips and advances sentence positions from the playback head. Selected neighboring prose sentences use joint generation with a measured pause boundary. Ambiguous boundaries fall back to separate synthesis. For slow phones, prepare a saved recording before playback.
+
+Run `python3 tools/voices.py` and `gradle -PfolioPreview :app:assembleDebug` with JDK 17, Gradle 8.9 and Android SDK 35. For offline quality probes, install `sherpa-onnx==1.13.8`, `soundfile` and `numpy`, then run `python3 tests/narration_probe.py` in a scratch directory using the script's absolute path. It writes WAV files, real-time factors and Linux peak RSS. Pass `--demo` to regenerate the bundled Spanish clips after changing the script or voice settings. Check pronunciation and timing before committing them.
 
 ## Optional contextual background sound (source update)
 
@@ -10,19 +22,7 @@ Open **Settings → Background sound & music**. Contextual ambience and classica
 
 The catalog contains seven environmental recordings (rain, fire, café chatter, forest, ocean, wind and a nighttime pond) and five classical recordings (Satie, Bach and Chopin). Fixed Wikimedia Commons audio files download on demand and are cached for offline use. This does not add audio files to the APK or upload book text. Background layers do not modify exported recordings. Individual tracks are public domain, CC0, or CC BY 3.0, with original creators, source pages, license links and playback modifications listed under **Recording credits & licenses** and in `SoundScenes.java`. Scene selection is heuristic, not a semantic AI model, so ambiguous passages may be missed or misclassified.
 
-Standalone scene tests: `javac -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java && java -cp /tmp/folio-sound app.folio.SoundScenesTest`. Download, Android audio mixing, and fades require device testing. This source update does not publish a signed APK.
-
-## Character voices (source update)
-
-A separate **Folio Preview** debug build uses application ID `app.folio.preview` so that it can be installed alongside the existing signed Folio installation without deleting the original books or notes. Build it with `gradle -PfolioPreview :app:assembleDebug`. The preview uses separate app storage and may need to download voices again.
-
-**Test right inside Folio:** on the first launch after this update, choose English or Español. You can also tap **Character voices · Demo → Test now** at any time. The test has editable dialogue, detected speaker names and play/stop controls. The demo uses only Folio's natural offline neural cast (Kokoro for English, Piper for Spanish). If models are missing, Download natural voices & play offers a one-time download and starts the demo when ready. It never falls back to Android speech. Preview playback does not change your book, position or saved recordings.
-
-Use **Character voices · Demo** in the reader to choose an English or Spanish cast, download both, or open either original dialogue demo. The first launch after the update offers the demos without replacing your library. Each book remembers whether cast mode is enabled and its language. Selecting a normal voice switches back to a single narrator.
-
-The English cast uses the eight existing Kokoro embeddings (87 MB compressed). The Spanish cast uses the shared Sharvard model (22 MB), Dave (19 MB), Daniela (114 MB) and Carlfm (28 MB). Downloads use the existing verified offline model downloader and can be retried. Age and speaking style are simulated through casting, pace and pitch, not verified speaker ages. The local rules recognize quotation marks, dialogue dashes and common English/Spanish speech tags; ambiguous or unusually formatted passages may be attributed incorrectly. Narration and dialogue segments are rendered separately; cast recordings are stored as a distinct edition. No book text is uploaded.
-
-Run the standalone checks with `javac -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java && java -cp /tmp/folio-cast app.folio.CastTest`. This source update does not publish a new signed APK.
+Standalone scene tests: `javac -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java && java -cp /tmp/folio-sound app.folio.SoundScenesTest`. Download, Android audio mixing, and fades require device testing.
 
 ## Discover and settings in Folio 1.9
 

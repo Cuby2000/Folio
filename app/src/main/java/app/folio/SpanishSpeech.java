@@ -111,6 +111,13 @@ final class SpanishSpeech {
         else if(s.endsWith("?")||s.endsWith("…")||s.endsWith("..."))relative=.98f;
         return Math.max(.6f,Math.min(2f,requested*relative));
     }
+    static float directedPace(String text,float expressive,float userRate){
+        float proposed=pace(text,expressive);
+        // Preserve short word endings. The listener still controls the base rate.
+        int words=text.trim().split("\\s+").length;
+        float limit=words<=3?1f:words<=8?1.055f:1.08f;
+        return Math.min(proposed,userRate*limit);
+    }
     static short[] finish(float[] raw,int rate,String text,float speed){
         if(raw.length==0)return new short[0];
         float peak=0f;
