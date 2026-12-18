@@ -23,6 +23,11 @@ public final class VoiceExpressionTest {
         check(q.length>tone.length*.94&&q.length<tone.length*1.06,"bounded timing");
         check(crossings(q,q.length*7/10,q.length*9/10)>crossings(q,q.length/10,q.length*3/10),"audio contour");
         for(float v:q)check(Float.isFinite(v)&&Math.abs(v)<=.971,"safe amplitude");
+        float[] again=VoiceExpression.process(tone,rate,"¿Vienes mañana?",2);
+        check(!java.util.Arrays.equals(q,again),"fresh randomized contours");
+        check(VoiceExpression.mood("Tengo miedo.")==VoiceExpression.Mood.FEAR,"fear");
+        check(VoiceExpression.mood("Estoy furioso.")==VoiceExpression.Mood.ANGER,"anger");
+        check(VoiceExpression.mood("Estoy feliz.")==VoiceExpression.Mood.JOY,"joy");
         float[] silent=new float[rate];
         check(VoiceExpression.process(silent,rate,"¡Hola!",2)==silent,"no generated noise");
         check(VoiceExpression.fromRecording("voice"+VoiceExpression.suffix(1),2)==1,"cache identity");
