@@ -14,6 +14,7 @@ final class Neural {
     static final int[] IDS={3,16,21,26,2,14,22,24};
     static final String[] NAMES={"Heart","Michael","Emma","George","Bella","Fenrir","Isabella","Daniel"};
     static String name(int id){
+        if(PremiumVoice.is(id))return PremiumVoice.name(id);
         String natural=NaturalVoices.name(id);if(natural!=null)return natural;
         for(int i=0;i<VoicePacks.IDS.length;i++)if(id==VoicePacks.IDS[i])return VoicePacks.NAMES[i];
         return id>=10000?Catalog.of(id).title(id):"Phone";
@@ -108,12 +109,12 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
-        String language=id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
+        String language=PremiumVoice.is(id)?"supertonic3":id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
         File models=context.getNoBackupFilesDir();
         if(!VoicePacks.installed(models,id))throw new IOException("Voice unavailable");
-        model=id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
+        model=PremiumVoice.is(id)?PremiumVoice.create(context):id>=100?VoicePacks.create(install(id),models,id):create(install(id),language);
         accent=language;
     }
     private void unload(){
@@ -131,7 +132,7 @@ final class Neural {
         String key=id+"/"+speed+"/"+text;
         if(key.equals(cacheKey))return cache;
         load(id);
-        GeneratedAudio audio=model.generate(text,VoicePacks.speaker(id),speed);
+        GeneratedAudio audio=PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,speed):model.generate(text,VoicePacks.speaker(id),speed);
         float[] raw=audio.getSamples();
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");

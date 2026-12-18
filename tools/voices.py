@@ -9,7 +9,7 @@ def get(url,filename,digest):
         subprocess.run(['curl','-fLsS','--retry','2','https://github.com/k2-fsa/sherpa-onnx/releases/download/'+url,'-o',dest],check=True)
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==digest,filename
     return dest
-aar=get('v1.12.29/sherpa-onnx-static-link-onnxruntime-1.12.29.aar','sherpa.aar','b01b05ab9b7f36759bf1906bfac70167d33c56998668e9f7d6fccf86a2022094')
+aar=get('v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar','sherpa-1.13.8.aar','b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471')
 archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653')
 libs=root/'app/libs'
 libs.mkdir(exist_ok=True)
@@ -30,3 +30,20 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
             z.writestr(name,selected)
         elif name=='tokens.txt' or name.startswith('espeak-ng-data/'):
             z.writestr(name,src.extractfile(item).read())
+
+# Bundle the complete verified model once; no separate English/Spanish download.
+supertonic=get('tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2','supertonic3.tar.bz2','82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427')
+required={'duration_predictor.int8.onnx','text_encoder.int8.onnx','vector_estimator.int8.onnx','vocoder.int8.onnx','tts.json','unicode_indexer.bin','voice.bin'}
+seen=set()
+with tarfile.open(supertonic,'r:bz2') as src,zipfile.ZipFile(out/'supertonic3.zip','w',zipfile.ZIP_STORED) as z:
+    for item in src:
+        if not item.isfile():continue
+        name=pathlib.PurePosixPath(item.name).name
+        if name in required:
+            assert name not in seen and item.size>0,name
+            seen.add(name)
+            with src.extractfile(item) as inp,z.open(name,'w') as dst:
+                shutil.copyfileobj(inp,dst)
+        elif name.lower().startswith(('license','notice','readme')):
+            if name not in z.namelist():z.writestr(name,src.extractfile(item).read())
+assert seen==required,required-seen

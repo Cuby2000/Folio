@@ -104,8 +104,8 @@ final class TranslateBook extends FolioScreen {
         if(existing==null)return fallback;
         int prev=n.prefs.getInt("speaker."+existing,fallback);
         if(prev>=10000 && Catalog.of(prev).locale.getLanguage().equals(code))return prev;
-        if(code.equals("es") && prev>=100 && prev<=102)return prev;
-        if(code.equals("en") && prev>=0 && prev<100)return prev;
+        if(PremiumVoice.is(prev)&&PremiumVoice.lang(prev).equals(code))return prev;
+        if(code.equals("es")||code.equals("en"))return fallback;
         return fallback;
     }
     void describe(){

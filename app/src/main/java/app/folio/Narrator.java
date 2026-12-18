@@ -92,7 +92,7 @@ public class Narrator extends Service {
     }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?"Character cast v1 · "+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?"Character cast v2 · "+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -242,8 +242,14 @@ public class Narrator extends Service {
                         if(matching>=0)defaultVoice=matching;
                         else defaultVoice=-1;
                     }
-                    speaker=prefs.getBoolean("voice.manual."+key,false)||rec!=null?
-                        prefs.getInt("speaker."+key,defaultVoice):defaultVoice;
+                    boolean manual=prefs.getBoolean("voice.manual."+key,false);
+                    int previousChoice=prefs.getInt("speaker."+key,defaultVoice);
+                    // Switch existing English and Spanish books once, then keep new choices.
+                    if(rec==null && PremiumVoice.is(defaultVoice) && !prefs.getBoolean("premium.migrated."+key,false)){
+                        manual=false;
+                        prefs.edit().putBoolean("premium.migrated."+key,true).putBoolean("voice.manual."+key,false).apply();
+                    }
+                    speaker=manual||rec!=null?previousChoice:defaultVoice;
                     if(rec!=null){speaker=-2;speed=rec.speed;}
                     if(speaker==-1 && engine!=null)scanVoices();
                     if(speaker>=0 && previous!=speaker)neural.warm(speaker);
@@ -310,7 +316,7 @@ public class Narrator extends Service {
             phonePending=error==null;message(phonePending?Ui.s(R.string.ui_preparing_offline_voices):error);return;
         }
         if(!castEnabled() && !VoicePacks.installed(getNoBackupFilesDir(),speaker)){
-            if(prefs.getBoolean("autoVoice",true))downloadNarrator();
+            if(prefs.getBoolean("autoVoice",true)&&PremiumVoice.is(speaker))downloadNarrator();
             else message(Ui.s(R.string.ui_open_voice_to_download_this_voice_ag));
             return;
         }

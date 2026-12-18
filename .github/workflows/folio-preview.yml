@@ -1,4 +1,4 @@
-name: Build Folio character preview
+name: Build Folio voice preview
 on:
   push:
     branches: [main]
@@ -55,6 +55,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview'"
+          unzip -l "$APK" | grep -F "assets/speech/supertonic3.zip"
           cp "$APK" Folio-Character-Preview.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -65,4 +66,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Character Voice Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
+          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Supertonic English and Spanish Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."

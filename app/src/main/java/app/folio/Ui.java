@@ -85,7 +85,7 @@ public final class Ui extends Application {
     static void prepare(){
         refresh();
         int id=preferredVoice();
-        if(!prefs().getBoolean("autoVoice",true) || id<0 || downloading==id || VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
+        if(!prefs().getBoolean("autoVoice",true) || !PremiumVoice.is(id) || downloading==id || VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
         downloading=id;percent=0;
         notifyUser(s(R.string.ui_downloading)+Neural.name(id)+" · "+(VoicePacks.size(id)+999999)/1000000+" MB");
         Handler main=new Handler(Looper.getMainLooper());

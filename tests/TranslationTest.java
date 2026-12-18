@@ -26,7 +26,7 @@ public class TranslationTest {
         },()->false,i->{});
         check(result.equals("Buenos días.\n\n2026\n\nGracias.") && count.get()==2);
         check(TranslationJob.run(log,source,s->{throw new AssertionError();},()->false,i->{}).equals(result));
-        check(TranslationJob.speaker("ro")==103 && TranslationJob.speaker("es")==101 && TranslationJob.speaker("en")==3);
+        check(TranslationJob.speaker("ro")==103 && TranslationJob.speaker("es")==210 && TranslationJob.speaker("en")==200);
         Map<String,List<Recording>> versions=new HashMap<>();
         for(String[] item:new String[][]{{"a","es","Luna"},{"a","es","Sol"},{"a","ro","Mihai"},{"b","es","Luna"},{"a","en","Heart"}}){
             String group=TranslationJob.group(item[0],item[1]);

@@ -113,7 +113,7 @@ final class CastLab extends FolioScreen {
         for(Cast.Part p:parse())if(!found.containsKey(p.character))found.put(p.character,p);
         for(Cast.Part p:found.values()){
             String who=p.character.equals("Narrator")?words("Narrator","Narrador"):p.character;
-            String style=p.pitch>1.04f?words("Younger style","Estilo joven"):p.pitch<.96f?words("Older style","Estilo mayor"):words("Natural style","Estilo natural");
+            String style=Neural.name(p.voice);
             TextView row=r.label(who+" · "+style,14,INK,true);r.pad(row,5,6);roles.addView(row);
         }
         if(found.isEmpty())roles.addView(r.label(words("Enter up to 12,000 characters.","Escribe hasta 12.000 caracteres."),14,MUTED,false));

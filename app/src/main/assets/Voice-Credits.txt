@@ -30,3 +30,5 @@ Additional eSpeak NG pronunciation dictionaries use the same GPL source listed a
 DM Sans and Source Serif 4 are distributed under the SIL Open Font License in assets/fonts.
 
 Multilingual Kokoro voices use the same pinned upstream Kokoro v1 package and speaker IDs; Spanish, Brazilian Portuguese, French and Italian are available in this build. Google ML Kit bundled Language Identification is used on-device to select the book language. See https://developers.google.com/ml-kit/language/identification/android.
+
+Supertonic 3 by Supertone Inc., OpenRAIL-M model license; shared EN/ES int8 model from sherpa-onnx release tts-models, 2026-05-11; archive SHA-256 82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427. Runtime sherpa-onnx 1.13.8. Source and license: https://huggingface.co/Supertone/supertonic-3 and https://github.com/k2-fsa/sherpa-onnx. Model files and any included upstream notices are bundled in speech/supertonic3.zip.

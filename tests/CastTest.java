@@ -6,7 +6,7 @@ public class CastTest {
         List<List<Cast.Part>> p=Cast.plan(Arrays.asList("A young woman named Mara met an elderly man named Esteban.", "Mara said, “Hello!”", "Esteban whispered, “Welcome.”", "Mara said, “Again!”"),"en");
         check(p.get(0).get(0).character.equals("Narrator"));
         Cast.Part a=p.get(1).get(1),b=p.get(2).get(1);
-        check(a.character.equals("Mara")&&b.character.equals("Esteban")&&a.voice!=b.voice&&a.pitch>b.pitch);
+        check(a.character.equals("Mara")&&b.character.equals("Esteban")&&a.voice!=b.voice&&a.pitch==1f&&b.pitch==1f);
         check(a.voice==p.get(3).get(1).voice);
         p=Cast.plan(Arrays.asList("Un niño llamado Leo conoció a una anciana llamada Ana.", "Leo dijo: «Hola.»", "—Bienvenido —dijo Ana."),"es");
         check(p.get(1).get(1).character.equals("Leo"));

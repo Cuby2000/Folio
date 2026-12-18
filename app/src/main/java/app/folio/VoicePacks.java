@@ -10,9 +10,9 @@ import com.k2fsa.sherpa.onnx.*;
 final class VoicePacks {
     static final int[] IDS={101,100,102,103};
     static final String[] NAMES={"Sol","Luna","Dave","Mihai"};
-    static int pack(int id){return id>=10000?Catalog.of(id).base: id<100?0:id==101?100:id;}
-    static int speaker(int id){return id>=10000?id-pack(id): id<100?id:id==101?1:0;}
-    static int size(int id){return id>=10000?Catalog.of(id).bytes: id<100?87122924:id==103?18579724:id==102?18579718:21992219;}
+    static int pack(int id){if(PremiumVoice.is(id))return 200;return id>=10000?Catalog.of(id).base: id<100?0:id==101?100:id;}
+    static int speaker(int id){if(PremiumVoice.is(id))return PremiumVoice.sid(id);return id>=10000?id-pack(id): id<100?id:id==101?1:0;}
+    static int size(int id){if(PremiumVoice.is(id))return 128774318;return id>=10000?Catalog.of(id).bytes: id<100?87122924:id==103?18579724:id==102?18579718:21992219;}
     static String sha(int id){
         if(id>=10000)return Catalog.of(id).hash;
         switch(pack(id)){
@@ -24,7 +24,7 @@ final class VoicePacks {
         }
     }
     static File file(File dir,int id){return new File(dir,id<100?"english.xz":pack(id)+".onnx");}
-    static boolean installed(File dir,int id){return id<0 || file(dir,id).length()==size(id) ||
+    static boolean installed(File dir,int id){return id<0 || PremiumVoice.is(id) || file(dir,id).length()==size(id) ||
         (id<100 && new File(dir,"kokoro-v1-en8/model.int8.onnx").length()==114202993);}
     static synchronized void download(File dir,int id,IntConsumer progress) throws Exception {
         if(installed(dir,id))return;
