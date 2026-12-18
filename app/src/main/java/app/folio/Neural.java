@@ -128,8 +128,12 @@ final class Neural {
             try{load(id);}catch(Exception|LinkageError ignored){/* Retry on play. */}
         });
     }
-    private Recording.Clip render(String text,int id,float speed)throws IOException{
-        String key=id+"/"+speed+"/"+text;
+    private int smoothing(Recording recording){
+        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",2);
+        return recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
+    }
+    private Recording.Clip render(String text,int id,float speed,int smoothing)throws IOException{
+        String key=id+"/"+speed+"/"+smoothing+"/"+text;
         if(key.equals(cacheKey))return cache;
         load(id);
         GeneratedAudio audio=PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,speed):model.generate(text,VoicePacks.speaker(id),speed);
@@ -137,7 +141,7 @@ final class Neural {
         if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
-        if(PremiumVoice.studio(id))pcm=SpanishSpeech.finish(raw,audio.getSampleRate(),text,speed);
+        if(PremiumVoice.studio(id))pcm=SpanishSpeech.finish(VoiceSmooth.process(raw,audio.getSampleRate(),smoothing),audio.getSampleRate(),text,speed);
         else{
             pcm=new short[Math.max(4800,raw.length)];
             for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
@@ -145,12 +149,12 @@ final class Neural {
         cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
         return cache;
     }
-    private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed)throws IOException{
+    private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed,int smoothing)throws IOException{
         final int rate=parts.stream().anyMatch(part->PremiumVoice.studio(part.voice))?44100:24000;
         java.util.ArrayList<short[]> chunks=new java.util.ArrayList<>();
         int total=0;
         for(Cast.Part part:parts){
-            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch);
+            Recording.Clip clip=render(part.text,part.voice,speed*part.pace/part.pitch,smoothing);
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
             short[] resampled=new short[count];
@@ -169,15 +173,15 @@ final class Neural {
     Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed),ticket);
+            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
             return null;
         });
     }
     private Recording.Clip obtainCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,long ticket,Runnable warning)throws IOException{
-        if(recording==null)return renderCast(parts,speed);
+        if(recording==null)return renderCast(parts,speed,smoothing(null));
         Recording.Clip clip=recording.read(index);
         if(clip!=null)return clip;
-        clip=renderCast(parts,speed);
+        clip=renderCast(parts,speed,smoothing(recording));
         try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
@@ -188,17 +192,17 @@ final class Neural {
     Future<?> generate(Recording recording,int index,String text,int id,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,render(text,id,speed),ticket);
+            if(!recording.part(index).exists())recording.save(index,render(text,id,speed,smoothing(recording)),ticket);
             return null;
         });
     }
     private Recording.Clip obtain(Recording recording,int index,String text,int id,float speed,
                                   boolean archived,long ticket,Runnable warning)throws IOException{
-        if(recording==null)return render(text,id,speed);
+        if(recording==null)return render(text,id,speed,smoothing(null));
         Recording.Clip clip=recording.read(index);
         if(clip!=null)return clip;
         if(archived)throw new IOException("Recording unavailable");
-        clip=render(text,id,speed);
+        clip=render(text,id,speed,smoothing(recording));
         try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }

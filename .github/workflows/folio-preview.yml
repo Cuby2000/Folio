@@ -51,6 +51,11 @@ jobs:
           mkdir -p /tmp/folio-spanish
           javac -encoding UTF-8 -d /tmp/folio-spanish app/src/main/java/app/folio/SpanishSpeech.java tests/SpanishSpeechTest.java
           java -cp /tmp/folio-spanish app.folio.SpanishSpeechTest
+      - name: Test Spanish voice smoothing
+        run: |
+          mkdir -p /tmp/folio-smooth
+          javac -encoding UTF-8 -d /tmp/folio-smooth app/src/main/java/app/folio/VoiceSmooth.java tests/VoiceSmoothTest.java
+          java -cp /tmp/folio-smooth app.folio.VoiceSmoothTest
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
       - name: Compile preview APK
@@ -72,4 +77,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Natural Spanish v2 Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."
+          gh release create "$TAG" Folio-Character-Preview.apk --target "$GITHUB_SHA" --prerelease --title "Folio Spanish Voice Smoothing Preview" --notes "Separate debug-signed app. Install alongside your original Folio. It uses separate storage and is not a replacement for the production APK."

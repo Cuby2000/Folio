@@ -69,6 +69,19 @@ final class VoicePicker extends FolioScreen {
             r.pad(t,2,10);r.flex(tabs,t);
         }
         description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
+        TextView smoothing=r.chip("",()->{});
+        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",2)));
+        updateSmoothing.run();
+        smoothing.setOnClickListener(v->{
+            stop();
+            new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
+                .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
+                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",2)),(dialog,which)->{
+                        n.prefs.edit().putInt("spanish.smoothing",which).apply();
+                        updateSmoothing.run();dialog.dismiss();
+                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        });
+        r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
         search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
         search.setBackground(r.round(MINT,12));r.pad(search,14,12);
