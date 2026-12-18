@@ -40,6 +40,9 @@ final class ReadingTools {
         });
         TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
         heading(panel,Ui.s(R.string.ui_playback));
+        boolean es=Ui.locale().getLanguage().equals("es");
+        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false)||p.getBoolean(Soundscape.MUSIC,false);
+        button(panel,(es?"Ambiente y música":"Background sound & music")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
         heading(panel,Ui.s(R.string.ui_reading));
@@ -51,6 +54,48 @@ final class ReadingTools {
         toggle(panel,Ui.s(R.string.ui_extra_line_spacing),"spacing",false);
         toggle(panel,Ui.s(R.string.ui_dark_reading_page),"night",false);
         dialog.show();
+    }
+    void soundscape(){
+        boolean es=Ui.locale().getLanguage().equals("es");
+        LinearLayout panel=r.box(true);
+        ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
+        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Book text is never sent.",14,MUTED,false);
+        r.pad(info,12,10);panel.addView(info,-1,-2);
+        soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
+        soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
+        soundToggle(panel,es?"Música clásica":"Contextual classical music",Soundscape.MUSIC);
+        soundVolume(panel,es?"Volumen de la música":"Music volume",Soundscape.MUSIC_VOLUME);
+        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
+        r.pad(note,12,8);panel.addView(note,-1,-2);
+        button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
+            ScrollView credits=new ScrollView(r);
+            TextView text=r.label(SoundScenes.credits(),13,INK,false);r.pad(text,14,10);
+            text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+            android.text.util.Linkify.addLinks(text,android.text.util.Linkify.WEB_URLS);
+            text.setTextIsSelectable(true);credits.addView(text,-1,-2);
+            new FolioSheet.Builder(r).setTitle(es?"Créditos":"Recording credits").setView(credits)
+                .setPositiveButton(Ui.s(R.string.ui_done),null).show();
+        });
+        new FolioSheet.Builder(r).setTitle(es?"Ambiente y música":"Background sound & music").setView(scroll)
+            .setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
+    void soundToggle(LinearLayout panel,String title,String key){
+        Switch sw=Controls.toggle(r);sw.setText(title);sw.setTextColor(INK);sw.setTextSize(15);
+        sw.setChecked(p.getBoolean(key,false));sw.setMinHeight(r.dp(48));panel.addView(sw,-1,-2);
+        sw.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean(key,on).apply();n.updateSoundscape();});
+    }
+    void soundVolume(LinearLayout panel,String title,String key){
+        TextView label=r.label(title+" · "+p.getInt(key,40)+"%",13,MUTED,false);
+        r.pad(label,12,4);panel.addView(label,-1,-2);
+        SeekBar slider=new SeekBar(r);slider.setMax(100);slider.setProgress(p.getInt(key,40));panel.addView(slider,-1,-2);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int value,boolean user){
+                label.setText(title+" · "+value+"%");
+                if(user){p.edit().putInt(key,value).apply();n.updateSoundscape();}
+            }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
     }
     void heading(LinearLayout box,String name){
         TextView t=r.label(name,12,MUTED,true);t.setLetterSpacing(.14f);r.pad(t,0,12);box.addView(t);
