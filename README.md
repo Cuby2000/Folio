@@ -4,6 +4,14 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Optional contextual background sound (source update)
+
+Open **Settings → Background sound & music**. Contextual ambience and classical music are independently disabled by default; neither downloads or plays unless enabled while narration is playing. Two separate volume controls keep background layers below the spoken voice. Folio recognizes English and Spanish setting and mood cues in the current and five preceding sentences. If no matching cue remains, the corresponding layer fades to silence. It stops on pause, audio-focus loss, and playback end. The setting applies across books.
+
+The catalog contains seven environmental recordings (rain, fire, café chatter, forest, ocean, wind and a nighttime pond) and five classical recordings (Satie, Bach and Chopin). Fixed Wikimedia Commons audio files download on demand and are cached for offline use. This does not add audio files to the APK or upload book text. Background layers do not modify exported recordings. Individual tracks are public domain, CC0, or CC BY 3.0, with original creators, source pages, license links and playback modifications listed under **Recording credits & licenses** and in `SoundScenes.java`. Scene selection is heuristic, not a semantic AI model, so ambiguous passages may be missed or misclassified.
+
+Standalone scene tests: `javac -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java && java -cp /tmp/folio-sound app.folio.SoundScenesTest`. Download, Android audio mixing, and fades require device testing. This source update does not publish a signed APK.
+
 ## Character voices (source update)
 
 A separate **Folio Preview** debug build uses application ID `app.folio.preview` so that it can be installed alongside the existing signed Folio installation without deleting the original books or notes. Build it with `gradle -PfolioPreview :app:assembleDebug`. The preview uses separate app storage and may need to download voices again.
