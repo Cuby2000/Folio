@@ -15,6 +15,7 @@ public final class SpanishSpeechTest {
         check(SpanishSpeech.prepare("El 12/03/2025 en EE. UU.").equals("El doce de marzo de dos mil veinticinco en Estados Unidos"),"date");
         check(SpanishSpeech.prepare("31/02/2025 B2 3.14 001").equals("31/02/2025 B2 3.14 001"),"ambiguous forms");
         check(SpanishSpeech.prepare("21 años").equals("veintiún años"),"apocope");
+        check(SpanishSpeech.prepare("VOLVER A VERTE Y OÍRTE").equals("volver a verte y oírte"),"unaccented links");
         int rate=24000;
         float[] raw=new float[rate*3];
         // Two voiced bursts separated by an internal pause; verify both survive.

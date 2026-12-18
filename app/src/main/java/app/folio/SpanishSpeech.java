@@ -68,7 +68,7 @@ final class SpanishSpeech {
     }
     // Keep normal names and sentence case; spell common initialisms explicitly.
     static String normalizeCaps(String text){
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])[\\p{Lu}]{2,}(?![\\p{L}\\p{N}])").matcher(text);
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])(?:[\\p{Lu}]{2,}|[AYEOU])(?![\\p{L}\\p{N}])").matcher(text);
         StringBuffer out=new StringBuffer();
         while(m.find()){
             String word=m.group(), spoken;

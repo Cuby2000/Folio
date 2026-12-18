@@ -106,9 +106,7 @@ final class TranslateBook extends FolioScreen {
         if(fallback<0 && !localVoices.containsKey(code))fallback=Catalog.recommended(code);
         if(existing==null)return fallback;
         int prev=n.prefs.getInt("speaker."+existing,fallback);
-        if(prev>=10000 && Catalog.of(prev).locale.getLanguage().equals(code))return prev;
-        if(code.equals("es") && prev>=100 && prev<=102)return prev;
-        if(code.equals("en") && prev>=0 && prev<100)return prev;
+        if(prev>=0&&Narrator.voiceLanguage(prev).equals(code))return prev;
         return fallback;
     }
     void describe(){
@@ -180,7 +178,7 @@ final class TranslateBook extends FolioScreen {
                             update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"%",p);
                         });
                     }
-                    android.content.SharedPreferences.Editor edit=n.prefs.edit().putInt("speaker."+book,voice);
+                    android.content.SharedPreferences.Editor edit=n.prefs.edit().putInt("speaker."+book,voice).putBoolean("voice.manual."+book,true);
                     if(voice<0)edit.putString("phone."+book,localVoices.get(dst));
                     edit.apply();
                 }
