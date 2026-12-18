@@ -26,6 +26,17 @@ public final class VoiceSmoothTest {
             check(rms(silent)==0,"silence remains silence");
             check(silent.length==rate,"duration retained");
         }
+        int rate=24000;
+        float[] noisy=new float[rate*3];
+        for(int i=0;i<noisy.length;i++){
+            noisy[i]=(float)(.003*Math.sin(2*Math.PI*6000*i/rate));
+            if(i>=rate&&i<2*rate)noisy[i]+=(float)(.2*Math.sin(2*Math.PI*300*i/rate));
+        }
+        float[] clean=VoiceSmooth.process(noisy,rate,2);
+        double before=0,after=0;
+        for(int i=rate/4;i<rate/2;i++){before+=noisy[i]*noisy[i];after+=clean[i]*clean[i];}
+        check(after<before*.5,"quiet background attenuation");
+        check(rms(java.util.Arrays.copyOfRange(clean,rate,2*rate))>.13,"voiced body retained");
         check(VoiceSmooth.fromRecording("Narrator"+VoiceSmooth.suffix(1),3)==1,"recorded setting preserved");
         System.out.println("Voice smoothing signal tests passed");
     }
