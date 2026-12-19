@@ -27,7 +27,7 @@ final class PageBook extends FrameLayout {
     float downX,downY,fraction;
     long downTime;
     int direction,margin,vertical;
-    Bitmap front,back;
+    Bitmap front,back,leafFront,leafBack;
     Block targetBlock;
     int target=-1;
     ValueAnimator settle;
@@ -167,7 +167,7 @@ final class PageBook extends FrameLayout {
     CharSequence pageText(Block b,int p,boolean highlight){
         int start=b.pages.get(p),end=b.end(p);
         SpannableString s=new SpannableString(b.content.substring(start,end));
-        if(highlight&&!r.focusedReading&&r.n.playing&&r.n.pos>=b.first&&r.n.pos<b.first+b.starts.length-1){
+        if(highlight&&r.n.playing&&r.n.pos>=b.first&&r.n.pos<b.first+b.starts.length-1){
             int local=r.n.pos-b.first;
             int from=Math.max(start,b.starts[local]+Math.max(0,r.n.start)),to=Math.min(end,b.starts[local]+Math.max(r.n.start+1,r.n.end));
             if(to>from&&to-start<=s.length())s.setSpan(new BackgroundColorSpan(r.night?0xffa53e28:0xffffd5a5),from-start,to-start,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -200,7 +200,11 @@ final class PageBook extends FrameLayout {
             sheets.draw(new Canvas(front));
             back=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);
             Canvas canvas=new Canvas(back);Ref ref=new Ref(next,at);
-            if(spread){int half=getWidth()/2;previewSheet(canvas,ref,0,half);previewSheet(canvas,advance(ref,1),half,getWidth()-half);}
+            if(spread){int half=getWidth()/2;previewSheet(canvas,ref,0,half);previewSheet(canvas,advance(ref,1),half,getWidth()-half);
+                int a=dir>0?half:0,b=dir>0?0:half;
+                leafFront=Bitmap.createBitmap(front,a,0,dir>0?getWidth()-half:half,getHeight());
+                leafBack=Bitmap.createBitmap(back,b,0,dir>0?half:getWidth()-half,getHeight());
+            }
             else previewSheet(canvas,ref,0,getWidth());
         }catch(OutOfMemoryError|RuntimeException ex){release();return false;}
         fraction=0;overlay.setVisibility(VISIBLE);return true;
@@ -214,13 +218,14 @@ final class PageBook extends FrameLayout {
             case MotionEvent.ACTION_MOVE:
                 float dx=e.getX()-downX,dy=e.getY()-downY;
                 if(eligible&&e.getEventTime()-downTime<600&&Math.abs(dx)>ViewConfiguration.get(r).getScaledTouchSlop()*1.5f&&Math.abs(dx)>Math.abs(dy)*1.4f){
-                    eligible=false;if(prepare(dx<0?1:-1)){draggingPage=true;return true;}
+                    eligible=false;if(prepare(dx<0?1:-1)){draggingPage=true;fraction=dragFraction(e.getX());overlay.invalidate();return true;}
                 }
                 break;
             default:break;
         }
         return false;
     }
+    float dragFraction(float x){return PageTurnGeometry.drag(direction,downX,x,getWidth(),spread);}
     @Override public boolean onTouchEvent(MotionEvent e){
         if(settling)return true;
         if(!draggingPage){
@@ -229,8 +234,9 @@ final class PageBook extends FrameLayout {
         }
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_MOVE:
-                fraction=Math.max(0,Math.min(1,direction*(downX-e.getX())/Math.max(1,getWidth())));overlay.invalidate();return true;
+                fraction=dragFraction(e.getX());overlay.invalidate();return true;
             case MotionEvent.ACTION_UP:
+                fraction=dragFraction(e.getX());
                 boolean finish=fraction>.32f||(fraction>.10f&&e.getEventTime()-downTime<260);
                 finishTurn(finish);return true;
             case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_POINTER_DOWN:
@@ -242,7 +248,10 @@ final class PageBook extends FrameLayout {
     void finishTurn(boolean commit){
         draggingPage=false;settling=true;
         if(!ValueAnimator.areAnimatorsEnabled()){complete(commit);return;}
-        settle=ValueAnimator.ofFloat(fraction,commit?1:0);settle.setDuration(spread?(automaticTurn?440:300):(automaticTurn?300:200));
+        settle=ValueAnimator.ofFloat(fraction,commit?1:0);
+        int duration=spread?(automaticTurn?540:420):(automaticTurn?300:200);
+        settle.setDuration(Math.max(90,Math.round(duration*Math.abs((commit?1f:0f)-fraction))));
+        settle.setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f));
         settle.addUpdateListener(a->{fraction=(Float)a.getAnimatedValue();overlay.invalidate();});
         settle.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator a){if(settle==a){settle=null;complete(commit);}}});settle.start();
     }
@@ -262,7 +271,7 @@ final class PageBook extends FrameLayout {
     void release(){
         overlay.setVisibility(GONE);
         // Canvas display lists may still reference the old bitmap; let GC reclaim them.
-        front=null;back=null;targetBlock=null;target=-1;
+        front=null;back=null;leafFront=null;leafBack=null;targetBlock=null;target=-1;
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);cancelTurn();post(this::sync);}
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
@@ -328,39 +337,53 @@ final class PageBook extends FrameLayout {
             Rect src=right?new Rect(mid,0,image.getWidth(),image.getHeight()):new Rect(0,0,mid,image.getHeight());
             c.drawBitmap(image,src,new RectF(x0,0,x1,h),paint);
         }
-        void leaf(Canvas c,Bitmap image,boolean sourceRight,float x0,float x1,float h,float bend){
-            if(x1-x0<1)return;
-            float w=image.getWidth(),mid=(int)(w/2);
-            float a=sourceRight?mid:0,b=sourceRight?w:mid;
-            // Map the leaf into a perspective quad with a bowed free edge.
-            float[] src={a,0,b,0,b,h,a,h};
-            float[] dst={x0,bend,x1,0,x1,h,x0,h-bend};
-            if(direction>0&&fraction<.5f||direction<0&&fraction>=.5f)
-                dst=new float[]{x0,0,x1,bend,x1,h-bend,x0,h};
-            Matrix m=new Matrix();
-            if(!m.setPolyToPoly(src,0,dst,0,4))return;
-            Path shape=new Path();shape.moveTo(dst[0],dst[1]);for(int i=2;i<8;i+=2)shape.lineTo(dst[i],dst[i+1]);shape.close();
-            c.save();c.clipPath(shape);c.drawBitmap(image,m,paint);
-            paint.setShader(new LinearGradient(x0,0,x1,0,new int[]{0x55000000,0x00ffffff,0x28ffffff,0x42000000},null,Shader.TileMode.CLAMP));
-            c.drawPath(shape,paint);paint.setShader(null);c.restore();
+        // A curved leaf mesh. Its spine edge never moves, the opposite edge rotates
+        // through 180 degrees, and the reverse side contains the actual next page.
+        static final int COLS=24,ROWS=10;
+        final float[] vertices=new float[(COLS+1)*(ROWS+1)*2];
+        void leaf(Canvas c,Bitmap image,boolean onRight,float w,float h,float f){
+            if(image==null)return;
+            float mid=w/2f,extent=PageTurnGeometry.extent(w,f);
+            if(extent<.5f)return;
+            int k=0;
+            for(int y=0;y<=ROWS;y++)for(int x=0;x<=COLS;x++){
+                float u=x/(float)COLS,v=y/(float)ROWS;
+                vertices[k++]=PageTurnGeometry.x(w,f,onRight,u);
+                vertices[k++]=PageTurnGeometry.y(h,f,onRight,u,v);
+            }
+            paint.setColor(Color.WHITE);paint.setShader(null);
+            c.drawBitmapMesh(image,COLS,ROWS,vertices,0,null,0,paint);
+            // Clip lighting to the curved sheet, not to the stationary pages.
+            Path shape=new Path();
+            for(int x=0;x<=COLS;x++){float px=vertices[x*2],py=vertices[x*2+1];if(x==0)shape.moveTo(px,py);else shape.lineTo(px,py);}
+            for(int y=1;y<=ROWS;y++){int i=(y*(COLS+1)+COLS)*2;shape.lineTo(vertices[i],vertices[i+1]);}
+            for(int x=COLS-1;x>=0;x--){int i=(ROWS*(COLS+1)+x)*2;shape.lineTo(vertices[i],vertices[i+1]);}
+            for(int y=ROWS-1;y>0;y--){int i=y*(COLS+1)*2;shape.lineTo(vertices[i],vertices[i+1]);}shape.close();
+            float x0=onRight?mid:mid-extent,x1=onRight?mid+extent:mid;
+            float phase=PageTurnGeometry.phase(f);
+            int dark=((int)(75*phase))<<24,light=(((int)(34*phase))<<24)|0xffffff;
+            paint.setShader(new LinearGradient(x0,0,x1,0,new int[]{dark,light,0x00000000,dark},null,Shader.TileMode.CLAMP));
+            c.drawPath(shape,paint);paint.setShader(null);
         }
         void drawSpread(Canvas c,float w,float h,float f){
-            float mid=w/2f,cos=(float)Math.cos(Math.PI*f),leafWidth=Math.abs(cos)*mid;
-            float bend=(float)Math.sin(Math.PI*f)*Math.min(h*.07f,r.dp(34));
-            paint.setColor(Color.WHITE);c.drawBitmap(back,0,0,paint);
-            if(direction>0){
-                if(f<.5f){half(c,front,false,0,mid,h);leaf(c,front,true,mid,mid+leafWidth,h,bend);}
-                else {half(c,front,false,0,mid,h);leaf(c,back,false,mid-leafWidth,mid,h,bend);}
-            }else{
-                if(f<.5f){half(c,front,true,mid,w,h);leaf(c,front,false,mid-leafWidth,mid,h,bend);}
-                else{half(c,front,true,mid,w,h);leaf(c,back,true,mid,mid+leafWidth,h,bend);}
-            }
+            float mid=w/2f;
+            paint.setColor(Color.WHITE);paint.setShader(null);
+            if(f<=0){c.drawBitmap(front,0,0,paint);drawBinding(c,paint,true);return;}
+            if(f>=1){c.drawBitmap(back,0,0,paint);drawBinding(c,paint,true);return;}
+            // Under the moving leaf: the old stationary page and the newly exposed page.
+            if(direction>0){half(c,front,false,0,mid,h);half(c,back,true,mid,w,h);}
+            else{half(c,back,false,0,mid,h);half(c,front,true,mid,w,h);}
             drawBinding(c,paint,true);
-            // Moving shadow on the stationary sheet, fading as the leaf settles.
-            float shadow=Math.max(1,Math.min(mid*.25f,bend*1.5f));
-            float x=direction>0?(f<.5f?mid+leafWidth:mid-leafWidth):(f<.5f?mid-leafWidth:mid+leafWidth);
-            paint.setShader(new LinearGradient(x-shadow,0,x+shadow,0,new int[]{0x00000000,((int)(80*Math.sin(Math.PI*f)))<<24,0x00000000},null,Shader.TileMode.CLAMP));
-            c.drawRect(Math.max(0,x-shadow),0,Math.min(w,x+shadow),h,paint);paint.setShader(null);
+            boolean onRight=direction>0?f<.5f:f>=.5f;
+            float extent=PageTurnGeometry.extent(w,f),phase=PageTurnGeometry.phase(f);
+            float edge=mid+(onRight?extent:-extent),shadow=Math.min(mid*.18f,r.dp(30))*phase;
+            if(shadow>.5f){
+                float x0=onRight?edge:edge-shadow,x1=onRight?edge+shadow:edge;
+                int dark=((int)(80*phase))<<24;
+                paint.setShader(new LinearGradient(x0,0,x1,0,onRight?dark:0x00000000,onRight?0x00000000:dark,Shader.TileMode.CLAMP));
+                c.drawRect(Math.max(0,x0),0,Math.min(w,x1),h,paint);paint.setShader(null);
+            }
+            leaf(c,f<.5f?leafFront:leafBack,onRight,w,h,f);
         }
     }
 }

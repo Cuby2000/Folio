@@ -45,7 +45,40 @@ public class Reader extends Activity {
     LinearLayout readerScreen;
     boolean showingHome;
     TextView playLabel,returnPosition;
-    LinearLayout readerTop,readerShortcuts,readerPanel;
+    LinearLayout readerTop,readerShortcuts,readerPanel,readingViewport;
+    ScrollView sideControls;
+    boolean sidePanel,landscapeRequested;
+    void updateBookOrientation(){
+        if(n==null||n.loading)return;
+        boolean landscape=!showingHome&&twoPages();
+        if(landscape!=landscapeRequested){landscapeRequested=landscape;
+            setRequestedOrientation(landscape?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
+        updateBookControls();
+    }
+    void updateBookControls(){
+        if(readerPanel==null||readingViewport==null)return;
+        boolean side=!showingHome&&twoPages()&&getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        if(side!=sidePanel){
+            sidePanel=side;ViewGroup parent=(ViewGroup)readerPanel.getParent();if(parent!=null)parent.removeView(readerPanel);
+            if(side){
+                sideControls=new ScrollView(this);sideControls.setFillViewport(false);sideControls.setVerticalScrollBarEnabled(false);
+                sideControls.addView(readerPanel,new FrameLayout.LayoutParams(-1,-2));
+                LinearLayout.LayoutParams sideParams=new LinearLayout.LayoutParams(dp(218),-1);sideParams.setMargins(dp(4),0,dp(6),0);
+                readingViewport.addView(sideControls,sideParams);
+                pad(readerPanel,8,6);
+            }else{
+                if(sideControls!=null){readingViewport.removeView(sideControls);sideControls=null;}
+                LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));readerScreen.addView(readerPanel,floating);pad(readerPanel,20,10);
+            }
+        }
+        updateReaderChrome();
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        if(pageBook!=null){pageBook.cancelTurn();pageBook.resetAnchor();}
+        updateBookControls();updateReadingBars();if(n!=null&&!n.loading){show();if(pageBook!=null)pageBook.post(pageBook::sync);}
+    }
     InkTools ink;
     boolean focusedReading;
     float gestureX,gestureY;
@@ -81,7 +114,7 @@ public class Reader extends Activity {
     }
     protected void onSaveInstanceState(Bundle out){
         notes.state(out);
-        out.putString("export",exportDir);out.putBoolean("homeVisible",showingHome);super.onSaveInstanceState(out);
+        out.putString("export",exportDir);out.putBoolean("homeVisible",showingHome);out.putBoolean("readerFocused",focusedReading);super.onSaveInstanceState(out);
     }
     LinearLayout body;
     ScrollView scroll;
@@ -168,9 +201,10 @@ public class Reader extends Activity {
         flex(shortcuts,actionButton("Aa",this::appearance,false));
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
         ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putInt("readingMode."+n.id,0).putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
+        readingViewport=box(false);root.addView(readingViewport,new LinearLayout.LayoutParams(-1,0,1));
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        pageBook=new PageBook(this);root.addView(pageBook,new LinearLayout.LayoutParams(-1,0,1));pageBook.setVisibility(View.GONE);
+        readingViewport.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        pageBook=new PageBook(this);readingViewport.addView(pageBook,new LinearLayout.LayoutParams(0,-1,1));pageBook.setVisibility(View.GONE);
         body=box(true);pad(body,16,6);scroll.addView(body,-1,-2);
         scroll.setOnTouchListener((v,e)->{
             if(e.getActionMasked()==MotionEvent.ACTION_MOVE && n!=null){
@@ -222,7 +256,7 @@ public class Reader extends Activity {
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
-        if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}
+        if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
@@ -339,8 +373,10 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Infinite scroll · default\nRead continuously","Single page\nTurn a page with a paper curl","Open book · two pages\nTurn a leaf across the center binding"},readingMode(),(d,i)->{
             saveVisibleReading();if(ink.drawing)ink.setDrawing(false);if(wordSelection!=null)wordSelection.finish();
             pageBook.cancelTurn();pageBook.resetAnchor();
-            n.prefs.edit().putInt("readingMode."+n.id,i).putBoolean("bookPages."+n.id,i!=0).apply();shown=null;manualReadingScroll=false;show();
-            if(i!=0)Ui.notifyUser(i==2?"Drag a leaf across the binding. Rotate for larger pages.":"Drag to turn pages. Narration turns them automatically.");
+            n.prefs.edit().putInt("readingMode."+n.id,i).putBoolean("bookPages."+n.id,i!=0).apply();shown=null;manualReadingScroll=false;
+            if(i==2){focusedReading=true;updateReadingBars();}else if(focusedReading){focusedReading=false;updateReadingBars();}
+            show();
+            if(i!=0)Ui.notifyUser(i==2?"Landscape open book. Swipe to turn pages; tap the page or press Back for controls.":"Drag to turn pages. Narration turns them automatically.");
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void progress(int i){
@@ -350,6 +386,7 @@ public class Reader extends Activity {
     }
     void show(){
         if(n==null)return;
+        updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
         playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
         if(showingHome&&home!=null)home.refresh();
@@ -451,12 +488,14 @@ public class Reader extends Activity {
         if(wordSelection!=null)wordSelection.finish();
         if(ink!=null&&ink.drawing)ink.setDrawing(false);
         showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();updateReadingBars();if(wasReader)FolioMotion.enter(home,0,dp(10));
+        updateBookOrientation();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     void openReader(){
         if(n==null||n.loading)return;
         if(!showingHome)return;
         showingHome=false;if(home!=null)home.setVisibility(View.GONE);
+        if(twoPages())focusedReading=true;
         readerScreen.setVisibility(View.VISIBLE);updateReaderChrome();updateReadingBars();if(n!=null&&!n.loading){shown=null;show();center();}FolioMotion.enter(readerScreen,0,dp(12));
         readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
@@ -595,7 +634,8 @@ public class Reader extends Activity {
     void updateReaderChrome(){
         if(readerTop==null||readerShortcuts==null||readerPanel==null)return;
         int v=focusedReading||(ink!=null&&ink.drawing)?View.GONE:View.VISIBLE;
-        readerTop.setVisibility(v);readerShortcuts.setVisibility(v);readerPanel.setVisibility(v);
+        readerTop.setVisibility(v);readerShortcuts.setVisibility(sidePanel?View.GONE:v);readerPanel.setVisibility(v);
+        if(sideControls!=null)sideControls.setVisibility(v);
     }
     void updateReadingBars(){
         boolean full=focusedReading&&!showingHome;
