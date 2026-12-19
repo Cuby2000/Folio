@@ -1,7 +1,7 @@
 name: Build Folio voice preview
 on:
   push:
-    branches: [main]
+    branches: [main, folio-emotional-voice]
     paths:
       - '.github/workflows/folio-preview.yml'
       - 'app/**'
@@ -71,6 +71,11 @@ jobs:
           mkdir -p /tmp/folio-sound
           javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java
           java -cp /tmp/folio-sound app.folio.SoundScenesTest
+      - name: Test Qwen audio buffering
+        run: |
+          mkdir -p /tmp/folio-qwen-buffer
+          javac -encoding UTF-8 -d /tmp/folio-qwen-buffer app/src/main/java/app/folio/QwenBuffer.java tests/QwenBufferTest.java
+          java -cp /tmp/folio-qwen-buffer app.folio.QwenBufferTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

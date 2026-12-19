@@ -88,12 +88,14 @@ public class Narrator extends Service {
         return castParts;
     }
     boolean castReady(){
+        if(studio())return Studio.installed(this);
         for(int voice:Cast.packs(castLang(),pocketCastDemo()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
         return true;
     }
     void setCast(boolean enabled,String lang){
         if(id==null||archive!=null||making)return;
-        pause();prefs.edit().putBoolean("cast.on."+id,enabled).putString("cast.lang."+id,lang).apply();
+        pause();prefs.edit().putBoolean("cast.on."+id,enabled).putString("cast.lang."+id,lang).putBoolean("qwen."+id,false).apply();
+        plannedLines=null;
         refresh();
     }
     void downloadCast(String lang){
@@ -337,7 +339,9 @@ public class Narrator extends Service {
     }
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
-        if(castEnabled()&&!castReady()){downloadCast(castLang());return;}
+        if(castEnabled()&&!castReady()){
+            if(studio())message("Download Qwen from the Voice menu first.");else downloadCast(castLang());return;
+        }
         if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
         }

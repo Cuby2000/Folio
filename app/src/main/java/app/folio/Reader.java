@@ -361,10 +361,10 @@ public class Reader extends Activity {
         getWindow().getDecorView().post(this::offerBookCast);
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
-        if(n.neural.waiting && n.archive==null)counter.setText(Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
+        if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Qwen audio buffer…","Preparando audio Qwen…","Se pregătește audio Qwen…","Préparation audio Qwen…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?"Qwen3-TTS · ES":n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
@@ -994,16 +994,36 @@ public class Reader extends Activity {
         if(n==null||n.id==null||n.loading||n.making)return;
         if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
         boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz"}:
-            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator"};
+        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Qwen3-TTS · usar en este libro"}:
+            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Qwen3-TTS · use in this book"};
         new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
                 else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
                 else if(i==4)confirmCastDownload("both");
                 else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
+                else if(i==8)chooseQwen();
                 else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void chooseQwen(){
+        if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
+        final Narrator target=n;final String book=n.id;
+        if(Studio.installed(this)){target.useStudio(true);target.message("Qwen enabled · preparing audio before playback");return;}
+        new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.82 GB")
+            .setMessage("Expressive offline Spanish voices. Download once using Wi-Fi. Audio is buffered before playback; generation can be slower than listening.")
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->{
+                if(target.castDownloading)return;
+                target.castDownloading=true;target.castStatus="Downloading Qwen…";target.refresh();
+                new Thread(()->{
+                    try{
+                        Studio.install(target.getApplicationContext(),pct->target.main.post(()->{target.castStatus="Qwen · "+pct+"%";target.refresh();}));
+                        target.main.post(()->{target.castDownloading=false;target.castStatus="";
+                            if(book.equals(target.id)&&!target.making&&target.archive==null)target.useStudio(true);
+                            target.refresh();target.message("Qwen downloaded. Select it from Voice to listen.");});
+                    }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen download: "+e.getMessage());});}
+                },"Qwen download").start();
+            }).show();
     }
     boolean castOfferOpen;
     boolean eligibleCast(String book){
@@ -1055,6 +1075,7 @@ public class Reader extends Activity {
     }
     void prepareCastForReading(){
         if(n==null)return;
+        if(n.studio()){chooseQwen();return;}
         String lang=n.castLang();
         n.downloadCast(lang);downloads();
     }

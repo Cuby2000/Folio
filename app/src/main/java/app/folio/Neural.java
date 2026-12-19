@@ -246,7 +246,8 @@ final class Neural {
     void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
                   int id,float speed,java.util.function.IntConsumer position,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
-        stream(from,lines.size(),i->{
+        boolean qwen=cast!=null&&rec.voice.startsWith("Character cast · Qwen");
+        stream(from,lines.size(),qwen,i->{
             if(cast!=null)return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;
@@ -257,11 +258,12 @@ final class Neural {
     }
     void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
-        stream(0,parts.size(),i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
+        boolean qwen=!parts.isEmpty()&&parts.get(0).direction!=null;
+        stream(0,parts.size(),qwen,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,Source source,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    private void stream(int from,int end,boolean qwen,Source source,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         stop();
         waiting=true;
         int request=generation;
@@ -269,10 +271,14 @@ final class Neural {
             final java.util.ArrayDeque<Recording.Clip> ready=new java.util.ArrayDeque<>();
             final java.util.ArrayDeque<Long> boundaries=new java.util.ArrayDeque<>();
             int next=from,current=from,offset,rate;
-            long written,head;
+            long written,head,produced;
+            boolean enoughToStart(){
+                return !qwen||QwenBuffer.start(produced-head,ready.size(),next>=end&&!loading,broken);
+            }
             boolean loading,broken,scheduled;
             void fill(){
-                if(loading||broken||next>=end||next-current>=4||generation!=request)return;
+                if(loading||broken||next>=end||generation!=request)return;
+                if(qwen?!QwenBuffer.canProduce(produced-head,next-current):next-current>=4)return;
                 loading=true;
                 int index=next++;
                 queue.execute(()->{
@@ -281,7 +287,7 @@ final class Neural {
                         Recording.Clip clip=source.read(index);
                         main.post(()->{
                             if(generation!=request)return;
-                            loading=false;ready.add(clip);fill();schedule(0);
+                            loading=false;ready.add(clip);produced+=clip.pcm.length;fill();schedule(0);
                         });
                     }catch(Exception|LinkageError e){
                         main.post(()->{if(generation==request){broken=true;schedule(0);}});
@@ -317,9 +323,11 @@ final class Neural {
                     }
                     if(ready.isEmpty()&&boundaries.isEmpty()){
                         if(broken)throw new IllegalStateException();
-                        waiting=true;
+                        if(!waiting){waiting=true;position.accept(current);}
+                        fill();
                         return; // Producer wakes us.
                     }
+                    if(waiting&&boundaries.isEmpty()&&!enoughToStart()){fill();return;}
                     while(!ready.isEmpty()){
                         Recording.Clip clip=ready.peek();
                         if(track==null)open(clip.rate);

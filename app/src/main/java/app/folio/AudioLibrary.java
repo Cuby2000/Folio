@@ -191,7 +191,7 @@ final class AudioLibrary extends FolioScreen {
             }).show();
     }
     void confirm(){
-        if(n.castEnabled()&&!n.castReady()){dismiss();r.confirmCastDownload(n.castLang());return;}
+        if(n.castEnabled()&&!n.castReady()){dismiss();if(n.studio())r.chooseQwen();else r.confirmCastDownload(n.castLang());return;}
         if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
             dismiss();r.voices();return;
         }
