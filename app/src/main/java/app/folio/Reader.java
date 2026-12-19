@@ -473,7 +473,7 @@ public class Reader extends Activity {
         TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(16);
         t.setMinHeight(dp(54));pad(t,10,10);
         t.setBackground(GlassUI.ripple(this,round(primary?INK:MINT,22)));t.setTextColor(primary?Color.WHITE:INK);
-        t.setFocusable(true);GlassUI.pressMotion(t);return t;
+        t.setFocusable(true);GlassUI.pressMotion(t);MenuArt.attach(this,t,MenuArt.type(label),primary?Color.WHITE:INK);return t;
     }
     void homeMenu(){
         if(n==null||n.loading||busy||n.making||n.id==null)return;
@@ -606,7 +606,7 @@ public class Reader extends Activity {
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
+        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);if(n.studio()){labels.add("Character voice assignments");actions.add(this::characterVoices);}}
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
         if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
@@ -622,7 +622,7 @@ public class Reader extends Activity {
         labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
         labels.add("Focus reading");actions.add(this::focusReading);
         labels.add("Reading settings");actions.add(this::tools);
-        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        new FolioSheet.Builder(this).setTitle("Reading tools").setMenuArt(true).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -1045,7 +1045,7 @@ public class Reader extends Activity {
         String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Qwen3-TTS · usar en este libro"}:
             new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Qwen3-TTS · use in this book"};
         new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
-            .setItems(items,(d,i)->{
+            .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
                 else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
                 else if(i==4)confirmCastDownload("both");
@@ -1054,17 +1054,21 @@ public class Reader extends Activity {
                 else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    void characterVoices(){
+        if(n==null||n.loading||!n.studio()||n.archive!=null||n.making)return;
+        new CharacterVoices(this).show();
+    }
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
-        String[] items={"Qwen · Single narrator"+(n.studioSingle()?" ✓":""),"Qwen · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model"};
+        String[] items={"Qwen · Single narrator"+(n.studioSingle()?" ✓":""),"Qwen · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model","Character voice assignments\nChoose and preview individual voices"};
         new FolioSheet.Builder(this).setTitle("Qwen · Audiobook")
             .setMessage("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. "+n.renderStatus())
-            .setItems(items,(d,i)->{
+            .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)chooseQwenMode(i==0);
                 else if(i==2||i==3){
                     if(!n.studio()||!Studio.installed(this)){chooseQwen();return;}
                     if(i==2)n.startQwenRender();else listenNow();
-                }else if(i==4)audioLibrary();else if(i==5)n.stopQwenRender();else installQwenAlignment();
+                }else if(i==4)audioLibrary();else if(i==5)n.stopQwenRender();else if(i==6)installQwenAlignment();else{if(n.studio())characterVoices();else chooseQwen();}
             }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     boolean installingAlignment;

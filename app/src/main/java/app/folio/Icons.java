@@ -12,9 +12,22 @@ class Icons extends View {
         setContentDescription(Ui.icon(name));
         setFocusable(true);
     }
-    protected void onDraw(Canvas c){
-        float k=Math.min(getWidth(),getHeight())/(type.equals("Play")||type.equals("Pause")?54f:40f);
-        c.translate(getWidth()/2f,getHeight()/2f);c.scale(k,k);
+    protected void onDraw(Canvas c){draw(c,p,type,getWidth(),getHeight());}
+    static android.graphics.drawable.Drawable drawable(String type,int color,int size){
+        android.graphics.drawable.Drawable d=new android.graphics.drawable.Drawable(){
+            final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+            public void draw(Canvas c){c.save();c.translate(getBounds().left,getBounds().top);brush.setColor(color);Icons.draw(c,brush,type,getBounds().width(),getBounds().height());c.restore();}
+            public void setAlpha(int a){brush.setAlpha(a);}
+            public void setColorFilter(ColorFilter filter){brush.setColorFilter(filter);}
+            public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+            public int getIntrinsicWidth(){return size;}
+            public int getIntrinsicHeight(){return size;}
+        };d.setBounds(0,0,size,size);return d;
+    }
+    static void draw(Canvas c,Paint p,String type,int width,int height){
+        p.setStyle(Paint.Style.FILL);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+        float k=Math.min(width,height)/(type.equals("Play")||type.equals("Pause")?40f:30f);
+        c.translate(width/2f,height/2f);c.scale(k,k);
         if(type.equals("Pause")){
             c.drawRoundRect(-8,-10,-2,10,2,2,p);c.drawRoundRect(2,-10,8,10,2,2,p);
         }else if(type.equals("Close")){
@@ -54,7 +67,29 @@ class Icons extends View {
         }else if(type.equals("Library")){
             for(int x=-9;x<=2;x+=5)c.drawLine(x,-8,x,8,p);
             c.drawLine(6,-8,10,8,p);
-        }else if(type.equals("Brand")){
+        }else if(type.equals("Book")){
+            p.setStyle(Paint.Style.STROKE);
+            Path book=new Path();book.moveTo(0,-7);book.quadTo(-6,-11,-11,-8);book.lineTo(-11,8);book.quadTo(-5,5,0,9);book.quadTo(5,5,11,8);book.lineTo(11,-8);book.quadTo(6,-11,0,-7);book.close();c.drawPath(book,p);c.drawLine(0,-7,0,9,p);
+        }else if(type.equals("Person")||type.equals("Characters")){
+            p.setStyle(Paint.Style.STROKE);float x=type.equals("Person")?0:-4;
+            c.drawCircle(x,-5,4,p);c.drawArc(x-7,1,x+7,13,180,180,false,p);
+            if(type.equals("Characters")){c.drawArc(3,-9,11,-1,-100,220,false,p);c.drawArc(2,1,14,13,265,95,false,p);}
+        }else if(type.equals("Bookmark")){
+            p.setStyle(Paint.Style.STROKE);Path mark=new Path();mark.moveTo(-6,-10);mark.lineTo(6,-10);mark.lineTo(6,10);mark.lineTo(0,5);mark.lineTo(-6,10);mark.close();c.drawPath(mark,p);
+        }else if(type.equals("Settings")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,7,p);c.drawCircle(0,0,2.6f,p);
+            for(int i=0;i<8;i++){c.save();c.rotate(i*45);c.drawLine(0,-7,0,-11,p);c.restore();}
+        }else if(type.equals("Focus")){
+            p.setStyle(Paint.Style.STROKE);for(int i=0;i<4;i++){c.save();c.rotate(i*90);c.drawLine(-10,-5,-10,-10,p);c.drawLine(-10,-10,-5,-10,p);c.restore();}
+        }else if(type.equals("Clock")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,10,p);c.drawLine(0,-6,0,0,p);c.drawLine(0,0,5,3,p);
+        }else if(type.equals("Pen")){
+            p.setStyle(Paint.Style.STROKE);Path pen=new Path();pen.moveTo(-9,9);pen.lineTo(-7,2);pen.lineTo(5,-10);pen.lineTo(10,-5);pen.lineTo(-2,7);pen.close();c.drawPath(pen,p);c.drawLine(2,-7,7,-2,p);
+        }else if(type.equals("Check")){
+            c.drawLine(-8,0,-2,6,p);c.drawLine(-2,6,9,-6,p);
+        }else if(type.equals("Stop")){
+            c.drawRoundRect(-7,-7,7,7,2,2,p);
+        }else if(type.equals("Brand")||type.equals("Wave")){
             for(int i=-2;i<=2;i++){
                 int y=11-Math.abs(i)*4;
                 c.drawRoundRect(i*5-1.7f,-y,i*5+1.7f,y,2,2,p);

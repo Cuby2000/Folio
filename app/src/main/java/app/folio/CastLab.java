@@ -203,19 +203,30 @@ final class CastLab extends FolioScreen {
         if(closed||roles==null)return;
         roles.removeAllViews();
         Map<String,Cast.Part> found=new LinkedHashMap<>();
-        for(Cast.Part p:parse())if(!found.containsKey(p.character))found.put(p.character,p);
+        List<Cast.Part> parsed=parse();
+        for(Cast.Part p:parsed)if(!found.containsKey(p.character))found.put(p.character,p);
         for(Cast.Part p:found.values()){
             String who=p.character.equals("Narrator")?words("Narrator","Narrador"):p.character;
             String style=directed()?Director.speaker(p.voice):Neural.name(p.voice);
-            TextView row=r.label(who+" · "+style,14,INK,true);r.pad(row,5,6);roles.addView(row);
+            int count=0;for(Cast.Part item:parsed)if(item.character.equals(p.character))count++;
+            LinearLayout card=CharacterVoices.card(r,who,style,count,p.text);
+            card.addView(r.actionButton(words("Play sample","Escuchar muestra"),()->previewPart(p),false),-1,-2);
+            roles.addView(card,-1,-2);roles.addView(new Space(r),1,r.dp(8));
         }
         if(found.isEmpty())roles.addView(r.label(words("Enter up to 12,000 characters.","Escribe hasta 12.000 caracteres."),14,MUTED,false));
     }
+    private void previewPart(Cast.Part p){
+        if(n.rendering()){status.setText("Stop audiobook generation first to preview a voice.");return;}
+        stop();if(!directed()&&!models()){play();return;}
+        parts=Collections.singletonList(p);playParts();
+    }
     private void play(){
         if(closed||active)return;
-        parts=parse();
+        parts=parse();playParts();
+    }
+    private void playParts(){
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
-        if(!models()){
+        if(!directed()&&!models()){
             long bytes=0;
             for(int id:Cast.packs(lang,pocket()))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
             final String requested=lang;

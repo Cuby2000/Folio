@@ -32,6 +32,10 @@ final class Director {
     }
     private static final String[] VOICES={"serena","vivian","sohee","ono_anna","vivian","eric","ryan","aiden","uncle_fu","dylan"};
     static String speaker(int id){return id==230?"vivian":VOICES[id-210];}
+    static final int[] selectable={210,211,212,213,215,216,217,218,219};
+    static String displayVoice(int id){String name=speaker(id);return name.substring(0,1).toUpperCase(Locale.ROOT)+name.substring(1).replace('_',' ');}
+    static Cast.Part withVoice(Cast.Part part,int voice){Cast.Part copy=new Cast.Part(part.text,part.character,voice,part.pace,part.pitch,part.context);copy.direction=part.direction;return copy;}
+    static void applyVoices(List<List<Cast.Part>> plan,Map<String,Integer> choices){for(int i=0;i<plan.size();i++){List<Cast.Part> row=plan.get(i);ArrayList<Cast.Part> updated=new ArrayList<>(row.size());for(Cast.Part part:row){Integer voice=choices.get(part.character);updated.add(voice==null?part:withVoice(part,voice));}plan.set(i,updated);}}
     static List<List<Cast.Part>> singleNarrator(List<String> lines){
         List<List<Cast.Part>> result=new ArrayList<>();
         for(String line:lines)result.add(Collections.singletonList(new Cast.Part(line,"Narrator",Cast.narrator("es"),1f,1f)));

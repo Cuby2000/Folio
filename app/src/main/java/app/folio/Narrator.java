@@ -87,9 +87,19 @@ public class Narrator extends Service {
             .putBoolean("qwen."+id,on).putBoolean("qwen.single."+id,on&&single).apply();
         plannedLines=null;refresh();
     }
+    String voiceAssignmentKey(){return "qwen.assign."+(studioSingle()?"single.":"cast.")+id;}
+    Map<String,Integer> assignedVoices(){
+        Map<String,Integer> choices=new TreeMap<>();try{org.json.JSONObject json=new org.json.JSONObject(prefs.getString(voiceAssignmentKey(),"{}"));java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next();int voice=json.optInt(key,-1);for(int v:Director.selectable)if(v==voice)choices.put(key,voice);}}catch(Exception ignored){}return choices;
+    }
+    void assignQwenVoice(String character,int voice){
+        if(!studio()||loading||making||rendering()){message("Stop audiobook generation before changing voices.");return;}
+        Map<String,Integer> choices=assignedVoices();if(voice<0)choices.remove(character);else choices.put(character,voice);
+        org.json.JSONObject json=new org.json.JSONObject();for(Map.Entry<String,Integer> e:choices.entrySet())try{json.put(e.getKey(),e.getValue());}catch(org.json.JSONException ignored){}
+        pause();prefs.edit().putString(voiceAssignmentKey(),json.toString()).apply();plannedLines=null;refresh();
+    }
     List<List<Cast.Part>> castPlan(){
         String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studioSingle()?Director.singleNarrator(lines):Cast.plan(lines,lang,pocketCastDemo());if(studio())Director.plan(castParts,0,72);plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studioSingle()?Director.singleNarrator(lines):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.applyVoices(castParts,assignedVoices());Director.plan(castParts,0,72);}plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
@@ -137,7 +147,7 @@ public class Narrator extends Service {
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
             name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
-        if(studio())name=studioSingle()?"Single narrator · Qwen ES v1":"Character cast · Qwen ES v1";
+        if(studio()){name=studioSingle()?"Single narrator · Qwen ES v1":"Character cast · Qwen ES v1";Map<String,Integer> choices=assignedVoices();if(!choices.isEmpty())name+=" · custom "+UUID.nameUUIDFromBytes(choices.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
