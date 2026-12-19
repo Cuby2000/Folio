@@ -79,8 +79,13 @@ jobs:
       - name: Test disk-backed Qwen audiobook job
         run: |
           mkdir -p /tmp/folio-qwen-job
-          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java tests/QwenJobTest.java
+          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java tests/QwenJobTest.java
           java -cp /tmp/folio-qwen-job app.folio.QwenJobTest
+      - name: Test word alignment mapping and timing persistence
+        run: |
+          mkdir -p /tmp/folio-word-timing
+          javac -encoding UTF-8 -d /tmp/folio-word-timing app/src/main/java/app/folio/WordTiming.java tests/WordTimingTest.java
+          java -cp /tmp/folio-word-timing app.folio.WordTimingTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

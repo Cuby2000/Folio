@@ -323,7 +323,7 @@ public class Narrator extends Service {
         if(!studio()||!Studio.installed(this)||loading||making||lines.isEmpty()||archive!=null)return;
         if(rendering()){if(!renderJob.recording.dir.equals(edition().dir))message("Another audiobook is generating. Stop it first or let it finish.");return;}
         Recording rec=edition();
-        QwenJob job=new QwenJob(rec,castPlan(),pos);
+        QwenJob job=new QwenJob(rec,castPlan(),pos);java.util.List<String> sourceLines=new java.util.ArrayList<>(lines);
         renderJob=job;lastRenderStatus="";neural.backgroundQwen=true;
         try{
             startForegroundService(new Intent(this,Narrator.class).setAction("render-started"));
@@ -338,7 +338,7 @@ public class Narrator extends Service {
                 job.scan();main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0)neural.generateCast(rec,index,job.parts.get(index),rec.speed).get();
+                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile()))neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
                     job.mark(index);main.post(()->renderProgress(job));
                 }
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
@@ -532,7 +532,7 @@ public class Narrator extends Service {
                     lock.acquire(300000L);
                 }
                 refresh();
-            },()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+            },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else if(archive!=null || speaker>=0){
             neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
                 archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,

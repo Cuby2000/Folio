@@ -228,12 +228,16 @@ final class Neural {
         for(short[] chunk:chunks){System.arraycopy(chunk,0,result,offset,chunk.length);offset+=chunk.length;}
         return new Recording.Clip(result,rate);
     }
-    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){
+    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){return generateCast(recording,index,parts,speed,null);}
+    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,String text){
         long ticket=Recording.epoch;
         return queue.submit(()->{
             if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
             if(!recording.part(index).isFile())throw new IOException("Audio was not saved");
-            if(recording.voice.startsWith("Character cast · Qwen"))recording.optimize(index,ticket);
+            if(recording.voice.startsWith("Character cast · Qwen")){
+                recording.optimize(index,ticket);
+                if(text!=null&&QwenAlignment.installed(context)&&!recording.timings(index).isFile())align(recording,index,text,recording.read(index),ticket);
+            }
             return null;
         });
     }
@@ -245,34 +249,42 @@ final class Neural {
         try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
+    private Recording.Clip align(Recording rec,int index,String text,Recording.Clip clip,long ticket)throws IOException{
+        if(clip!=null&&clip.words.length==0&&QwenAlignment.installed(context)){
+            clip.words=QwenAlignment.align(context,text,clip);rec.saveWords(index,clip.words,ticket);
+        }return clip;
+    }
     interface Source { Recording.Clip read(int i)throws IOException; }
+    interface WordListener {void word(int sentence,int start,int end);}
     void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
-                  int id,float speed,java.util.function.IntConsumer position,Runnable done,Runnable failed,Runnable warning){
+                  int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.voice.startsWith("Character cast · Qwen");
         stream(from,lines.size(),qwen,i->{
-            if(cast!=null)return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+            if(cast!=null){Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return qwen?align(rec,i,lines.get(i),clip,ticket):clip;}
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;
             clip=BreathGroup.narrate(this,rec,lines,i,id,speed,smoothing(rec),ticket,()->main.post(warning));
             try{rec.save(i,clip,ticket);}catch(IOException ex){main.post(warning);}
             return clip;
-        },position,done,failed);
+        },position,words,done,failed);
     }
     void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
         boolean qwen=!parts.isEmpty()&&parts.get(0).direction!=null;
-        stream(0,parts.size(),qwen,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,done,failed);
+        stream(0,parts.size(),qwen,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,boolean qwen,Source source,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    private void stream(int from,int end,boolean qwen,Source source,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed){
         stop();
         waiting=true;
         int request=generation;
         class Pump implements Runnable {
             final java.util.ArrayDeque<Recording.Clip> ready=new java.util.ArrayDeque<>();
             final java.util.ArrayDeque<Long> boundaries=new java.util.ArrayDeque<>();
+            final java.util.ArrayDeque<WordTiming[]> wordQueue=new java.util.ArrayDeque<>();
+            long sentenceStart;int lastWord=-1,lastSentence=-1;
             int next=from,current=from,offset,rate;
             long written,head,produced;
             boolean enoughToStart(){
@@ -317,12 +329,16 @@ final class Neural {
                         long raw=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
                         head+=(raw-head)&0xffffffffL;
                         while(!boundaries.isEmpty()&&head>=boundaries.peek()){
-                            boundaries.remove();
+                            sentenceStart=boundaries.remove();if(!wordQueue.isEmpty())wordQueue.remove();
                             if(++current==end){stop();done.run();return;}
                             position.accept(current);
                             if(generation!=request)return;
                             fill();
                         }
+                    }
+                    if(words!=null&&!wordQueue.isEmpty()){
+                        WordTiming word=WordTiming.at(wordQueue.peek(),head-sentenceStart);int a=word==null?0:word.start,b=word==null?0:word.end;
+                        if(a!=lastWord||current!=lastSentence){lastWord=a;lastSentence=current;words.word(current,a,b);}
                     }
                     if(ready.isEmpty()&&boundaries.isEmpty()){
                         if(broken)throw new IllegalStateException();
@@ -338,6 +354,7 @@ final class Neural {
                         int n=track.write(clip.pcm,offset,clip.pcm.length-offset,AudioTrack.WRITE_NON_BLOCKING);
                         if(n<0)throw new IllegalStateException();
                         if(n==0)break;
+                        if(offset==0)wordQueue.add(clip.words);
                         written+=n;offset+=n;
                         if(waiting){
                             waiting=false;track.play();position.accept(current);

@@ -1016,7 +1016,7 @@ public class Reader extends Activity {
     }
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
-        String[] items={"Use Qwen for this book","Generate full audiobook in background","Listen from saved reading position","Saved audio / export WAV","Stop background generation"};
+        String[] items={"Use Qwen for this book","Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model"};
         new FolioSheet.Builder(this).setTitle("Qwen · Audiobook")
             .setMessage("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. "+n.renderStatus())
             .setItems(items,(d,i)->{
@@ -1025,8 +1025,21 @@ public class Reader extends Activity {
                     if(!Studio.installed(this)){chooseQwen();return;}
                     if(!n.studio())n.useStudio(true);
                     if(i==1)n.startQwenRender();else listenNow();
-                }else if(i==3)audioLibrary();else n.stopQwenRender();
+                }else if(i==3)audioLibrary();else if(i==4)n.stopQwenRender();else installQwenAlignment();
             }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    boolean installingAlignment;
+    void installQwenAlignment(){
+        if(QwenAlignment.installed(this)){n.message("Word alignment is ready. Generate / optimize the audiobook to align existing audio.");return;}
+        if(installingAlignment)return;
+        new FolioSheet.Builder(this).setTitle("Offline word highlighting")
+            .setMessage("Download a separate 488 MB multilingual Parakeet speech recognition model. It analyzes generated audio locally to time words. Unmatched words are not highlighted.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,i)->{
+                installingAlignment=true;final Narrator target=n;
+                new Thread(()->{try{QwenAlignment.install(getApplicationContext(),pct->target.main.post(()->{if(!target.rendering()){target.lastRenderStatus="Word model download · "+pct+"%";target.refresh();}}));
+                    target.main.post(()->{installingAlignment=false;target.lastRenderStatus="Word alignment ready · generate / optimize audiobook";target.refresh();target.message(target.lastRenderStatus);});
+                }catch(Exception e){target.main.post(()->{installingAlignment=false;target.message("Word model download failed: "+e.getMessage());});}},"Folio alignment download").start();
+            }).show();
     }
     void chooseQwen(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;

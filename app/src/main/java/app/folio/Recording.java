@@ -20,6 +20,7 @@ final class Recording {
     static final class Clip {
         final short[] pcm;
         final int rate;
+        WordTiming[] words=new WordTiming[0];
         Clip(short[] pcm,int rate){this.pcm=pcm;this.rate=rate;}
     }
     static String key(String book,String voice,float speed,List<String> lines){
@@ -113,16 +114,21 @@ final class Recording {
         }
     }
     long pcmBytes(int index)throws IOException{File file=part(index);int frames=compressedFrames(file);return frames<0?file.length():2L*frames;}
+    File timings(int index){return new File(dir,index+".words");}
+    void saveWords(int index,WordTiming[] words,long ticket)throws IOException{
+        if(words.length==0)return;
+        synchronized(MUTEX){if(ticket==epoch&&part(index).isFile())WordTiming.write(timings(index),words);}
+    }
     Clip read(int index)throws IOException{
         synchronized(MUTEX){
             File file=part(index);if(!file.isFile())return null;
             if(hz==0)hz=new Recording(dir).hz;
             int frames=compressedFrames(file);
-            if(frames>=0){if(codec==null)throw new IOException("Compressed audio decoder unavailable");return codec.decode(file,hz,frames);}
+            if(frames>=0){if(codec==null)throw new IOException("Compressed audio decoder unavailable");Clip clip=codec.decode(file,hz,frames);clip.words=WordTiming.read(timings(index));return clip;}
             byte[] raw=Files.readAllBytes(file.toPath());
             if(raw.length==0 || raw.length%2!=0)throw new IOException("Incomplete audio");
             short[] pcm=new short[raw.length/2];ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-            return new Clip(pcm,hz);
+            Clip clip=new Clip(pcm,hz);clip.words=WordTiming.read(timings(index));return clip;
         }
     }
     void optimize(int index,long ticket)throws IOException{
