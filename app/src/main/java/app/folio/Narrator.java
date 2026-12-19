@@ -76,15 +76,20 @@ public class Narrator extends Service {
     private List<List<Cast.Part>> castParts;
     boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
     boolean studio(){return castEnabled()&&"es".equals(castLang())&&prefs.getBoolean("qwen."+id,false);}
-    void useStudio(boolean on){
+    boolean studioSingle(){return studio()&&prefs.getBoolean("qwen.single."+id,false);}
+    String studioLabel(){return studioSingle()?"Qwen · Single narrator":"Qwen · Character voices";}
+    void useStudio(boolean on){useStudio(on,false);}
+    void useStudio(boolean on,boolean single){
         if(id==null||archive!=null||making)return;
-        setCast(true,"es");
-        prefs.edit().putBoolean("qwen."+id,on).apply();
+        if(on&&studio()&&studioSingle()==single)return;
+        pause();
+        prefs.edit().putBoolean("cast.on."+id,true).putString("cast.lang."+id,"es")
+            .putBoolean("qwen."+id,on).putBoolean("qwen.single."+id,on&&single).apply();
         plannedLines=null;refresh();
     }
     List<List<Cast.Part>> castPlan(){
         String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=Cast.plan(lines,lang,pocketCastDemo());if(studio())Director.plan(castParts,0,72);plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studioSingle()?Director.singleNarrator(lines):Cast.plan(lines,lang,pocketCastDemo());if(studio())Director.plan(castParts,0,72);plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
@@ -132,7 +137,7 @@ public class Narrator extends Service {
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
             name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
-        if(studio())name="Character cast · Qwen ES v1";
+        if(studio())name=studioSingle()?"Single narrator · Qwen ES v1":"Character cast · Qwen ES v1";
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -390,7 +395,7 @@ public class Narrator extends Service {
                 .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
         }
         return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
-            .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?(castEnabled()?"Character cast":Ui.voice(speaker)):Ui.s(R.string.ui_saved_audio)))
+            .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?(studio()?studioLabel():castEnabled()?"Character cast":Ui.voice(speaker)):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
             .setSubText(rendering()?renderStatus():null)
             .addAction(R.drawable.notification_previous,Ui.s(R.string.ui_previous),command("previous"))

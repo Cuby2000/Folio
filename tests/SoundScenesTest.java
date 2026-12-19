@@ -16,15 +16,15 @@ public final class SoundScenesTest {
         check(pick(false,"The beach was deserted.").equals("ocean"),"beach");
         check(pick(false,"Caminaban por el bosque.").equals("forest"),"forest");
         check(pick(false,"Los grillos cantaban.").equals("pond"),"night");
-        check(pick(true,"Sintió una profunda tristeza.").equals("sad"),"sad music");
-        check(pick(true,"Celebraron con alegría.").equals("joy"),"joy music");
+        check(pick(true,"Sintió una profunda tristeza.").isEmpty(),"no classical music");
+        check(pick(true,"Celebraron con alegría.").isEmpty(),"no classical music for joy");
         check(pick(false,"He opened a book.").isEmpty(),"neutral silence");
         check(pick(true,"She turned the page.").isEmpty(),"neutral music silence");
         check(pick(false,"It was raining.","The rain stopped.").isEmpty(),"scene ends");
         check(pick(false,"Rain fell.","One.","Two.","Three.","Four.","Five.","Six.").isEmpty(),"stale cue expires");
         check(pick(false,"Rain fell.","They entered a cafe.").equals("cafe"),"recent scene priority");
         check(SoundScenes.choose(Arrays.asList("Neutral text.","Rain fell."),0,false)==null,"no future spoilers");
-        check(SoundScenes.TRACKS.length==12,"catalog size");
+        check(SoundScenes.TRACKS.length==7,"catalog size");
         for(SoundScenes.Track t:SoundScenes.TRACKS)check(t.source().startsWith("https://commons.wikimedia.org/wiki/File:")&&t.licenseUrl().startsWith("https://"),"credits");
         System.out.println("Sound scene checks passed");
     }

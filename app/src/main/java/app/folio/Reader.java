@@ -356,7 +356,7 @@ public class Reader extends Activity {
         if(qwenButton!=null){
             boolean source=n.id!=null&&n.archive==null&&!n.loading;
             qwenButton.setVisibility(source?View.VISIBLE:View.GONE);
-            qwenButton.setText(n.studio()?"Qwen · Audiobook options":"Qwen · Use or generate audiobook");
+            qwenButton.setText(n.studio()?n.studioLabel()+" · Audiobook":"Qwen · Use or generate audiobook");
             String render=n.renderStatus();qwenProgress.setVisibility(render.isEmpty()?View.GONE:View.VISIBLE);qwenProgress.setText(render);
         }
         translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
@@ -372,7 +372,7 @@ public class Reader extends Activity {
         if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Qwen audio buffer…","Preparando audio Qwen…","Se pregătește audio Qwen…","Préparation audio Qwen…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
-        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?"Qwen3-TTS · ES":n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
+        String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
@@ -1016,16 +1016,15 @@ public class Reader extends Activity {
     }
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
-        String[] items={"Use Qwen for this book","Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model"};
+        String[] items={"Qwen · Single narrator"+(n.studioSingle()?" ✓":""),"Qwen · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model"};
         new FolioSheet.Builder(this).setTitle("Qwen · Audiobook")
             .setMessage("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. "+n.renderStatus())
             .setItems(items,(d,i)->{
-                if(i==0){if(!n.studio())chooseQwen();else n.message("Qwen is selected for this book.");}
-                else if(i==1||i==2){
-                    if(!Studio.installed(this)){chooseQwen();return;}
-                    if(!n.studio())n.useStudio(true);
-                    if(i==1)n.startQwenRender();else listenNow();
-                }else if(i==3)audioLibrary();else if(i==4)n.stopQwenRender();else installQwenAlignment();
+                if(i==0||i==1)chooseQwenMode(i==0);
+                else if(i==2||i==3){
+                    if(!n.studio()||!Studio.installed(this)){chooseQwen();return;}
+                    if(i==2)n.startQwenRender();else listenNow();
+                }else if(i==4)audioLibrary();else if(i==5)n.stopQwenRender();else installQwenAlignment();
             }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     boolean installingAlignment;
@@ -1043,8 +1042,12 @@ public class Reader extends Activity {
     }
     void chooseQwen(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
+        new FolioSheet.Builder(this).setTitle("Qwen narration mode").setItems(new String[]{"Single narrator · one voice throughout","Character voices · different speakers"},(d,i)->chooseQwenMode(i==0)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void chooseQwenMode(boolean single){
+        if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
         final Narrator target=n;final String book=n.id;
-        if(Studio.installed(this)){if(!target.studio())target.useStudio(true);target.message("Qwen selected. Play or generate the full audiobook from the Qwen menu.");return;}
+        if(Studio.installed(this)){target.useStudio(true,single);target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}
         new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.82 GB")
             .setMessage("Expressive offline Spanish voices. Download once using Wi-Fi. Audio is buffered before playback; generation can be slower than listening.")
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->{
@@ -1054,7 +1057,7 @@ public class Reader extends Activity {
                     try{
                         Studio.install(target.getApplicationContext(),pct->target.main.post(()->{target.castStatus="Qwen · "+pct+"%";target.refresh();}));
                         target.main.post(()->{target.castDownloading=false;target.castStatus="";
-                            if(book.equals(target.id)&&!target.making&&target.archive==null)target.useStudio(true);
+                            if(book.equals(target.id)&&!target.making&&target.archive==null)target.useStudio(true,single);
                             target.refresh();target.message("Qwen downloaded. Select it from Voice to listen.");});
                     }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen download: "+e.getMessage());});}
                 },"Qwen download").start();

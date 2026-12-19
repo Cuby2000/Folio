@@ -25,18 +25,13 @@ final class SoundScenes {
         new Track("ocean","Ocean waves","Olas del mar","Oceanwavescrushing.ogg","Luftrum","CC BY 3.0",false,"ocean|sea|sea shore|seashore|beach|waves crashed|waves lapped|shoreline|oceano|mar|playa|orilla del mar|olas|costa"),
         new Track("wind","Howling wind","Viento","Howling_wind.ogg","Tvabutzku1234","CC0",false,"howling wind|wind howled|gale|wind whistled|viento aullaba|viento silbaba|vendaval|rafagas"),
         new Track("pond","Night pond","Estanque nocturno","Nature_sounds_ambience_in_a_Dordogne_pond.ogg","Glaneur de sons","CC BY 3.0",false,"crickets|frogs croak(?:ed|ing)?|pond at dusk|grillos|ranas croaban|estanque al anochecer"),
-        new Track("calm","Satie · Gymnopédie No. 1","Satie · Gymnopédie n.º 1","Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg","Robin Alciatore","Public domain",true,"peaceful|serene|quietly|calm|at peace|tranquil[oa]s?|seren[oa]s?|en paz|calma"),
-        new Track("reflect","Bach · Goldberg Aria","Bach · Aria Goldberg","Goldberg_Variations_01_Aria.ogg","Kimiko Ishizaka / Open Goldberg Variations","CC0",true,"remembered|memories|nostalgia|reflection|recalled|recordo|recordaba|recuerdos|reflexion|nostalgia"),
-        new Track("joy","Bach · Goldberg Variation 1","Bach · Variación Goldberg 1","Goldberg_Variations_02_Variatio_1_a_1_Clav.ogg","Kimiko Ishizaka / Open Goldberg Variations","CC0",true,"celebrat(?:ed|ion|ing)|joyful|happiness|laughed|delighted|alegria|celebracion|celebraron|felicidad|riendo|rio"),
-        new Track("sad","Bach · Goldberg Variation 25","Bach · Variación Goldberg 25","Goldberg_Variations_26_Variatio_25_a_2_Clav.ogg","Kimiko Ishizaka / Open Goldberg Variations","CC0",true,"grief|sorrow|wept|heartbroken|mourn(?:ed|ing)|tristeza|dolor profundo|lloro|lloraba|duelo"),
-        new Track("tender","Chopin · Nocturne Op. 9 No. 2","Chopin · Nocturno op. 9 n.º 2","Chopin_Nocturne_No._2_in_E_Flat_Major,_Op._9.ogg","Peter Johnston / Musopen","CC0",true,"tenderness|romantic|embraced|kissed|affection|ternura|romantic[oa]|abrazaron|besaron|carino")
     };
     static String normalized(String s){
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
     }
     /** Recent sentences carry more weight; no preview of future events. */
     static Track choose(List<String> lines,int pos,boolean music){
-        if(lines.isEmpty()||pos<0||pos>=lines.size())return null;
+        if(music||lines.isEmpty()||pos<0||pos>=lines.size())return null;
         Track best=null;int bestScore=0;
         for(Track t:TRACKS){
             if(t.music!=music)continue;

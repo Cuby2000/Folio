@@ -42,8 +42,8 @@ final class ReadingTools {
         TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
         heading(panel,Ui.s(R.string.ui_playback));
         boolean es=Ui.locale().getLanguage().equals("es");
-        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false)||p.getBoolean(Soundscape.MUSIC,false);
-        button(panel,(es?"Ambiente y música":"Background sound & music")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
+        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false);
+        button(panel,(es?"Sonidos del entorno":"Background sounds")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
         heading(panel,Ui.s(R.string.ui_reading));
@@ -65,8 +65,6 @@ final class ReadingTools {
         r.pad(info,12,10);panel.addView(info,-1,-2);
         soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
         soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
-        soundToggle(panel,es?"Música clásica":"Contextual classical music",Soundscape.MUSIC);
-        soundVolume(panel,es?"Volumen de la música":"Music volume",Soundscape.MUSIC_VOLUME);
         TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
         r.pad(note,12,8);panel.addView(note,-1,-2);
         button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
@@ -78,7 +76,7 @@ final class ReadingTools {
             new FolioSheet.Builder(r).setTitle(es?"Créditos":"Recording credits").setView(credits)
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();
         });
-        new FolioSheet.Builder(r).setTitle(es?"Ambiente y música":"Background sound & music").setView(scroll)
+        new FolioSheet.Builder(r).setTitle(es?"Sonidos del entorno":"Background sounds").setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     void soundToggle(LinearLayout panel,String title,String key){

@@ -32,6 +32,11 @@ final class Director {
     }
     private static final String[] VOICES={"serena","vivian","sohee","ono_anna","vivian","eric","ryan","aiden","uncle_fu","dylan"};
     static String speaker(int id){return id==230?"vivian":VOICES[id-210];}
+    static List<List<Cast.Part>> singleNarrator(List<String> lines){
+        List<List<Cast.Part>> result=new ArrayList<>();
+        for(String line:lines)result.add(Collections.singletonList(new Cast.Part(line,"Narrator",Cast.narrator("es"),1f,1f)));
+        return result;
+    }
     static int seed(String text){return text.hashCode() & 0x7fffffff;}
     static String instruction(int first,int second,int strength,String personality,String emphasis){
         if(strength==0)first=1;

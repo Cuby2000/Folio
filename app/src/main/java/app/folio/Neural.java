@@ -234,7 +234,7 @@ final class Neural {
         return queue.submit(()->{
             if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
             if(!recording.part(index).isFile())throw new IOException("Audio was not saved");
-            if(recording.voice.startsWith("Character cast · Qwen")){
+            if(recording.isQwen()){
                 recording.optimize(index,ticket);
                 if(text!=null&&QwenAlignment.installed(context)&&!recording.timings(index).isFile())align(recording,index,text,recording.read(index),ticket);
             }
@@ -259,7 +259,7 @@ final class Neural {
     void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
                   int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
-        boolean qwen=cast!=null&&rec.voice.startsWith("Character cast · Qwen");
+        boolean qwen=cast!=null&&rec.isQwen();
         stream(from,lines.size(),qwen,i->{
             if(cast!=null){Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return qwen?align(rec,i,lines.get(i),clip,ticket):clip;}
             Recording.Clip clip=rec.read(i);

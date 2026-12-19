@@ -14,38 +14,37 @@ import java.util.concurrent.*;
 
 /** Optional local playback-only layers. Narration and exported recordings stay untouched. */
 final class Soundscape implements AutoCloseable {
-    static final String AMBIENCE="soundscape.ambience", MUSIC="soundscape.music";
-    static final String AMBIENCE_VOLUME="soundscape.ambience.volume", MUSIC_VOLUME="soundscape.music.volume";
+    static final String AMBIENCE="soundscape.ambience";
+    static final String AMBIENCE_VOLUME="soundscape.ambience.volume";
     private final Handler main;
     private final SharedPreferences prefs;
     private final File folder;
     private final ExecutorService downloads=Executors.newFixedThreadPool(2);
     private final Set<String> pending=new HashSet<>();
     private final Map<String,Long> retryAfter=new HashMap<>();
-    private volatile boolean closed, ambienceAllowed, musicAllowed;
-    private final Layer ambience=new Layer(false), music=new Layer(true);
+    private volatile boolean closed, ambienceAllowed;
+    private final Layer ambience=new Layer();
 
     Soundscape(Context context,Handler main,SharedPreferences prefs){
         this.main=main;this.prefs=prefs;
         folder=new File(context.getFilesDir(),"soundscape-v1");
+        prefs.edit().remove("soundscape.music").remove("soundscape.music.volume").apply();
+        for(String id:new String[]{"calm","reflect","joy","sad","tender"}){new File(folder,id+".ogg").delete();new File(folder,id+".part").delete();}
     }
     void update(List<String> lines,int position,boolean playing){
         if(closed)return;
         ambienceAllowed=playing&&prefs.getBoolean(AMBIENCE,false);
-        musicAllowed=playing&&prefs.getBoolean(MUSIC,false);
         if(ambienceAllowed)ambience.select(SoundScenes.choose(lines,position,false));
         else ambience.stop();
-        if(musicAllowed)music.select(SoundScenes.choose(lines,position,true));
-        else music.stop();
     }
     void stop(){
-        ambienceAllowed=false;musicAllowed=false;
-        ambience.stop();music.stop();
+        ambienceAllowed=false;
+        ambience.stop();
     }
     @Override public void close(){
         closed=true;stop();downloads.shutdownNow();
     }
-    private boolean allowed(boolean isMusic){return !closed&&(isMusic?musicAllowed:ambienceAllowed);}
+    private boolean allowed(){return !closed&&ambienceAllowed;}
     private File file(SoundScenes.Track t){return new File(folder,t.id+".ogg");}
     private static boolean valid(File f){
         if(!f.isFile()||f.length()<64||f.length()>32L*1024*1024)return false;
@@ -61,7 +60,7 @@ final class Soundscape implements AutoCloseable {
             boolean success=false;
             File target=file(t),temp=new File(folder,t.id+".part");
             try{
-                if(!allowed(t.music))throw new InterruptedIOException();
+                if(!allowed())throw new InterruptedIOException();
                 if(!folder.isDirectory()&&!folder.mkdirs()&&!folder.isDirectory())throw new IOException("Cannot create sound cache");
                 if(!valid(target)){
                     URL url=new URL("https://commons.wikimedia.org/wiki/Special:FilePath/"+Uri.encode(t.file));
@@ -87,7 +86,7 @@ final class Soundscape implements AutoCloseable {
                             try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
                                 byte[] buffer=new byte[32768];int n;
                                 while((n=in.read(buffer))!=-1){
-                                    if(!allowed(t.music)||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                                    if(!allowed()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                                     total+=n;if(total>32L*1024*1024)throw new IOException("Audio too large");
                                     out.write(buffer,0,n);
                                 }
@@ -106,23 +105,21 @@ final class Soundscape implements AutoCloseable {
             main.post(()->{
                 pending.remove(t.id);
                 if(closed)return;
-                if(!ok&&allowed(t.music))retryAfter.put(t.id,SystemClock.elapsedRealtime()+60000);
-                Layer l=t.music?music:ambience;
-                if(ok&&allowed(t.music)&&l.wanted==t)l.select(t);
+                if(!ok&&allowed())retryAfter.put(t.id,SystemClock.elapsedRealtime()+60000);
+                Layer l=ambience;
+                if(ok&&allowed()&&l.wanted==t)l.select(t);
             });
         });
     }
     private final class Layer {
-        final boolean isMusic;
         SoundScenes.Track wanted,active;
         MediaPlayer player;
         boolean prepared;
         float volume;
         int generation;
-        Layer(boolean music){isMusic=music;}
         float targetVolume(){
-            int percent=prefs.getInt(isMusic?MUSIC_VOLUME:AMBIENCE_VOLUME,40);
-            return Math.max(0,Math.min(100,percent))/100f*(isMusic?.16f:.24f);
+            int percent=prefs.getInt(AMBIENCE_VOLUME,40);
+            return Math.max(0,Math.min(100,percent))/100f*.24f;
         }
         void select(SoundScenes.Track track){
             wanted=track;
@@ -137,7 +134,7 @@ final class Soundscape implements AutoCloseable {
             }else startWanted();
         }
         void startWanted(){
-            if(!allowed(isMusic)||wanted==null||!valid(file(wanted)))return;
+            if(!allowed()||wanted==null||!valid(file(wanted)))return;
             final SoundScenes.Track track=wanted;
             final MediaPlayer p=new MediaPlayer();
             player=p;active=track;prepared=false;volume=0;
@@ -148,7 +145,7 @@ final class Soundscape implements AutoCloseable {
                 p.setLooping(true);p.setVolume(0,0);
                 p.setOnPreparedListener(m->{
                     if(player!=m)return;
-                    if(!allowed(isMusic)||wanted!=track){release();startWanted();return;}
+                    if(!allowed()||wanted!=track){release();startWanted();return;}
                     try{prepared=true;m.start();fade(targetVolume(),false);}
                     catch(RuntimeException e){release();}
                 });

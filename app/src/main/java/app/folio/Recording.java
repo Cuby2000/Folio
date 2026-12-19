@@ -17,6 +17,7 @@ final class Recording {
     interface Codec {boolean encode(File dest,Clip clip)throws IOException;Clip decode(File source,int rate,int frames)throws IOException;}
     static volatile Codec codec;
     static final int MAGIC=0x464F5031;
+    boolean isQwen(){return voice.startsWith("Character cast · Qwen")||voice.startsWith("Single narrator · Qwen");}
     static final class Clip {
         final short[] pcm;
         final int rate;
@@ -91,7 +92,7 @@ final class Recording {
             if(dir.getUsableSpace()<32L*1024*1024+clip.pcm.length*2L)throw new IOException("Storage low");
             File temp=new File(dir,"writing.tmp");
             try{
-                if(voice.startsWith("Character cast · Qwen")&&codec!=null&&codec.encode(temp,clip)){
+                if(isQwen()&&codec!=null&&codec.encode(temp,clip)){
                     Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);return;
                 }
                 try(FileOutputStream out=new FileOutputStream(temp)){

@@ -143,7 +143,6 @@ final class CastLab extends FolioScreen {
         TextView soundHelp=r.label(words("Optional background sound · downloads as needed; demo settings are separate from books.","Sonido de fondo opcional · descarga según el contexto; ajustes separados de los libros."),13,MUTED,false);
         r.pad(soundHelp,3,8);contents.addView(soundHelp);
         soundToggle(contents,words("Contextual ambience","Sonidos del entorno"),Soundscape.AMBIENCE);
-        soundToggle(contents,words("Classical music","Música clásica"),Soundscape.MUSIC);
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
         status=r.label("",14,MUTED,true);r.pad(status,4,12);root.addView(status);
