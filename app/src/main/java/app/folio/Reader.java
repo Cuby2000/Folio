@@ -90,7 +90,7 @@ public class Reader extends Activity {
     boolean bookPages(){return readingMode()!=0;}
     boolean twoPages(){return readingMode()==2;}
     String layoutName(){return new String[]{"Infinite scroll","Single page","Open book · two pages"}[readingMode()];}
-    TextView counter,percent,voice,speed,current,follow;
+    TextView counter,percent,voice,speed,current,follow,qwenButton,qwenProgress;
     SeekBar bar;
     String shown;
     int page=-1,selected=-1;
@@ -217,6 +217,8 @@ public class Reader extends Activity {
         voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
+        qwenButton=actionButton("Qwen · Audiobook",this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
+        qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
@@ -351,6 +353,12 @@ public class Reader extends Activity {
         if(shelf!=null && shelf.isShowing())shelf.update();
         playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
         if(showingHome&&home!=null)home.refresh();
+        if(qwenButton!=null){
+            boolean source=n.id!=null&&n.archive==null&&!n.loading;
+            qwenButton.setVisibility(source?View.VISIBLE:View.GONE);
+            qwenButton.setText(n.studio()?"Qwen · Audiobook options":"Qwen · Use or generate audiobook");
+            String render=n.renderStatus();qwenProgress.setVisibility(render.isEmpty()?View.GONE:View.VISIBLE);qwenProgress.setText(render);
+        }
         translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -559,7 +567,7 @@ public class Reader extends Activity {
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);}
+        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
         if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
@@ -1006,10 +1014,24 @@ public class Reader extends Activity {
                 else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    void qwenBookMenu(){
+        if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
+        String[] items={"Use Qwen for this book","Generate full audiobook in background","Listen from saved reading position","Saved audio / export WAV","Stop background generation"};
+        new FolioSheet.Builder(this).setTitle("Qwen · Audiobook")
+            .setMessage("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. "+n.renderStatus())
+            .setItems(items,(d,i)->{
+                if(i==0){if(!n.studio())chooseQwen();else n.message("Qwen is selected for this book.");}
+                else if(i==1||i==2){
+                    if(!Studio.installed(this)){chooseQwen();return;}
+                    if(!n.studio())n.useStudio(true);
+                    if(i==1)n.startQwenRender();else listenNow();
+                }else if(i==3)audioLibrary();else n.stopQwenRender();
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
     void chooseQwen(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
         final Narrator target=n;final String book=n.id;
-        if(Studio.installed(this)){target.useStudio(true);target.message("Qwen enabled · preparing audio before playback");return;}
+        if(Studio.installed(this)){if(!target.studio())target.useStudio(true);target.message("Qwen selected. Play or generate the full audiobook from the Qwen menu.");return;}
         new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.82 GB")
             .setMessage("Expressive offline Spanish voices. Download once using Wi-Fi. Audio is buffered before playback; generation can be slower than listening.")
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->{

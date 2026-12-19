@@ -51,6 +51,7 @@ final class AudioLibrary extends FolioScreen {
         make=r.chip(Ui.s(R.string.ui_make_full_audiobook),()->{
             if(running){cancelJob();return;}
             if(n.archive!=null){dismiss();n.open(original(n.archive));return;}
+            if(n.studio()){dismiss();n.startQwenRender();return;}
             confirm();
         });
         make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
@@ -97,6 +98,7 @@ final class AudioLibrary extends FolioScreen {
                 make.setEnabled(true);
                 if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?Ui.s(R.string.ui_open_source_book):Ui.s(R.string.ui_open_sample_book));
                 else if(count==target.total){make.setText(Ui.s(R.string.ui_audiobook_complete));make.setEnabled(false);}
+                else if(n.studio())make.setText("Generate audiobook in background");
                 else make.setText(count==0?Ui.s(R.string.ui_make_full_audiobook):Ui.s(R.string.ui_generate_remaining_audio));
             });
         });

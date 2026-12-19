@@ -161,7 +161,9 @@ public class Narrator extends Service {
     MediaSession session;
     AudioManager audio;
     AudioFocusRequest focus;
-    PowerManager.WakeLock lock;
+    PowerManager.WakeLock lock,renderLock;
+    QwenJob renderJob;
+    String lastRenderStatus="";
     final BroadcastReceiver noisy=new BroadcastReceiver(){
         public void onReceive(Context c,Intent i){pause();if(previewFinished!=null)previewFinished.run();}
     };
@@ -179,6 +181,8 @@ public class Narrator extends Service {
         audio=getSystemService(AudioManager.class);
         lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:reading");
         lock.setReferenceCounted(false);
+        renderLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:Qwen render");
+        renderLock.setReferenceCounted(false);
         AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setOnAudioFocusChangeListener(change->{if(change<0){pause();if(previewFinished!=null)previewFinished.run();}},main).build();
@@ -300,6 +304,71 @@ public class Narrator extends Service {
             });}
         });
     }
+    boolean rendering(){return renderJob!=null;}
+    String renderStatus(){
+        QwenJob job=renderJob;
+        if(job==null)return lastRenderStatus;
+        return (job.canceled?"Stopping after this sentence · ":"Generating · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved";
+    }
+    void promoteForeground(){
+        if(Build.VERSION.SDK_INT>=29){
+            int type=playing?android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK:0;
+            if(rendering())type|=Build.VERSION.SDK_INT>=35?android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING:android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            if(type==0)type=android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            startForeground(1,notification(),type);
+        }else startForeground(1,notification());
+    }
+    void startQwenRender(){
+        if(!studio()||!Studio.installed(this)||loading||making||lines.isEmpty()||archive!=null)return;
+        if(rendering()){if(!renderJob.recording.dir.equals(edition().dir))message("Another audiobook is generating. Stop it first or let it finish.");return;}
+        Recording rec=edition();
+        QwenJob job=new QwenJob(rec,castPlan(),pos);
+        renderJob=job;lastRenderStatus="";neural.backgroundQwen=true;
+        try{
+            startForegroundService(new Intent(this,Narrator.class).setAction("render-started"));
+            promoteForeground();renderLock.acquire();
+        }catch(RuntimeException e){
+            renderJob=null;neural.backgroundQwen=false;lastRenderStatus="Could not start background generation";message(lastRenderStatus);refresh();return;
+        }
+        refresh();
+        new Thread(()->{
+            String failure=null;
+            try{
+                job.scan();main.post(()->renderProgress(job));
+                for(int k=0;k<rec.total&&!job.canceled;k++){
+                    int index=QwenJob.index(job.from,k,rec.total);
+                    if(!rec.part(index).isFile())neural.generateCast(rec,index,job.parts.get(index),rec.speed).get();
+                    job.mark(index);main.post(()->renderProgress(job));
+                }
+            }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
+            String result=failure;main.post(()->finishRender(job,result));
+        },"Folio full Qwen audiobook").start();
+    }
+    void renderProgress(QwenJob job){
+        if(renderJob!=job)return;
+        getSystemService(NotificationManager.class).notify(1,notification());refresh();
+    }
+    void stopQwenRender(){
+        if(renderJob==null)return;
+        renderJob.canceled=true;renderProgress(renderJob);
+    }
+    void finishRender(QwenJob job,String error){
+        if(renderJob!=job)return;
+        renderJob=null;neural.backgroundQwen=false;
+        if(renderLock.isHeld())renderLock.release();
+        lastRenderStatus=(job.canceled?"Generation stopped · ":error!=null?"Generation interrupted · ":"Audiobook generated · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences saved";
+        if(error!=null&&!job.canceled)lastRenderStatus+=" · "+error;
+        if(playing){promoteForeground();}else{sessionStarted=false;session.setActive(false);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+        refresh();message(lastRenderStatus);
+    }
+    @Override public void onTimeout(int startId,int fgsType){
+        if(renderJob!=null){
+            QwenJob job=renderJob;job.canceled=true;renderJob=null;neural.backgroundQwen=false;
+            if(renderLock.isHeld())renderLock.release();
+            lastRenderStatus="Android background time limit reached · audio saved. Open Folio to resume.";
+        }
+        pause();neural.stop();finishSession();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();refresh();
+    }
     void metadata(){
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST,"Folio").build());
@@ -311,16 +380,25 @@ public class Narrator extends Service {
     Notification notification(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
+        if(rendering()&&!playing){
+            QwenJob job=renderJob;
+            return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
+                .setContentTitle("Folio · generating audiobook").setContentText(renderStatus())
+                .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
+                .setProgress(job.recording.total,job.completed,false)
+                .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
+        }
         return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?(castEnabled()?"Character cast":Ui.voice(speaker)):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
+            .setSubText(rendering()?renderStatus():null)
             .addAction(R.drawable.notification_previous,Ui.s(R.string.ui_previous),command("previous"))
             .addAction(playing?R.drawable.notification_pause:R.drawable.notification_play,
                 playing?Ui.s(R.string.ui_pause):Ui.s(R.string.ui_play),command(playing?"pause":"play"))
             .addAction(R.drawable.notification_next,Ui.s(R.string.ui_next),command("next"))
             .addAction(R.drawable.notification_stop,Ui.s(R.string.ui_stop),command("stop"))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
-            .setOngoing(playing).build();
+            .setOngoing(playing||rendering()).build();
     }
     private boolean narratorDownloading;
     private void downloadNarrator(){
@@ -362,25 +440,28 @@ public class Narrator extends Service {
         playbackFailure="";playing=true;sessionStarted=true;
         session.setActive(true);
         state();
-        startForeground(1,notification());
+        promoteForeground();
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
             pause();message(Ui.s(R.string.ui_audio_is_currently_in_use));return;
         }
         prefs.edit().putBoolean("active",true).apply();
         checkpoint(false);
+        if(studio()&&!rendering())startQwenRender();
         speak();
     }
     public int onStartCommand(Intent i,int flags,int startId){
-        if(i==null && !prefs.getBoolean("active",false)){stopSelf();return START_NOT_STICKY;}
+        if(i==null && !prefs.getBoolean("active",false)&&!rendering()){stopSelf();return START_NOT_STICKY;}
         String action=i==null?"resume":i.getAction();
-        if("stop".equals(action)){pause();finishSession();stopSelf();return START_NOT_STICKY;}
+        if("render-started".equals(action))return START_NOT_STICKY;
+        if("render-stop".equals(action)){stopQwenRender();return START_NOT_STICKY;}
+        if("stop".equals(action)){pause();finishSession();if(!rendering())stopSelf();return START_NOT_STICKY;}
         if("pause".equals(action))pause();
         if("resume".equals(action) || "play".equals(action)){
             if(loading)autoPlay=true;else play();
         }
         if("previous".equals(action))seek(pos-1);
         if("next".equals(action))seek(pos+1);
-        if(!sessionStarted && !autoPlay && !phonePending)stopSelf(startId);
+        if(!sessionStarted && !autoPlay && !phonePending&&!rendering())stopSelf(startId);
         return playing||autoPlay?START_STICKY:START_NOT_STICKY;
     }
     public void onTaskRemoved(Intent root){
@@ -389,6 +470,7 @@ public class Narrator extends Service {
     }
     void finishSession(){
         main.removeCallbacks(expire);
+        if(rendering()){sessionStarted=false;session.setActive(false);promoteForeground();return;}
         if(!sessionStarted)return;
         sessionStarted=false;
         session.setActive(false);
@@ -416,9 +498,12 @@ public class Narrator extends Service {
             audio.abandonAudioFocusRequest(focus);
             state();
             checkpoint(false);
-            stopForeground(STOP_FOREGROUND_DETACH);
-            getSystemService(NotificationManager.class).notify(1,notification());
-            main.postDelayed(expire,20*60*1000L);
+            if(rendering())promoteForeground();
+            else{
+                stopForeground(STOP_FOREGROUND_DETACH);
+                getSystemService(NotificationManager.class).notify(1,notification());
+                main.postDelayed(expire,20*60*1000L);
+            }
         }
         refresh();
     }
@@ -508,6 +593,9 @@ public class Narrator extends Service {
         main.removeCallbacks(sleep);
         loadCount++;
         update=null;
+        if(renderJob!=null){renderJob.canceled=true;renderJob=null;}
+        neural.backgroundQwen=false;
+        if(renderLock.isHeld())renderLock.release();
         pause();
         finishSession();
         if(soundscape!=null)soundscape.close();

@@ -24,6 +24,7 @@ final class Neural {
     private final Handler main;
     private final Context context;
     private volatile int generation;
+    volatile boolean backgroundQwen;
     private OfflineTts model;
     private String accent;
     private String cacheKey;
@@ -231,6 +232,7 @@ final class Neural {
         long ticket=Recording.epoch;
         return queue.submit(()->{
             if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
+            if(!recording.part(index).isFile())throw new IOException("Audio was not saved");
             return null;
         });
     }
@@ -367,10 +369,10 @@ final class Neural {
         return clip;
     }
     void stop(){
-        generation++;waiting=false;Studio.stop();
+        generation++;waiting=false;if(!backgroundQwen)Studio.stop();
         if(track!=null){track.release();track=null;}
     }
-    void close(){stop();queue.execute(this::unload);}
+    void close(){stop();if(!backgroundQwen)queue.execute(this::unload);}
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                Runnable started,Runnable done,Runnable failed,Runnable warning){
         speakInternal(recording,index,archived,text,next,id,speed,null,null,started,done,failed,warning);

@@ -17,7 +17,9 @@ final class HomeScreen extends LinearLayout {
     TextView book,position,continueButton,listenButton,downloadButton,downloadSummary;
     FrameLayout cover;
     String coverId="";
-    LinearLayout mini;
+    LinearLayout mini,recentBooks;
+    TextView renderStatus,renderStop;
+    String recentSignature="";
     TextView miniTitle,miniPlay;
     private String previousTitle="",previousProgress="";
     HomeScreen(Reader r){
@@ -40,6 +42,16 @@ final class HomeScreen extends LinearLayout {
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
         space(content,16);
+        LinearLayout generation=r.box(true);GlassUI.raised(r,generation,18);r.pad(generation,12,10);content.addView(generation,-1,-2);
+        generation.addView(r.label("Audiobook generation",18,INK,true));
+        renderStatus=r.label("No active generation",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus,-1,-2);
+        renderStop=r.actionButton("Stop generation",()->{if(r.n!=null)r.n.stopQwenRender();},false);generation.addView(renderStop,-1,-2);renderStop.setVisibility(View.GONE);
+        space(content,16);
+        content.addView(r.actionButton("My library",r::library,true),-1,-2);
+        recentBooks=r.box(true);content.addView(recentBooks,-1,-2);
+        content.addView(r.actionButton("Saved audiobooks",r::audioLibrary,false),-1,-2);
+        content.addView(r.actionButton("Discover books",r::catalog,false),-1,-2);
+        space(content,12);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
         content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
@@ -68,6 +80,7 @@ final class HomeScreen extends LinearLayout {
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
         continueButton.setEnabled(ready);listenButton.setEnabled(ready);
+        if(r.n!=null){String status=r.n.renderStatus();renderStatus.setText(status.isEmpty()?"No active generation":status);renderStop.setVisibility(r.n.rendering()?View.VISIBLE:View.GONE);if(ready)refreshRecent();}
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
         if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(CoverArt.saved(r,coverId),new FrameLayout.LayoutParams(-1,-1));}
@@ -77,6 +90,23 @@ final class HomeScreen extends LinearLayout {
         if(r.n.playing)progress+=" · "+tr("Playing","Reproduciendo","Redare","Lecture en cours");
         if(!title.equals(previousTitle)){book.setText(title);previousTitle=title;}
         if(!progress.equals(previousProgress)){position.setText(progress);previousProgress=progress;}
+    }
+    private void refreshRecent(){
+        java.util.ArrayList<String> ids=new java.util.ArrayList<>(r.n.books.getAll().keySet());
+        ids.removeIf(id->Cast.demo(id)||r.n.prefs.getLong("recent."+id,0)==0);
+        ids.sort(java.util.Comparator.comparingLong((String id)->r.n.prefs.getLong("recent."+id,0)).reversed());
+        if(ids.size()>6)ids.subList(6,ids.size()).clear();
+        StringBuilder signature=new StringBuilder();
+        for(String id:ids)signature.append(id).append(r.n.books.getString(id,"")).append(r.n.prefs.getInt(id,0)).append(r.n.prefs.getInt("count."+id,0)).append('|');
+        if(signature.toString().equals(recentSignature))return;recentSignature=signature.toString();recentBooks.removeAllViews();
+        if(ids.isEmpty())return;
+        TextView heading=r.label("Recent books",17,INK,true);r.pad(heading,2,12);recentBooks.addView(heading);
+        for(String id:ids){
+            int count=r.n.prefs.getInt("count."+id,0),pos=r.n.prefs.getInt(id,0);
+            String progress=count>1?Math.round(100f*pos/(count-1))+"% · sentence "+(pos+1):"Not started";
+            recentBooks.addView(r.actionButton(r.n.books.getString(id,"Book")+"\n"+progress,()->{r.openReader();r.n.open(id);},false),-1,-2);
+            space(recentBooks,6);
+        }
     }
     private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
 }

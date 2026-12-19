@@ -76,6 +76,11 @@ jobs:
           mkdir -p /tmp/folio-qwen-buffer
           javac -encoding UTF-8 -d /tmp/folio-qwen-buffer app/src/main/java/app/folio/QwenBuffer.java tests/QwenBufferTest.java
           java -cp /tmp/folio-qwen-buffer app.folio.QwenBufferTest
+      - name: Test disk-backed Qwen audiobook job
+        run: |
+          mkdir -p /tmp/folio-qwen-job
+          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java tests/QwenJobTest.java
+          java -cp /tmp/folio-qwen-job app.folio.QwenJobTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets
@@ -111,4 +116,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Combined Reader Preview" --notes "Chapter navigation, Spanish expressive voices, character demo, and optional contextual music and ambience. Includes the existing reader features on main. Separate preview application ID; install alongside original Folio, with separate storage."
+          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Studio · Background Audiobooks" --notes "Qwen book controls, disk-backed full audiobook generation independent of playback, background progress notification, home library shortcuts, and resume from saved audio. Android device testing is still required. Update the existing Folio Studio preview only if Android accepts the signature; do not uninstall to force an update."
