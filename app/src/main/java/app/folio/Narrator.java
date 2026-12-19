@@ -174,6 +174,7 @@ public class Narrator extends Service {
         prefs=getSharedPreferences("state",0);
         soundscape=new Soundscape(this,main,prefs);
         books=getSharedPreferences("books",0);
+        Recording.codec=new OpusStorage(this);
         neural=new Neural(this,main);
         speaker=prefs.getInt("neuralVoice",Ui.preferredVoice());
         if(speaker>=0 && VoicePacks.installed(getNoBackupFilesDir(),speaker))neural.warm(speaker);
@@ -337,7 +338,7 @@ public class Narrator extends Service {
                 job.scan();main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(!rec.part(index).isFile())neural.generateCast(rec,index,job.parts.get(index),rec.speed).get();
+                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0)neural.generateCast(rec,index,job.parts.get(index),rec.speed).get();
                     job.mark(index);main.post(()->renderProgress(job));
                 }
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}

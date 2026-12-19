@@ -19,7 +19,7 @@ final class QwenJob {
     static int index(int from,int offset,int total){return (from+offset)%total;}
     void scan(){for(int i:recording.indices())if(i>=0&&i<recording.total)mark(i);}
     void mark(int index){
-        long length=recording.part(index).length();
+        long length;try{length=recording.pcmBytes(index);}catch(java.io.IOException e){return;}
         if(length>0&&!counted[index]){counted[index]=true;completed++;bytes+=length;}
     }
     static String duration(long bytes){

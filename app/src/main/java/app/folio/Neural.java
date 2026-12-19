@@ -233,6 +233,7 @@ final class Neural {
         return queue.submit(()->{
             if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
             if(!recording.part(index).isFile())throw new IOException("Audio was not saved");
+            if(recording.voice.startsWith("Character cast · Qwen"))recording.optimize(index,ticket);
             return null;
         });
     }

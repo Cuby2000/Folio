@@ -14,6 +14,9 @@ final class Recording {
     final float speed;
     final int total;
     volatile int hz;
+    interface Codec {boolean encode(File dest,Clip clip)throws IOException;Clip decode(File source,int rate,int frames)throws IOException;}
+    static volatile Codec codec;
+    static final int MAGIC=0x464F5031;
     static final class Clip {
         final short[] pcm;
         final int rate;
@@ -87,6 +90,9 @@ final class Recording {
             if(dir.getUsableSpace()<32L*1024*1024+clip.pcm.length*2L)throw new IOException("Storage low");
             File temp=new File(dir,"writing.tmp");
             try{
+                if(voice.startsWith("Character cast · Qwen")&&codec!=null&&codec.encode(temp,clip)){
+                    Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);return;
+                }
                 try(FileOutputStream out=new FileOutputStream(temp)){
                     ByteBuffer buffer=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);
                     for(int i=0;i<clip.pcm.length;i+=16384){
@@ -99,14 +105,35 @@ final class Recording {
             }finally{temp.delete();}
         }
     }
+    int compressedFrames(File file)throws IOException{
+        if(file.length()<12)return -1;
+        try(DataInputStream in=new DataInputStream(new FileInputStream(file))){
+            if(in.readInt()!=MAGIC)return -1;
+            int count=in.readInt();if(count<=0||count>24000*600)throw new IOException("Invalid compressed audio");return count;
+        }
+    }
+    long pcmBytes(int index)throws IOException{File file=part(index);int frames=compressedFrames(file);return frames<0?file.length():2L*frames;}
     Clip read(int index)throws IOException{
-        if(!part(index).isFile())return null;
-        if(hz==0)hz=new Recording(dir).hz;
-        byte[] raw=Files.readAllBytes(part(index).toPath());
-        if(raw.length==0 || raw.length%2!=0)throw new IOException("Incomplete audio");
-        short[] pcm=new short[raw.length/2];
-        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-        return new Clip(pcm,hz);
+        synchronized(MUTEX){
+            File file=part(index);if(!file.isFile())return null;
+            if(hz==0)hz=new Recording(dir).hz;
+            int frames=compressedFrames(file);
+            if(frames>=0){if(codec==null)throw new IOException("Compressed audio decoder unavailable");return codec.decode(file,hz,frames);}
+            byte[] raw=Files.readAllBytes(file.toPath());
+            if(raw.length==0 || raw.length%2!=0)throw new IOException("Incomplete audio");
+            short[] pcm=new short[raw.length/2];ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+            return new Clip(pcm,hz);
+        }
+    }
+    void optimize(int index,long ticket)throws IOException{
+        synchronized(MUTEX){
+            File file=part(index);if(codec==null||ticket!=epoch||!file.isFile()||compressedFrames(file)>=0)return;
+            Clip clip=read(index);File temp=new File(dir,"compress.tmp");
+            try{if(codec.encode(temp,clip)&&temp.length()<file.length()){
+                Clip check=codec.decode(temp,clip.rate,clip.pcm.length);
+                if(check.pcm.length==clip.pcm.length)Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            }}finally{temp.delete();}
+        }
     }
     void delete()throws IOException{
         synchronized(MUTEX){
@@ -118,12 +145,16 @@ final class Recording {
         }
     }
     void wav(OutputStream out,int[] order)throws IOException{
-        long length=bytes(order);
+        long length=0;for(int i:order)length+=pcmBytes(i);
         if(length==0 || length>0xffffffffL-36)throw new IOException("WAV must be between 1 byte and 4 GB");
         ByteBuffer h=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         h.putInt(0x46464952).putInt((int)(36+length)).putInt(0x45564157).putInt(0x20746d66).putInt(16);
         h.putShort((short)1).putShort((short)1).putInt(hz).putInt(2*hz).putShort((short)2).putShort((short)16);
         h.putInt(0x61746164).putInt((int)length);out.write(h.array());
-        for(int i:order)Files.copy(part(i).toPath(),out);
+        for(int i:order){
+            Clip clip=read(i);if(clip==null)throw new IOException("Missing audio");
+            ByteBuffer buf=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);
+            for(int j=0;j<clip.pcm.length;j+=16384){int n=Math.min(16384,clip.pcm.length-j);buf.asShortBuffer().put(clip.pcm,j,n);out.write(buf.array(),0,n*2);}
+        }
     }
 }
