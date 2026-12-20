@@ -40,6 +40,7 @@ final class HomeScreen extends LinearLayout {
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
         space(resume,8);generateButton=r.actionButton(r.generateLabel(),r::generateAudiobook,false);resume.addView(generateButton,-1,-2);
+        resume.addView(r.actionButton(tr("Saved audio","Audio guardado","Audio salvat","Audio enregistré"),r::audioLibrary,false),-1,-2);
         space(content,16);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
