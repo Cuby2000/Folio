@@ -83,7 +83,7 @@ jobs:
       - name: Test disk-backed Qwen audiobook job
         run: |
           mkdir -p /tmp/folio-qwen-job
-          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java tests/QwenJobTest.java
+          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java app/src/main/java/app/folio/GenerationCoverage.java tests/QwenJobTest.java
           java -cp /tmp/folio-qwen-job app.folio.QwenJobTest
       - name: Test playback during slow audio encoding
         run: |

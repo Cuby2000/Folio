@@ -377,7 +377,8 @@ public class Narrator extends Service {
         }catch(RuntimeException e){
             renderJob=null;neural.backgroundQwen=false;recoveringRender=false;clearRenderResume();if(renderLock.isHeld())renderLock.release();if(!playing)stopForeground(STOP_FOREGROUND_REMOVE);lastRenderStatus="Could not start background generation";message(lastRenderStatus);refresh();return;
         }
-        renderProgress(job);
+        updateGenerationNotice();main.removeCallbacks(generationNoticeTick);main.postDelayed(generationNoticeTick,4000);
+        refresh();
         new Thread(()->{
             String failure=null;
             try{
@@ -385,7 +386,7 @@ public class Narrator extends Service {
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
                     if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
-                        job.processing=index;main.post(()->{if(renderJob==job)refresh();});
+                        job.processing=index;main.post(()->{if(renderJob==job)renderProgress(job);});
                         neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
                     }
                     job.mark(index);job.processing=-1;main.post(()->renderProgress(job));
@@ -394,20 +395,32 @@ public class Narrator extends Service {
             String result=failure;main.post(()->finishRender(job,result));
         },"Folio full Qwen audiobook").start();
     }
+    long lastGenerationNotice;
+    final Runnable generationNoticeTick=new Runnable(){public void run(){
+        if(renderJob==null)return;updateGenerationNotice();main.postDelayed(this,4000);
+    }};
+    void updateGenerationNotice(){
+        if(renderJob==null)return;
+        lastGenerationNotice=SystemClock.elapsedRealtime();
+        getSystemService(NotificationManager.class).notify(1,notification());
+        if(playing)getSystemService(NotificationManager.class).notify(2,generationNotification(renderJob));
+        else getSystemService(NotificationManager.class).cancel(2);
+    }
     void renderProgress(QwenJob job){
         if(renderJob!=job)return;
-        getSystemService(NotificationManager.class).notify(1,notification());
-        if(playing)getSystemService(NotificationManager.class).notify(2,generationNotification(job));
-        else getSystemService(NotificationManager.class).cancel(2);
+        if(job.canceled||SystemClock.elapsedRealtime()-lastGenerationNotice>=1000)updateGenerationNotice();
         refresh();
     }
     Notification generationNotification(QwenJob job){
         int percent=(int)(100L*job.completed/Math.max(1,job.recording.total));
-        String detail=job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved";
+        String detail=job.completed+"/"+job.recording.total+" "+Ui.t("sentences saved")+" · "+AudioTimeline.clock(job.bytes*500/Math.max(1,job.recording.hz==0?24000:job.recording.hz))+" "+Ui.t("Audio saved");
+        boolean sameEdition=!loading&&archive==null&&studio()&&java.util.Objects.equals(id,job.recording.book)&&edition().dir.equals(job.recording.dir);
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle((job.canceled?"Stopping":"Generating audiobook")+" · "+percent+"%")
-            .setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(job.recording.title+"\n"+detail))
+            .setContentText(detail).setSubText(job.recording.title)
+            .setStyle(new Notification.DecoratedCustomViewStyle())
+            .setCustomBigContentView(GenerationNotification.expanded(this,job,open,sameEdition))
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
             .setProgress(job.recording.total,job.completed,false)
             .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
@@ -419,7 +432,7 @@ public class Narrator extends Service {
     }
     void finishRender(QwenJob job,String error){
         if(renderJob!=job)return;
-        clearRenderResume();renderJob=null;neural.backgroundQwen=false;
+        main.removeCallbacks(generationNoticeTick);clearRenderResume();renderJob=null;neural.backgroundQwen=false;
         if(renderLock.isHeld())renderLock.release();
         lastRenderStatus=(job.canceled?"Generation stopped · ":error!=null?"Generation interrupted · ":"Audiobook generated · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences saved";
         if(error!=null&&!job.canceled)lastRenderStatus+=" · "+error;
@@ -429,7 +442,7 @@ public class Narrator extends Service {
         refresh();message(lastRenderStatus);
     }
     @Override public void onTimeout(int startId,int fgsType){
-        clearRenderResume();recoveringRender=false;
+        main.removeCallbacks(generationNoticeTick);clearRenderResume();recoveringRender=false;
         if(renderJob!=null){
             QwenJob job=renderJob;job.canceled=true;renderJob=null;neural.backgroundQwen=false;
             if(renderLock.isHeld())renderLock.release();
@@ -667,7 +680,7 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
-        main.removeCallbacks(sleep);
+        main.removeCallbacks(sleep);main.removeCallbacks(generationNoticeTick);
         loadCount++;
         update=null;
         if(renderJob!=null){renderJob.canceled=true;renderJob=null;}
