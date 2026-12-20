@@ -44,14 +44,15 @@ final class Bookshelf extends FolioScreen {
         r.flex(top,heading);
         r.icon(top,"Add document",38,0,INK,()->{dismiss();r.add();});
         r.icon(top,"More",38,0,INK,()->new FolioSheet.Builder(r).setTitle("Library")
-            .setItems(new String[]{"Open file","Paste text","Scan phone downloads","Saved audiobooks","Online library"},(d,i)->{
-                dismiss();
+            .setItems(new String[]{"Open file","Paste text","Scan phone downloads","Saved audiobooks","Online library","Library layout"},(d,i)->{
+                if(i!=5)dismiss();
                 switch(i){
                     case 0:r.pickFile();break;
                     case 1:r.pasteText();break;
                     case 2:DownloadScanner.launch(r);break;
                     case 3:r.audioLibrary();break;
                     case 4:r.catalog();break;
+                    case 5:r.libraryLayout();break;
                 }
             }).show());
         r.icon(top,"Close",36,0,INK,this::dismiss);
@@ -84,6 +85,7 @@ final class Bookshelf extends FolioScreen {
         if(size==0)return pos>0?Ui.s(R.string.ui_sentence)+(pos+1):Ui.s(R.string.ui_not_started);
         return Math.round(100f*pos/size)+"%  ·  "+(pos+1)+Ui.s(R.string.ui_of)+size;
     }
+    void refreshLayout(){render();}
     private void render(){
         int i=0;
         for(TextView t:new TextView[]{recent,stars,az}){
@@ -98,11 +100,15 @@ final class Bookshelf extends FolioScreen {
         Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
         if(mode==2)ids.sort(byTitle);
         else ids.sort(Comparator.comparingLong((String k)->BookEditions.recentTime(n,k)).reversed().thenComparing(byTitle));
-        if(mode==0 && query.isEmpty() && n.archive==null&&ids.remove(BookEditions.representative(n,n.id)))feature();
+        boolean antique=Ui.prefs().getBoolean("antiqueShelf",false);
+        if(!antique&&mode==0 && query.isEmpty() && n.archive==null&&ids.remove(BookEditions.representative(n,n.id)))feature();
         if(!ids.isEmpty()){
             TextView count=r.label(mode==0 && query.isEmpty()?Ui.s(R.string.ui_more_to_read):Ui.s(R.string.ui_books)+ids.size(),11,MUTED,true);
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
-            for(String id:ids)book(id);
+            if(antique){
+                int width=list.getWidth()>0?list.getWidth():r.getResources().getDisplayMetrics().widthPixels-r.dp(36);
+                LibraryShelf.fill(r,list,ids,width,this::title,this::starred,BookEditions.representative(n,n.id),id->{dismiss();r.selectBook(id,false);},this::spineOptions);
+            }else for(String id:ids)book(id);
         }else{
             String hint=!query.isEmpty()?Ui.s(R.string.ui_no_local_match_tap_discover_books_to):mode==1?
                 Ui.s(R.string.ui_tap_the_star_on_a_book_to_save_it_he):Ui.s(R.string.ui_open_a_pdf_epub_or_text_document_or);
@@ -159,6 +165,14 @@ final class Bookshelf extends FolioScreen {
             String name=names.get(i);Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+name,Collections.emptySet()));if(!ids.remove(key))ids.add(key);
             n.prefs.edit().putStringSet("collection."+name,ids).apply();render();
         }).setNeutralButton("New collection",(d,i)->newCollection(key)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void spineOptions(String key){
+        new FolioSheet.Builder(r).setTitle(title(key))
+            .setItems(new String[]{"Open book","Play audiobook",starred(key)?"Remove from favorites":"Add to favorites","Rename","Collections","Delete book"},(d,i)->{
+                if(i==0||i==1){dismiss();r.selectBook(key,i==1);}
+                else if(i==2){android.content.SharedPreferences.Editor edit=n.prefs.edit();boolean on=!starred(key);for(String id:BookEditions.members(n,key))edit.putBoolean("star."+id,on);edit.apply();render();}
+                else if(i==3)rename(key);else if(i==4)assignCollection(key);else chooseRemoval(key);
+            }).setNegativeButton("Cancel",null).show();
     }
     private void actions(LinearLayout l,String key,boolean dark){
         TextView star=r.label(starred(key)?"★":"☆",24,dark?0xfff3cf9d:INK,false);

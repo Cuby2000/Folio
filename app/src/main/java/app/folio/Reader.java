@@ -591,7 +591,7 @@ public class Reader extends Activity {
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
-        if(!Ui.prefs().getBoolean("languageSetupComplete",false))navigationRoot.post(()->languageSetup(true));
+        if(!Ui.prefs().getBoolean("languageSetupComplete",false)||!Ui.prefs().getBoolean("languageOnboardingV2",false))navigationRoot.post(()->languageSetup(true));
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -974,31 +974,7 @@ public class Reader extends Activity {
     }
     void allTools(){
         if(n==null||busy||n.loading||n.making)return;if(audio)readAlong();openReader();
-        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
-        if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
-        labels.add("Chapters / sections");actions.add(this::sections);
-        labels.add("Background sounds");actions.add(()->new ReadingTools(this).soundscape());
-        labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
-        labels.add(downloadsLabel());actions.add(this::downloads);
-        if(n.archive==null){labels.add("Reading language");actions.add(this::bookLanguages);}
-        labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voices · narrator and characters");actions.add(this::voiceHub);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
-        labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
-        labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
-        if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
-        labels.add("Dictionary");actions.add(()->dictionary(""));
-        labels.add("Vocabulary");actions.add(this::vocabulary);
-        if(n.archive==null){labels.add("Character voices · Demo");actions.add(this::castMenu);
-            labels.add("Translate book");actions.add(this::translate);
-            labels.add("Compare translations");actions.add(this::compareTranslation);
-            labels.add("Other language editions");actions.add(()->Discover.editions(this,n.books.getString(n.family(n.id),n.title)));}
-        labels.add("Study this book");actions.add(()->new StudyScreen(this).show());
-        if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book)){labels.add("Original PDF");actions.add(this::originalPdf);}
-        labels.add("Sleep timer");actions.add(()->new ReadingTools(this).timer());
-        labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
-        labels.add("Focus reading");actions.add(this::focusReading);
-        labels.add("Reading settings");actions.add(this::tools);
-        new FolioSheet.Builder(this).setTitle(Ui.t("Reading tools")).setMenuArt(true).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        new BookToolsMenu(this).open(0);
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -1176,10 +1152,18 @@ public class Reader extends Activity {
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
-    void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Manage storage","Motion and animations","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::manageStorage,this::motionSettings,this::backup,()->Diagnostics.show(this)};
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(Arrays.stream(items).map(Ui::t).toArray(String[]::new),(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    void moreMenu(){new SettingsScreen(this).show();}
+    void libraryLayout(){
+        new FolioSheet.Builder(this).setTitle("Library layout")
+            .setSingleChoiceItems(new String[]{"Book list","Antique bookshelf"},Ui.prefs().getBoolean("antiqueShelf",false)?1:0,(d,i)->{
+                Ui.prefs().edit().putBoolean("antiqueShelf",i==1).apply();d.dismiss();
+                if(home!=null)home.refreshLibrary();if(shelf!=null&&shelf.isShowing())shelf.refreshLayout();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    void allVoices(){
+        if(n==null||busy||n.choosing||n.making||n.loading)return;
+        if(n.archive!=null){defaultVoiceMenu();return;}
+        picker=new VoicePicker(this,n);picker.show();
     }
     void manageStorage(){new FolioSheet.Builder(this).setTitle("Manage storage").setItems(new String[]{"Books · delete or restore","Voices · remove local models","Saved audio · delete recordings","Recently removed books","Storage usage"},(d,i)->{if(i==0)library();else if(i==1)voices();else if(i==2)audioLibrary();else if(i==3)bookTrash();else storageSummary();}).setNegativeButton("Close",null).show();}
     void motionSettings(){new FolioSheet.Builder(this).setTitle("Motion and animations").setSingleChoiceItems(new String[]{"Smooth animations","Reduce motion"},Ui.prefs().getBoolean("reduceMotion",false)?1:0,(d,i)->{Ui.prefs().edit().putBoolean("reduceMotion",i==1).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();}

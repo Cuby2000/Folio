@@ -25,7 +25,7 @@ final class RecordedStatus {
                 if(!f.isFile()||f.length()<=0)continue;
                 if(name.matches("[0-9]{1,7}\\.pcm")){
                     int index=Integer.parseInt(name.substring(0,name.length()-4));
-                    if(index>=rec.total)continue;
+                    if(index>=rec.total||!rec.hasPart(index))continue;
                     saved++;bytes+=f.length();
                 }else if(name.equals("info")||name.matches("[0-9]{1,7}\\.words"))bytes+=f.length();
             }

@@ -47,3 +47,23 @@ The script verifies both runs refer to the same revision, verifies the existing 
 ## Reader 1.29 stability candidate
 
 Based on the Qwen-enabled Reader 1.28 revision 8844cdf (successful Android build and smoke test). Validate and repair structurally incomplete cached audio segments instead of treating empty, truncated, or malformed files as complete. Protect intact audio and reject out-of-range filenames. Report successful generation only when all sentences are saved. Four JVM suites passed locally: invalid audio recovery, recording concurrency, saved-audio timeline, and Qwen job resumption. Android build, emulator smoke test, full Qwen synthesis and persistent Reader signing remain pending for 1.29. This is a targeted port, not a full merge of the divergent background-jobs branch. Preserve the Reader app ID and certificate; do not publish a temporary CI signature as an update.
+
+### Reader 1.30 candidate
+- Searchable, contrast-aware main language setup with native names, supported speech
+  languages, and popular languages first. The updated prompt is offered once on upgrade
+  without erasing previously stored reading progress or recordings.
+- Full available language packs can be requested in onboarding or Offline languages.
+  Missing models are deduplicated; the large dictionary and extra voice models are
+  optional downloads. Qwen remains the included shared multilingual model.
+- Settings and reading tools are grouped by purpose; voice library is directly
+  accessible from Home. The antique bookshelf is optional, grows vertically,
+  and keeps edition grouping and the existing list view.
+- Translation runs as a foreground service task with notification progress and
+  pause, including when the translation dialog is closed. Same-language-pair
+  translation resumes from the existing checkpoint if interrupted. It does not
+  automatically restart after Android kills the process.
+- Recorded status excludes structurally invalid audio parts. No change to existing
+  Qwen generation, recording format or signing process.
+
+Not included in this candidate: all English/Spanish resources baked into the APK,
+all-voice-engine background synthesis/compression, or a new bundled artwork set.

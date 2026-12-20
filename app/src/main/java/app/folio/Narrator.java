@@ -43,6 +43,56 @@ public class Narrator extends Service {
     Runnable previewFinished,voicesUpdated,previewStarted,previewError;
     String previewToken;
     boolean choosing,making,warned;
+    // Translation is a foreground data-sync task, independent of its dialog.
+    String translationTitle="",translationStatus="";
+    int translationPercent=-1;
+    private Runnable translationCancel;
+    private PowerManager.WakeLock translationLock;
+    private long lastTranslationNotice;
+    boolean translating(){return translationCancel!=null;}
+    boolean beginTranslation(String name,Runnable cancel){
+        if(making||rendering()||recoveringRender||castDownloading||loading)return false;
+        pause();finishSession();main.removeCallbacks(expire);
+        translationTitle=name;translationStatus="Preparing…";translationPercent=-1;translationCancel=cancel;making=true;
+        try{
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_translation","Book translation",NotificationManager.IMPORTANCE_LOW));
+            startForegroundService(new Intent(this,Narrator.class).setAction("translation-started"));
+            if(Build.VERSION.SDK_INT>=29)startForeground(1,translationNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(1,translationNotification());
+            translationLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:translation");
+            translationLock.setReferenceCounted(false);translationLock.acquire(6*60*60*1000L);
+            refresh();return true;
+        }catch(RuntimeException e){finishTranslation("Could not start background translation. Please retry.");return false;}
+    }
+    Notification translationNotification(){
+        PendingIntent open=PendingIntent.getActivity(this,7,new Intent(this,Reader.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,"folio_translation").setSmallIcon(R.drawable.notification_folio)
+            .setContentTitle(translationTitle).setContentText(translationStatus).setContentIntent(open)
+            .setOnlyAlertOnce(true).setOngoing(true).setProgress(100,Math.max(0,translationPercent),translationPercent<0)
+            .addAction(R.drawable.notification_stop,"Pause translation",command("translation-stop")).build();
+    }
+    void translationProgress(String status,int percent){
+        if(!translating())return;
+        translationStatus=status;translationPercent=percent;
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastTranslationNotice>=1000||percent==100){lastTranslationNotice=now;getSystemService(NotificationManager.class).notify(1,translationNotification());refresh();}
+    }
+    void pauseTranslation(){if(translating()){translationCancel.run();translationProgress("Pausing · saving progress…",-1);}}
+    void finishTranslation(String status){
+        if(!translating())return;
+        translatingCleanup();
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+        getSystemService(NotificationManager.class).notify(7,new Notification.Builder(this,"folio_translation")
+            .setSmallIcon(R.drawable.notification_folio).setContentTitle("Book translation").setContentText(status)
+            .setStyle(new Notification.BigTextStyle().bigText(status)).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(this,7,new Intent(this,Reader.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).build());
+        refresh();message(status);
+    }
+    private void translatingCleanup(){
+        translationCancel=null;making=false;translationTitle="";translationStatus="";translationPercent=-1;
+        if(translationLock!=null&&translationLock.isHeld())translationLock.release();translationLock=null;
+    }
+
     volatile PhoneAudio capture;
     Recording archive;
     int[] order;
@@ -461,6 +511,7 @@ public class Narrator extends Service {
         refresh();message(lastRenderStatus);
     }
     @Override public void onTimeout(int startId,int fgsType){
+        if(translating()){pauseTranslation();finishTranslation("Android background time limit reached. Open Folio and choose the same languages to resume.");return;}
         main.removeCallbacks(generationNoticeTick);clearRenderResume();recoveringRender=false;
         if(renderJob!=null){
             QwenJob job=renderJob;job.canceled=true;renderJob=null;neural.backgroundQwen=false;
@@ -552,6 +603,9 @@ public class Narrator extends Service {
         }
         if(i==null && !prefs.getBoolean("active",false)&&!rendering()){stopSelf();return START_NOT_STICKY;}
         String action=i==null?"resume":i.getAction();
+        if("translation-started".equals(action))return START_NOT_STICKY;
+        if("translation-stop".equals(action)){pauseTranslation();return START_NOT_STICKY;}
+        if(translating())return START_NOT_STICKY;
         if("render-started".equals(action))return rendering()?START_STICKY:START_NOT_STICKY;
         if("render-stop".equals(action)){stopQwenRender();return playing?START_STICKY:START_NOT_STICKY;}
         if("stop".equals(action)){pause();finishSession();if(!rendering())stopSelf();return START_NOT_STICKY;}
@@ -571,6 +625,7 @@ public class Narrator extends Service {
     }
     void finishSession(){
         main.removeCallbacks(expire);
+        if(translating())return;
         if(rendering()){sessionStarted=false;session.setActive(false);promoteForeground();return;}
         if(!sessionStarted)return;
         sessionStarted=false;
@@ -699,6 +754,7 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
+        if(translating()){translationCancel.run();translatingCleanup();}
         main.removeCallbacks(sleep);main.removeCallbacks(generationNoticeTick);
         loadCount++;
         update=null;

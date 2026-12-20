@@ -35,6 +35,13 @@ if __name__ == "__main__":
         time.sleep(3)
         setup = capture("language-setup")
         assert any("main language" in n.get("text", "") for n in setup), "First-launch language prompt missing"
+        choice = next(n for n in setup if n.get("content-desc","").startswith("Main language:"))
+        tap(setup, choice.get("content-desc"))
+        languages = capture("language-search")
+        assert any("Search languages" in (n.get("text","")+" "+n.get("hint","")) for n in languages), "Language search is missing"
+        assert any("Español" in n.get("text","") for n in languages), "Popular native language labels are missing"
+        tap(languages, "Cancel")
+        setup = capture("language-setup-return")
         if not any(n.get("text") == "Continue" for n in setup):
             adb("shell", "input", "swipe", 200, 650, 200, 200, 350)
             setup = capture("language-setup-options")

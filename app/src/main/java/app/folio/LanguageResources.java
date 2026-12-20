@@ -31,7 +31,7 @@ final class LanguageResources extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         TextView note=r.label(tr("Recommended for your phone: ","Recomendado para tu teléfono: ","Recomandat pentru telefon: ","Recommandé pour votre téléphone : ")+Ui.preferred().getDisplayName(Ui.locale()),16,MUTED,false);
         r.pad(note,0,10);root.addView(note,-1,-2);
-        choice=new Spinner(r);choice.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));choice.setSelection(Languages.preferredIndex(codes,Ui.preferred().getLanguage()));root.addView(choice,-1,r.dp(54));
+        choice=new Spinner(r);choice.setAdapter(LanguageSetup.adapter(r,Arrays.asList(Languages.labels(codes))));choice.setSelection(Languages.preferredIndex(codes,Ui.preferred().getLanguage()));root.addView(choice,-1,r.dp(54));
         ScrollView scroll=new ScrollView(r);cards=r.box(true);cards.setGravity(Gravity.TOP);scroll.addView(cards,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(r.actionButton(tr("View downloads","Ver descargas","Vezi descărcările","Voir les téléchargements"),r::downloads,false),-1,-2);
@@ -41,13 +41,19 @@ final class LanguageResources extends FolioScreen {
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&cards!=null)render();}
     private void card(String title,String detail,String button,Runnable action){
-        LinearLayout row=r.box(true);r.pad(row,14,14);row.setBackground(r.round(android.graphics.Color.WHITE,16));
+        LinearLayout row=r.box(true);r.pad(row,14,14);GlassUI.raised(r,row,16);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(10);cards.addView(row,lp);
         row.addView(r.label(title,20,INK,true));TextView description=r.label(detail,15,MUTED,false);r.pad(description,0,8);row.addView(description);
         if(action!=null)row.addView(r.actionButton(button,action,false),-1,-2);
     }
     void render(){
         cards.removeAllViews();String code=codes.get(choice.getSelectedItemPosition());
+        long bytes=LanguagePack.missingVoiceBytes(r,code);
+        if(LanguagePack.codes().contains(code))card("Full language pack",LanguagePack.count(code)+" standard voices · "+(bytes==0?"voice models ready":((bytes+999999)/1000000)+" MB extra voice models")+(LanguagePack.dictionary(code)?" · offline dictionary":"")+(LanguagePack.translation(code)?" · offline translation":""),"Download available resources",()->{
+            new FolioSheet.Builder(r).setTitle("Download full "+LanguagePack.nativeName(code)+" pack?")
+                .setMessage("Voice downloads: approximately "+((bytes+999999)/1000000)+" MB. Dictionary and translation models require additional storage. Only missing resources are queued.")
+                .setPositiveButton("Download",(d,i)->{LanguagePack.enqueue(r,code);r.downloads();}).setNegativeButton("Cancel",null).show();
+        });
         boolean dict=DictionaryPack.available(code),installed=DictionaryPack.installed(r,code);
         card(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),
             installed?tr("Installed on this device","Instalado","Instalat","Installé"):dict?tr("Optional offline dictionary. Large download.","Diccionario offline opcional. Descarga grande.","Dicționar offline opțional.","Dictionnaire hors ligne facultatif."):tr("Offline pack not offered; online lookup where supported.","Sin paquete offline; consulta en línea.","Fără pachet offline.","Pas de dictionnaire hors ligne."),
