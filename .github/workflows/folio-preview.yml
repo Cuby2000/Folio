@@ -105,6 +105,11 @@ jobs:
           mkdir -p /tmp/folio-page-turn
           javac -encoding UTF-8 -d /tmp/folio-page-turn app/src/main/java/app/folio/PageTurnGeometry.java tests/PageTurnGeometryTest.java
           java -cp /tmp/folio-page-turn app.folio.PageTurnGeometryTest
+      - name: Test generation coverage map
+        run: |
+          mkdir -p /tmp/folio-generation-map
+          javac -encoding UTF-8 -d /tmp/folio-generation-map app/src/main/java/app/folio/GenerationCoverage.java tests/GenerationCoverageTest.java
+          java -cp /tmp/folio-generation-map app.folio.GenerationCoverageTest
       - name: Test listening timeline
         run: |
           mkdir -p /tmp/folio-timeline

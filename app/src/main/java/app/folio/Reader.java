@@ -50,8 +50,11 @@ public class Reader extends Activity {
     ScrollView sideControls;
     View playerHandle,playerInfo,playerSound;
     LinearLayout qwenGeneration;
-    TextView qwenGenerate,qwenListen,qwenCount;
+    TextView qwenGenerate,qwenListen,qwenCount,qwenPercent,qwenState,qwenSavedTime,qwenReadyTime,qwenActivity;
     ProgressBar qwenGenerationBar;
+    GenerationMap qwenMap;
+    AudioTimeline coverageTimeline;
+    GenerationCoverage coverage;
     ListeningScreen listening;
     boolean audio;
     Icons readPlay;
@@ -233,15 +236,26 @@ public class Reader extends Activity {
         boolean active=job!=null&&rec!=null&&job.recording.dir.equals(rec.dir);
         boolean other=job!=null&&!active;
         int total=n.lines.size();
-        int saved=active?job.completed:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.count:0;
-        long duration=active?job.bytes/48:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.total():0;
+        AudioTimeline current=rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline:null;
+        if(current!=coverageTimeline){coverageTimeline=current;coverage=current==null?null:new GenerationCoverage(current.millis,48);}
+        int saved=Math.min(total,Math.max(active?job.completed:0,current==null?0:current.count));
+        long duration=active?job.bytes*500/Math.max(1,job.recording.hz==0?24000:job.recording.hz):0;
+        if(current!=null)duration=Math.max(duration,current.total());
+        long ready=coverage==null?0:coverage.readyFrom(n.pos,n.elapsedMs());
         qwenGenerationBar.setMax(Math.max(1,total));FolioMotion.progress(qwenGenerationBar,saved);
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
-        qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Qwen · ")+saved+"/"+total+" sentences · "+pct+
-            " · "+AudioTimeline.clock(duration)+" saved");
-        qwenGenerate.setText(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio");
+        qwenPercent.setText(pct);
+        String state=other?"Other book generating":active?(job.canceled?"Stopping…":"Generating audio"):saved==total&&total>0?"Audiobook ready":saved>0?"Saved progress":"Ready to generate";
+        qwenState.setText(Ui.t(state));
+        qwenCount.setText(saved+" / "+total+" "+Ui.t("sentences saved"));
+        qwenSavedTime.setText(AudioTimeline.clock(duration));
+        qwenReadyTime.setText(coverage==null&&saved>0?"…":AudioTimeline.clock(ready));
+        int working=active?job.processing:-1;
+        qwenMap.update(coverage,total,n.pos,working);
+        qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total:Ui.t("Checking saved audio…")):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
+        qwenGenerate.setText(Ui.t(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio"));
         qwenGenerate.setEnabled(!other&&(!active||!job.canceled));
-        qwenListen.setText(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now");
+        qwenListen.setText(Ui.t(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
         qwenListen.setEnabled(!n.castDownloading);
     }
     void requestQwenNotifications(){
@@ -532,11 +546,22 @@ public class Reader extends Activity {
         }
         qwenButton=actionButton(Ui.t("Qwen · Audiobook"),this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
         qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
-        qwenGeneration=box(true);pad(qwenGeneration,0,4);panel.addView(qwenGeneration,-1,-2);
-        qwenCount=label(Ui.t("Audio saved"),12,MUTED,true);qwenGeneration.addView(qwenCount,-1,-2);
+        qwenGeneration=box(true);pad(qwenGeneration,10,8);GlassUI.raised(this,qwenGeneration,18);panel.addView(qwenGeneration,-1,-2);
+        LinearLayout generationHeader=box(false);generationHeader.setGravity(Gravity.CENTER_VERTICAL);qwenGeneration.addView(generationHeader,-1,-2);
+        LinearLayout generationTitle=box(true);flex(generationHeader,generationTitle);
+        generationTitle.addView(label(Ui.t("Qwen · Voice generation"),14,INK,true),-1,-2);
+        qwenState=label("",12,GlassUI.accent(),true);generationTitle.addView(qwenState,-1,-2);
+        qwenPercent=label("0.0%",24,GlassUI.accent(),true);generationHeader.addView(qwenPercent,-2,-2);
+        qwenCount=label("",12,MUTED,false);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));
-        qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(12));
+        qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(10));
+        qwenMap=new GenerationMap(this);qwenGeneration.addView(qwenMap,-1,dp(28));
+        qwenGeneration.addView(label(Ui.t("Gold: saved · Line: listening position · Dot: processing"),10,MUTED,false),-1,-2);
+        LinearLayout generationStats=box(false);pad(generationStats,0,4);qwenGeneration.addView(generationStats,-1,-2);
+        LinearLayout savedStat=box(true);flex(generationStats,savedStat);savedStat.addView(label(Ui.t("Audio saved"),11,MUTED,false));qwenSavedTime=label("0:00:00",17,INK,true);savedStat.addView(qwenSavedTime);
+        LinearLayout readyStat=box(true);flex(generationStats,readyStat);readyStat.addView(label(Ui.t("Ready from here"),11,MUTED,false));qwenReadyTime=label("0:00:00",17,GlassUI.accent(),true);readyStat.addView(qwenReadyTime);
+        qwenActivity=label("",11,MUTED,false);qwenGeneration.addView(qwenActivity,-1,-2);
         LinearLayout qwenActions=box(false);qwenGeneration.addView(qwenActions,-1,-2);
         qwenGenerate=actionButton(Ui.t("Generate Audio"),()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
         qwenActions.addView(new Space(this),dp(6),1);

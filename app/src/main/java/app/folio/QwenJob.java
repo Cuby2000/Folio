@@ -10,6 +10,7 @@ final class QwenJob {
     final boolean[] counted;
     volatile boolean canceled;
     volatile int completed;
+    volatile int processing=-1;
     volatile long bytes;
     QwenJob(Recording recording,List<List<Cast.Part>> parts,int from){
         this.recording=recording;this.parts=parts;

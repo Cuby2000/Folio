@@ -384,8 +384,11 @@ public class Narrator extends Service {
                 job.scan();main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile()))neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
-                    job.mark(index);main.post(()->renderProgress(job));
+                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
+                        job.processing=index;main.post(()->{if(renderJob==job)refresh();});
+                        neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
+                    }
+                    job.mark(index);job.processing=-1;main.post(()->renderProgress(job));
                 }
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
             String result=failure;main.post(()->finishRender(job,result));
