@@ -39,7 +39,7 @@ final class SettingsScreen extends Dialog {
         section(tr("Everyday","Uso diario","Zilnic","Au quotidien"));
         row("Appearance",tr("Appearance","Apariencia","Aspect","Apparence"),tr("Theme, colors and visual style","Tema, colores y estilo visual","Temă, culori și stil vizual","Thème, couleurs et style visuel"),r::interfaceStyle);
         row("Translate",tr("App language","Idioma de la aplicación","Limba aplicației","Langue de l’application"),Ui.locale().getDisplayLanguage(Ui.locale()),()->Ui.languages(r));
-        row("Voice",tr("Default voice","Voz predeterminada","Voce implicită","Voix par défaut"),r.n==null?tr("Narrator preferences","Preferencias del narrador","Preferințe narator","Préférences du narrateur"):Neural.name(r.n.defaultSpeaker()),r::defaultVoiceMenu);
+        row("Voice",tr("Default voice","Voz predeterminada","Voce implicită","Voix par défaut"),r.n==null||r.n.defaultSpeaker()<0?tr("Automatic narrator","Narrador automático","Narator automat","Narrateur automatique"):Neural.name(r.n.defaultSpeaker()),r::defaultVoiceMenu);
         row("Book",tr("Reading language","Idioma de lectura","Limba de lectură","Langue de lecture"),Ui.preferred().getDisplayLanguage(Ui.preferred()),()->r.startActivity(new Intent(r,WelcomeActivity.class).putExtra("edit_language",true)));
         row("Download",tr("Offline languages","Idiomas sin conexión","Limbi offline","Langues hors ligne"),tr("Dictionaries, translator and voice packs","Diccionarios, traductor y voces","Dicționare, traducător și voci","Dictionnaires, traduction et voix"),r::languageResources);
 
