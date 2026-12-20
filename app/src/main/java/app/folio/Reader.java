@@ -214,7 +214,7 @@ public class Reader extends Activity {
         controls.addView(new Space(this),dp(8),1);
         flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
         LinearLayout sound=box(false);pad(sound,0,6);panel.addView(sound,-1,-2);
-        voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
+        voice=actionButton(tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),this::voices,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
@@ -367,8 +367,10 @@ public class Reader extends Activity {
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
-        if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
-        voice.setContentDescription(voiceLabel);
+        String all=tr("All voices","Todas las voces","Toate vocile","Toutes les voix");
+        if(!all.contentEquals(voice.getText()))voice.setText(all);
+        voice.setContentDescription(all+" · "+voiceLabel);
+        if(n.making)counter.setText(n.jobStatus);
         if(bookPages()){
             scroll.setVisibility(View.GONE);pageBook.setVisibility(View.VISIBLE);
             boolean newBook=!n.id.equals(shown);shown=n.id;page=n.pos/PAGE;
@@ -431,7 +433,7 @@ public class Reader extends Activity {
         t.setFocusable(true);GlassUI.pressMotion(t);return t;
     }
     void homeMenu(){
-        if(n==null||n.loading||busy||n.making||n.id==null)return;
+        if(n==null||n.loading||busy||n.id==null)return;
         showHomeNow();
     }
     private void showHomeNow(){
@@ -456,13 +458,18 @@ public class Reader extends Activity {
         if(!showingHome&&ink!=null&&ink.drawing){ink.setDrawing(false);return;}
         if(focusedReading&&!showingHome){focusReading();return;}
         if(showingHome){super.onBackPressed();return;}
-        if(n!=null&&!n.loading&&!busy&&!n.making){homeMenu();return;}
+        if(n!=null&&!n.loading&&!busy){homeMenu();return;}
         super.onBackPressed();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
         if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
+        else if("app.folio.PROCESSING".equals(intent.getAction()))showHomeNow();
         else if(Intent.ACTION_MAIN.equals(intent.getAction()))showHomeNow();
+    }
+    void backgroundTask(){
+        if(n==null||!n.making){downloads();return;}
+        new FolioSheet.Builder(this).setTitle(n.jobTitle).setMessage(n.jobStatus).setNegativeButton("Keep running",null).setPositiveButton("Pause task",(d,i)->n.cancelBackgroundJob()).show();
     }
     void downloads(){
         if(downloadScreen!=null&&downloadScreen.isShowing())return;
@@ -755,8 +762,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
+        String[] items={"All voices","Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::voices,this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void defaultVoiceMenu(){
@@ -1070,7 +1077,7 @@ public class Reader extends Activity {
     }
     VoicePicker picker;
     void voices(){
-        if(n==null || busy || n.choosing || n.making)return;
+        if(n==null || busy || n.choosing || n.making){if(n!=null&&n.making)backgroundTask();return;}
         if(n.archive!=null){
             if(n.books.contains(n.archive.book) || Narrator.SAMPLE.equals(n.archive.book))n.open(n.archive.book);
             else n.message(Ui.s(R.string.ui_the_source_book_was_removed_your_sav));
