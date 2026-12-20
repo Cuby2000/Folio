@@ -53,7 +53,9 @@ public class Reader extends Activity {
     TextView qwenGenerate,qwenListen,qwenCount,qwenPercent,qwenState,qwenSavedTime,qwenReadyTime,qwenActivity;
     ProgressBar qwenGenerationBar;
     GenerationMap qwenMap;
-    ActivityPulse generationPulse;
+    ActivityPulse generationPulse,readerLoadingPulse;
+    TextView readerLoadingText;
+    LinearLayout readerLoadingRow;
     AudioTimeline coverageTimeline;
     GenerationCoverage coverage;
     ListeningScreen listening;
@@ -68,7 +70,7 @@ public class Reader extends Activity {
     final Runnable ticker=new Runnable(){
         public void run(){
             if(n!=null&&!n.loading&&n.id!=null&&!showingHome){
-                updateIndex();
+                updateIndex();updateReaderLoading();
                 if(audio)listening.tick();
                 else if(!dragging&&!n.neural.waiting&&!n.castDownloading&&n.playbackFailure.isEmpty()
                         &&timeline!=null&&timeline.count>0&&!n.lines.isEmpty()){
@@ -247,7 +249,7 @@ public class Reader extends Activity {
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
         qwenPercent.setText(pct);
         String state=other?"Other book generating":active?(job.canceled?"Stopping…":"Generating audio"):saved==total&&total>0?"Audiobook ready":saved>0?"Saved progress":"Ready to generate";
-        qwenState.setText(Ui.t(state));generationPulse.active(active&&!job.canceled);
+        qwenState.setText(n.castDownloading?n.castStatus:Ui.t(state));generationPulse.active(n.castDownloading||active&&!job.canceled);
         qwenCount.setText(saved+" / "+total+" "+Ui.t("sentences saved"));
         qwenSavedTime.setText(AudioTimeline.clock(duration));
         qwenReadyTime.setText(coverage==null&&saved>0?"…":AudioTimeline.clock(ready));
@@ -255,7 +257,7 @@ public class Reader extends Activity {
         qwenMap.update(coverage,total,n.pos,working);
         qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total:Ui.t("Checking saved audio…")):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
         qwenGenerate.setText(Ui.t(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio"));
-        qwenGenerate.setEnabled(!other&&(!active||!job.canceled));
+        qwenGenerate.setEnabled(!n.castDownloading&&!other&&(!active||!job.canceled));
         qwenListen.setText(Ui.t(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
         qwenListen.setEnabled(!n.castDownloading);
     }
@@ -517,6 +519,8 @@ public class Reader extends Activity {
                 default:return true;
             }
         });
+        readerLoadingRow=box(false);readerLoadingRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(readerLoadingRow,-1,-2);
+        readerLoadingPulse=new ActivityPulse(this);readerLoadingRow.addView(readerLoadingPulse,dp(32),dp(18));readerLoadingText=label("",12,MUTED,true);flex(readerLoadingRow,readerLoadingText);readerLoadingRow.setVisibility(View.GONE);
         LinearLayout info=box(false);playerInfo=info;panel.addView(info,-1,-2);
         counter=label(Ui.s(R.string.ui_opening),12,MUTED,true);flex(info,counter);
         follow=label(Ui.s(R.string.ui_follow_text),13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
@@ -711,12 +715,18 @@ public class Reader extends Activity {
         counter.setText(Ui.s(R.string.ui_sentence)+(i+1)+Ui.s(R.string.ui_of)+count);
         percent.setText(Math.round(i*100f/Math.max(1,count-1))+"%");
     }
+    void updateReaderLoading(){
+        if(readerLoadingRow==null||n==null)return;
+        String message=n.castDownloading?n.castStatus:busy?(exporting?"Exporting audio…":"Processing book…"):n.loading?"Opening book…":n.playing&&n.neural.waiting?"Preparing audio · tap Pause to cancel":"";
+        readerLoadingRow.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);readerLoadingText.setText(message);readerLoadingPulse.active(!message.isEmpty());
+    }
     void show(){
         if(n==null)return;
         finishSingleImport();
         updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
         playIcon(readPlay,n.playing);
+        updateReaderLoading();
         if(!n.loading&&n.id!=null){
             if(!showingHome)updateIndex();
             chapterLabel.setText(chapterName());

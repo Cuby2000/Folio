@@ -27,6 +27,10 @@ final class VoicePicker extends FolioScreen {
     private Voice device;
     private MediaPlayer sample;
     private Icons active;
+    private ActivityPulse previewPulse;
+    private TextView previewStatus;
+    private int previewSerial;
+    private boolean previewLoading;
 
     private TextView natural,system,use,description,settings;
     private LinearLayout rows;
@@ -110,6 +114,9 @@ final class VoicePicker extends FolioScreen {
         });
         scroll=new ScrollView(r);rows=r.box(true);scroll.addView(rows,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout feedback=r.box(false);feedback.setGravity(Gravity.CENTER_VERTICAL);root.addView(feedback,-1,-2);
+        previewPulse=new ActivityPulse(r);feedback.addView(previewPulse,r.dp(34),r.dp(22));
+        previewStatus=r.label("",13,MUTED,true);previewStatus.setVisibility(View.GONE);r.flex(feedback,previewStatus);
         settings=r.label(Ui.s(R.string.ui_android_voice_settings),14,INK,true);settings.setGravity(Gravity.CENTER);
         r.pad(settings,8,12);root.addView(settings,-1,-2);
         settings.setOnClickListener(v->{
@@ -320,12 +327,15 @@ final class VoicePicker extends FolioScreen {
     private void preview(Icons icon,int id,Voice voice){
         if(deleting)return;
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
-        active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
+        active=icon;int request=++previewSerial;previewLoading=true;icon.type="Pause";icon.invalidate();icon.setContentDescription("Loading preview · tap to cancel");
+        feedback("Preparing voice · "+selection,true);
+        n.main.postDelayed(()->{if(request==previewSerial&&previewLoading&&active!=null)feedback("Still preparing "+selection+" · tap Pause to cancel",true);},12000);
+        n.previewStarted=()->previewPlaying(request);
         if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
             String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
             if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
-            n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
-                ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
+            n.neural.speak(null,0,false,passage,null,id,n.speed,()->previewPlaying(request),()->{if(request==previewSerial)stop();},
+                ()->{if(request==previewSerial)previewFailed(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
             return;
         }
         if(voice==null){
@@ -335,19 +345,25 @@ final class VoicePicker extends FolioScreen {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 sample.setDataSource(file.getFileDescriptor(),file.getStartOffset(),file.getLength());
                 sample.setOnCompletionListener(p->{if(sample==p)stop();});
-                sample.setOnErrorListener((p,a,b)->{if(sample==p)stop();return true;});
-                sample.prepare();sample.start();
+                sample.setOnErrorListener((p,a,b)->{if(sample==p)previewFailed(Ui.s(R.string.ui_preview_unavailable));return true;});
+                sample.setOnPreparedListener(p->{if(sample==p&&request==previewSerial){try{p.start();previewPlaying(request);}catch(RuntimeException e){previewFailed(Ui.s(R.string.ui_preview_unavailable));}}});
+                sample.prepareAsync();
                 return;
-            }catch(Exception e){stop();n.message(Ui.s(R.string.ui_preview_unavailable));return;}
+            }catch(Exception e){previewFailed(Ui.s(R.string.ui_preview_unavailable));return;}
         }
+        n.previewError=()->previewFailed(Ui.s(R.string.ui_preview_unavailable));
         n.previewToken="preview"+System.nanoTime();
         String passage=n.lines.isEmpty()?"Hello, welcome to Folio.":n.lines.get(n.pos);
         n.engine.setSpeechRate(n.speed);
         if(n.engine.setVoice(voice)!=0 || n.engine.speak(passage,TextToSpeech.QUEUE_FLUSH,null,n.previewToken)!=0){
-            stop();n.message(Ui.s(R.string.ui_preview_unavailable));
+            previewFailed(Ui.s(R.string.ui_preview_unavailable));
         }
     }
+    private void feedback(String text,boolean loading){if(previewStatus==null)return;previewStatus.setText(text);previewStatus.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);previewPulse.active(loading);}
+    private void previewPlaying(int request){if(request!=previewSerial||active==null)return;previewLoading=false;active.setContentDescription(Ui.s(R.string.ui_stop_preview));feedback("Playing · "+selection,false);}
+    private void previewFailed(String message){stop();feedback(message,false);}
     private void stop(){
+        previewSerial++;previewLoading=false;n.previewStarted=null;n.previewError=null;feedback("",false);
         if(active==null)return;
         n.neural.stop();
         if(sample!=null){sample.release();sample=null;}
@@ -360,14 +376,14 @@ final class VoicePicker extends FolioScreen {
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             int id=selected;
-            downloading=id;percent=0;paint();
+            downloading=id;percent=0;paint();feedback("Downloading voice · 0%",true);
             new Thread(()->{
                 try{
                     VoicePacks.download(r.getNoBackupFilesDir(),id,p->n.main.post(()->{
-                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");}
+                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");feedback("Downloading voice · "+p+"%",true);}
                     }));
                     n.main.post(()->{
-                        downloading=-1;
+                        downloading=-1;feedback("",false);
                         if(!isShowing())return;
                         if(selected==id && !phone && options.containsValue("#"+id) && Catalog.of(id)!=null && Catalog.of(id).count>1){
                             int y=scroll.getScrollY();
@@ -379,7 +395,7 @@ final class VoicePicker extends FolioScreen {
                     });
                 }catch(Exception error){
                     n.main.post(()->{
-                        downloading=-1;
+                        downloading=-1;feedback("Voice download failed · retry available",false);
                         String title=Ui.s(R.string.ui_couldn_t_download)+Neural.name(id);
                         String reason=VoicePacks.failure(error);
                         if(!isShowing() || r.isDestroyed() || r.isFinishing()){

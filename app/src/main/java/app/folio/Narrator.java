@@ -34,7 +34,7 @@ public class Narrator extends Service {
     Soundscape soundscape;
     void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing);}
     int speaker;
-    Runnable previewFinished,voicesUpdated;
+    Runnable previewFinished,voicesUpdated,previewStarted,previewError;
     String previewToken;
     boolean choosing,making,warned;
     volatile PhoneAudio capture;
@@ -631,7 +631,7 @@ public class Narrator extends Service {
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
-        public void onStart(String token){main.post(()->{if(current(token))phoneStarted=SystemClock.elapsedRealtime();});}
+        public void onStart(String token){main.post(()->{if(current(token))phoneStarted=SystemClock.elapsedRealtime();if(token!=null&&token.equals(previewToken)&&previewStarted!=null)previewStarted.run();});}
         public void onBeginSynthesis(String token,int hz,int format,int channels){
             PhoneAudio data=capture;
             if(data!=null && data.token.equals(token))data.begin(hz,format,channels);
@@ -674,7 +674,7 @@ public class Narrator extends Service {
         public void onError(String token){
             complete(token,false);
             main.post(()->{
-                finishPreview(token);
+                if(token!=null&&token.equals(previewToken)&&previewError!=null)previewError.run();else finishPreview(token);
                 if(current(token)){playbackFailure="Voice unavailable";pause();message(Ui.s(R.string.ui_playback_failed_try_a_phone_voice_or));}
             });
         }

@@ -19,6 +19,7 @@ final class CastLab extends FolioScreen {
     private EditText input;
     private TextView status, action, english, spanish, engineLabel;
     private LinearLayout roles;
+    private ActivityPulse pulse;
     private boolean active, focusHeld, closed, waitingForModels;
     private int serial, cursor;
     private List<Cast.Part> parts=Collections.emptyList();
@@ -153,7 +154,8 @@ final class CastLab extends FolioScreen {
         soundToggle(contents,words("Contextual ambience","Sonidos del entorno"),Soundscape.AMBIENCE);
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
-        status=r.label("",14,MUTED,true);r.pad(status,4,12);root.addView(status);
+        LinearLayout feedback=r.box(false);feedback.setGravity(Gravity.CENTER_VERTICAL);root.addView(feedback,-1,-2);
+        pulse=new ActivityPulse(r);feedback.addView(pulse,r.dp(34),r.dp(22));status=r.label("",14,MUTED,true);r.pad(status,4,12);r.flex(feedback,status);
         action=r.chip(words("Play test","Escuchar prueba"),()->{if(active)stop();else if(waitingForModels)stop();else play();});
         action.setTextColor(android.graphics.Color.WHITE);action.setBackground(r.round(ORANGE,14));
         r.pad(action,12,15);root.addView(action,-1,-2);
@@ -178,6 +180,7 @@ final class CastLab extends FolioScreen {
     }
     private void updateEngine(){
         if(closed||engineLabel==null)return;
+        if(pulse!=null)pulse.active(installing||waitingForModels||active&&n.neural.waiting);
         boolean installed=models();
         studioPanel.setVisibility("es".equals(lang)?View.VISIBLE:View.GONE);
         boolean ready=Studio.installed(r);
@@ -259,10 +262,10 @@ final class CastLab extends FolioScreen {
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
         updateEngine();
         int request=++serial;
-        status.setText(words("Generating live…","Generando en directo…"));
+        status.setText(words("Preparing voice sample…","Preparando muestra de voz…"));pulse.active(true);action.setText(words("Loading · Stop","Cargando · Detener"));
         n.neural.demo(parts,previous,index->{
             if(closed||!active||request!=serial)return;
-            cursor=index;soundUpdate();
+            pulse.active(false);action.setText(words("Stop test","Detener prueba"));cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);
             status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
         },()->{
