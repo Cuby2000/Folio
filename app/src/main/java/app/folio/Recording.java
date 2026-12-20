@@ -73,7 +73,7 @@ final class Recording {
     }
     long bytes(int[] order){
         long size=0;
-        for(int i:order)size+=part(i).length()+timingFile(i).length();
+        for(int i:order)size+=opus(i).length()+pcm(i).length()+timingFile(i).length();
         return size;
     }
     long pcmBytes(int[] order)throws IOException{
