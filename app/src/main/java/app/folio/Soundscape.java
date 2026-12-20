@@ -73,7 +73,7 @@ final class Soundscape implements AutoCloseable {
             },main::post);
         }},1000);
     }
-    static SoundScenes.Track track(String id){for(SoundScenes.Track t:SoundScenes.TRACKS)if(t.id.equals(id))return t;return null;}
+    static SoundScenes.Track track(String id){for(SoundScenes.Track t:SoundScenes.TRACKS)if(!t.music&&t.id.equals(id))return t;return null;}
     static boolean cached(Context context,SoundScenes.Track t){return valid(new File(new File(context.getFilesDir(),"soundscape-v1"),t.id+".ogg"));}
     static void download(Context context,SoundScenes.Track t,java.util.function.BooleanSupplier stopped)throws IOException{
         File folder=new File(context.getFilesDir(),"soundscape-v1");
