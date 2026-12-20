@@ -36,12 +36,14 @@ public final class Ui extends Application {
         return Locale.forLanguageTag(code).getDisplayLanguage(locale());
     }
     static Locale preferred(){
-        String code=manual();
+        String code=prefs().getString("mainLanguage","");
+        if(code.isEmpty())code=manual();
         return code.isEmpty()?phone():Locale.forLanguageTag(code);
     }
     static Locale locale(){return strings.getResources().getConfiguration().getLocales().get(0);}
     static Locale displayLocale(){
-        Locale desired=preferred();
+        String override=manual();
+        Locale desired=override.isEmpty()?phone():Locale.forLanguageTag(override);
         return Arrays.asList(codes).contains(desired.getLanguage())?desired:Locale.ENGLISH;
     }
     static Context localized(Context base){
