@@ -38,7 +38,38 @@ final class VoicePicker extends FolioScreen {
     private final Map<View,String> options=new LinkedHashMap<>();
 
     private boolean global;
-    void searchFor(String query){installedOnly=false;tab(false);search.setText(query);}
+    private String languageFilter="";
+    private TextView languageButton,advancedButton,tuningButton;
+    private Runnable advancedDestination;
+    private int bg,ink,muted,surface,accent,onAccent,selectedBg,divider;
+    // The newer engine supplies its own screen; never mix its controls into standard voice rows.
+    VoicePicker advanced(Runnable openAdvanced){advancedDestination=openAdvanced;return this;}
+    private void colors(){
+        Themes.Theme t=Themes.current();bg=Themes.neutral(t)?0xfffcfbf9:t.surface;
+        boolean dark=Color.luminance(bg)<.35f;
+        ink=dark?0xfffaf3e9:0xff211b17;muted=dark?0xffc9beb2:0xff62574e;
+        surface=Themes.mix(bg,ink,dark?.075f:.045f);accent=dark?0xfff2ce9d:0xff684323;
+        onAccent=dark?0xff291c12:0xfffff5e8;selectedBg=Themes.mix(bg,accent,.17f);divider=Themes.mix(bg,ink,.14f);
+    }
+    private TextView control(String title,Runnable action){
+        TextView t=r.chip(title,action);t.setTextColor(ink);t.setBackground(GlassUI.ripple(r,GlassUI.solid(r,surface,12)));return t;
+    }
+    private void chooseLanguage(){
+        stop();ArrayList<String> codes=new ArrayList<>(LanguagePack.codes());
+        if(phone){codes.clear();for(Voice v:n.voices){String code=v.getLocale().getLanguage();if(!codes.contains(code))codes.add(code);}codes.sort(Comparator.comparing(LanguagePack::nativeName,String.CASE_INSENSITIVE_ORDER));}
+        String[] labels=new String[codes.size()+1];labels[0]="All languages";for(int i=0;i<codes.size();i++)labels[i+1]=LanguagePack.nativeName(codes.get(i));
+        new FolioSheet.Builder(r).setTitle("Voice language").setSingleChoiceItems(labels,codes.indexOf(languageFilter)+1,(d,i)->{languageFilter=i==0?"":codes.get(i-1);d.dismiss();updateLanguage();list();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    private void updateLanguage(){languageButton.setText(languageFilter.isEmpty()?"All languages  ▾":LanguagePack.nativeName(languageFilter)+"  ▾");}
+    private void tuning(){
+        stop();new FolioSheet.Builder(r).setTitle("Voice settings").setItems(new String[]{"Spanish smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)),"Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2))},(d,i)->{
+            if(i==0)new FolioSheet.Builder(r).setTitle("Spanish smoothing").setSingleChoiceItems(new String[]{"Off","Light","Balanced","Strong"},VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",1)),(s,j)->{n.prefs.edit().putInt("spanish.smoothing",j).apply();s.dismiss();}).setNegativeButton("Back",(s,j)->tuning()).show();
+            else new FolioSheet.Builder(r).setTitle("Spanish expression").setSingleChoiceItems(new String[]{"Original","Gentle","Expressive"},VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(s,j)->{n.prefs.edit().putInt("spanish.expression",j).apply();s.dismiss();}).setNegativeButton("Back",(s,j)->tuning()).show();
+        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    private void section(String title){TextView label=r.label(title,12,accent,true);label.setLetterSpacing(.07f);r.pad(label,4,12);rows.addView(label,-1,-2);}
+    private boolean languageMatches(String code){return languageFilter.isEmpty()||languageFilter.equals(code);}
+    void searchFor(String query){installedOnly=false;languageFilter="";tab(false);search.setText(query);}
     VoicePicker(Reader r,Narrator n,boolean global){this(r,n);this.global=global;}
     VoicePicker(Reader r,Narrator n){
         super(r);
@@ -49,60 +80,45 @@ final class VoicePicker extends FolioScreen {
     }
     protected void onCreate(Bundle saved){
         super.onCreate(saved);
+        colors();
+        String bookLanguage=Locale.forLanguageTag(n.language(n.id)).getLanguage();
+        if(LanguagePack.codes().contains(bookLanguage))languageFilter=bookLanguage;
         n.choosing=true;n.pause();
         n.previewFinished=this::stop;
         n.voicesUpdated=()->{if(phone)list();};
         Window w=getWindow();
-        w.setStatusBarColor(PAPER);w.setNavigationBarColor(PAPER);
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.setStatusBarColor(bg);w.setNavigationBarColor(bg);
+        w.getDecorView().setSystemUiVisibility(Color.luminance(bg)>.35f?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,10);
+        LinearLayout root=r.box(true);root.setBackground(GlassUI.solid(r,bg,0));r.pad(root,18,10);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(i.left+r.dp(18),i.top+r.dp(10),i.right+r.dp(18),i.bottom+r.dp(10));return in;
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        TextView title=r.label(Ui.s(R.string.ui_voice_library),28,INK,true);title.setTypeface(r.display);r.flex(top,title);
-        TextView cancel=r.label(Ui.s(R.string.ui_cancel),14,MUTED,true);r.pad(cancel,6,14);top.addView(cancel);
+        TextView title=r.label(Ui.s(R.string.ui_voice_library),28,ink,true);title.setTypeface(r.display);r.flex(top,title);
+        TextView cancel=r.label(Ui.s(R.string.ui_cancel),14,muted,true);r.pad(cancel,6,14);top.addView(cancel);
         cancel.setOnClickListener(v->dismiss());
-        LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
-        natural=r.chip(Reader.tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),()->{installedOnly=false;tab(false);});
-        installed=r.chip(Ui.s(R.string.ui_downloaded),()->{installedOnly=true;tab(false);});
-        system=r.chip(Ui.s(R.string.ui_phone),()->tab(true));
-        for(TextView t:new TextView[]{natural,installed,system}){
-            r.pad(t,2,10);r.flex(tabs,t);
+        if(advancedDestination!=null){
+            advancedButton=control("Ultra Natural Voices  ›",()->{Runnable open=advancedDestination;dismiss();open.run();});
+            advancedButton.setTextColor(onAccent);advancedButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,accent,14)));root.addView(advancedButton,-1,-2);
+            root.addView(new Space(r),1,r.dp(8));
         }
-        description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
-        TextView smoothing=r.chip("",()->{});
-        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)));
-        updateSmoothing.run();
-        smoothing.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
-                .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
-                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",1)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.smoothing",which).apply();
-                        updateSmoothing.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
-        TextView expression=r.chip("",()->{});
-        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2)));
-        updateExpression.run();
-        expression.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish expression")
-                .setSingleChoiceItems(new String[]{"Off — model's original delivery","Gentle — subtle audiobook contour","Expressive — warmer, more varied delivery"},
-                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.expression",which).apply();
-                        updateExpression.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(expression,8,10);root.addView(expression,-1,-2);
+        LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
+        natural=control("All",()->{installedOnly=false;tab(false);});
+        installed=control("Offline",()->{installedOnly=true;tab(false);});
+        system=control("Phone",()->tab(true));
+        for(TextView t:new TextView[]{natural,installed,system}){r.pad(t,4,10);r.flex(tabs,t);}
+        description=r.label("",13,muted,false);r.pad(description,4,7);root.addView(description,-1,-2);
+        LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
+        languageButton=control("",this::chooseLanguage);r.flex(filters,languageButton);updateLanguage();
+        filters.addView(new Space(r),r.dp(8),1);
+        tuningButton=control("Voice settings",this::tuning);r.flex(filters,tuningButton);
+        root.addView(new Space(r),1,r.dp(6));
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
-        search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
-        search.setBackground(r.round(MINT,12));r.pad(search,14,12);
+        search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(ink);search.setHintTextColor(muted);
+        search.setBackground(GlassUI.solid(r,surface,12));r.pad(search,14,12);
         root.addView(search,-1,-2);
         search.addTextChangedListener(new TextWatcher(){
             public void afterTextChanged(Editable e){stop();list();}
@@ -111,29 +127,28 @@ final class VoicePicker extends FolioScreen {
         });
         scroll=new ScrollView(r);rows=r.box(true);scroll.addView(rows,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        settings=r.label(Ui.s(R.string.ui_android_voice_settings),14,INK,true);settings.setGravity(Gravity.CENTER);
+        settings=r.label(Ui.s(R.string.ui_android_voice_settings),14,ink,true);settings.setGravity(Gravity.CENTER);
         r.pad(settings,8,12);root.addView(settings,-1,-2);
         settings.setOnClickListener(v->{
             r.checkingVoices=true;dismiss();
             try{r.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
             catch(ActivityNotFoundException e){r.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
         });
-        use=r.chip("",this::apply);use.setTextColor(Color.WHITE);use.setTextSize(16);r.pad(use,12,15);
-        use.setBackground(r.round(INK,14));root.addView(use,-1,-2);
+        use=r.chip("",this::apply);use.setTextColor(onAccent);use.setTextSize(16);r.pad(use,12,15);use.setSingleLine(false);use.setMaxLines(2);
+        use.setBackground(GlassUI.ripple(r,GlassUI.solid(r,accent,14)));root.addView(use,-1,-2);
         tab(false);
         jobs=androidx.work.WorkManager.getInstance(r).getWorkInfosByTagLiveData(DownloadWork.TAG);
         jobObserver=infos->{if(!isShowing()||r.isDestroyed()||active!=null)return;list();};
         jobs.observeForever(jobObserver);
     }
     private void tab(boolean phoneTab){
-        stop();phone=phoneTab;
+        stop();phone=phoneTab;updateLanguage();
         for(TextView t:new TextView[]{natural,installed,system}){
             boolean on=t==(phone?system:installedOnly?installed:natural);
-            t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
+            t.setBackground(GlassUI.ripple(r,GlassUI.solid(r,on?accent:surface,12)));t.setTextColor(on?onAccent:ink);t.setSelected(on);
         }
-        description.setText(phone?Ui.s(R.string.ui_offline_voices_from_your_android_spe):
-            installedOnly?Ui.s(R.string.ui_tap_play_to_preview_tap_a_collection):
-            Ui.s(R.string.ui_tap_to_download_hold_a_collection_fo));
+        description.setText(phone?"Voices installed on your phone":installedOnly?"Ready to use offline":"Standard voices · select or preview");
+        tuningButton.setVisibility(phone?View.GONE:View.VISIBLE);
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
         list();
     }
@@ -145,44 +160,43 @@ final class VoicePicker extends FolioScreen {
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
-            String bookLanguage=n.language(n.id);
-            if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · new native Spanish model · included",230,null);
-            for(int pass=0;pass<2;pass++){
-                String lang=(pass==0&&"es".equals(bookLanguage)||pass==1&&!"es".equals(bookLanguage))?"es":"en";
-                for(int j=0;j<10;j++){
-                    int id=("es".equals(lang)?210:200)+j;
-                    String region="es".equals(lang)?"Español · Spanish":"English";
-                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact · included":" · Supertonic 3 · included"),id,null);
+            String bookLanguage=Locale.forLanguageTag(n.language(n.id)).getLanguage();
+            ArrayList<String> codes=new ArrayList<>(LanguagePack.codes());
+            if(codes.remove(bookLanguage))codes.add(0,bookLanguage);
+            for(String lang:codes){
+                if(!languageMatches(lang))continue;
+                int start=rows.getChildCount(),before=options.size();
+                if("es".equals(lang)&&matches("Lola Spanish Español Pocket TTS native natural")&&(!installedOnly||local(230)))row("Lola","Pocket Spanish",230,null);
+                if("en".equals(lang)||"es".equals(lang)){
+                    for(int j=0;j<10;j++){
+                        int id=("es".equals(lang)?210:200)+j;
+                        if(matches(PremiumVoice.name(id)+" "+LanguagePack.nativeName(lang)+" Supertonic")&&(!installedOnly||local(id)))row((j<5?"F"+(j+1):"M"+(j-4)),"Supertonic",id,null);
+                    }
+                }
+                for(int id:NaturalVoices.IDS){
+                    if(!lang.equals(NaturalVoices.language(id))||installedOnly&&!local(id))continue;
+                    Locale locale=Locale.forLanguageTag(NaturalVoices.locale(id));
+                    String region=locale.getDisplayName(Ui.locale());
+                    if(matches(Neural.name(id)+" "+region+" "+locale.getDisplayName(locale)+" Kokoro"))row(Neural.name(id),region+" · Kokoro",id,null);
+                }
+                for(int id:VoicePacks.IDS){
+                    if(!lang.equals(id==103?"ro":"es")||installedOnly&&!local(id))continue;
+                    if(matches(Neural.name(id)+" "+LanguagePack.nativeName(lang)+" Piper"))row(Neural.name(id),"Piper",id,null);
+                }
+                List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());sorted.sort(Comparator.comparing(p->p.name));
+                for(Catalog pack:sorted){
+                    if(!lang.equals(pack.locale.getLanguage())||installedOnly&&!local(pack.base))continue;
+                    String region=pack.locale.getDisplayName(Ui.locale());
+                    if(!matches(region+" "+pack.locale.getDisplayName(pack.locale)+" "+pack.key+" "+pack.name+" Piper"))continue;
+                    int id=Catalog.of(selected)==pack?selected:pack.base;
+                    row(pack.count>1?pack.name:Neural.name(id),region+(pack.count>1?" · "+pack.count+" voices":" · Piper"),id,null);
+                }
+                if(options.size()>before){
+                    TextView h=r.label(LanguagePack.nativeName(lang)+(lang.equals(bookLanguage)?" · This book":""),13,accent,true);
+                    r.pad(h,4,11);rows.addView(h,start,new LinearLayout.LayoutParams(-1,-2));
                 }
             }
-            ArrayList<Integer> featured=new ArrayList<>();
-            for(int id:NaturalVoices.IDS)featured.add(id);
-            String language=n.language(n.id);
-            featured.sort(Comparator.comparingInt(id->NaturalVoices.language(id).equals(language)?0:1));
-            for(int id:featured){
-                Locale locale=Locale.forLanguageTag(NaturalVoices.locale(id));
-                String region=locale.getDisplayName(Ui.locale());
-                if(matches(Neural.name(id)+" "+region+" "+locale.getDisplayName(locale)+" "+locale.toLanguageTag()+" Kokoro") && (!installedOnly || local(id)))
-                    row(Neural.name(id),region+" · Kokoro neural",id,null);
-            }
-            for(int id:new int[]{101,100,102,103}){
-                String region=id==103?Ui.s(R.string.ui_romanian_rom_n):Ui.s(R.string.ui_spanish_spain_espa_a);
-                if(matches(Neural.name(id)+" "+region+" Piper") && (!installedOnly || local(id)))row(Neural.name(id),region+" · Piper",id,null);
-            }
-            List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());
-            sorted.sort(Comparator.comparing(a->a.locale.getDisplayName(Ui.locale())+" "+a.name));
-            for(Catalog a:sorted){
-                String region=a.locale.getDisplayName(Ui.locale());
-                if(!matches(region+" "+a.locale.getDisplayName(a.locale)+" "+a.key+" "+a.name+" Piper Hugging Face"))continue;
-                if(installedOnly && !local(a.base))continue;
-                int id=Catalog.of(selected)==a?selected:a.base;
-                row(a.count>1 && !local(id)?a.name:Neural.name(id),
-                    region+(a.count>1?" · "+a.count+Ui.s(R.string.ui_speakers):""),id,null);
-            }
-            if(options.isEmpty()){
-                TextView empty=r.label(installedOnly?Ui.s(R.string.ui_no_matching_downloads_browse_explore):Ui.s(R.string.ui_no_match_try_a_language_or_a_region),15,MUTED,false);
-                r.pad(empty,6,24);rows.addView(empty);
-            }
+            if(options.isEmpty()){TextView empty=r.label("No matching voices. Try another language or choose All.",15,muted,false);r.pad(empty,6,24);rows.addView(empty);}
         }else{
             String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
             Map<String,Integer> count=new HashMap<>();
@@ -194,14 +208,15 @@ final class VoicePicker extends FolioScreen {
                 int index=count.getOrDefault(locale,0)+1;count.put(locale,index);
                 names.put(v.getName(),locale+" · "+index);
             }
-            for(Voice v:n.voices){
+            for(Voice v:sorted){
+                if(!languageMatches(v.getLocale().getLanguage()))continue;
                 String title=names.get(v.getName());
                 String sub=v.getQuality()>=Voice.QUALITY_HIGH?Ui.s(R.string.ui_high_quality):Ui.s(R.string.ui_standard);
                 if((title+" "+v.getName()+" "+sub).toLowerCase(Locale.ROOT).contains(q))
                     row(title,sub,-1,v);
             }
             if(options.isEmpty()){
-                TextView empty=r.label(n.voices.isEmpty()?(n.error==null?Ui.s(R.string.ui_checking_installed_voices):n.error):Ui.s(R.string.ui_no_match_try_another_language_or_reg),15,MUTED,false);
+                TextView empty=r.label(n.voices.isEmpty()?(n.error==null?Ui.s(R.string.ui_checking_installed_voices):n.error):Ui.s(R.string.ui_no_match_try_another_language_or_reg),15,muted,false);
                 r.pad(empty,8,22);rows.addView(empty);
             }
         }
@@ -219,16 +234,15 @@ final class VoicePicker extends FolioScreen {
     private void row(String name,String detail,int id,Voice v){
         boolean ready=local(id);
         Catalog pack=Catalog.of(id);
-        LinearLayout line=r.box(false);r.pad(line,8,10);
+        LinearLayout line=r.box(false);line.setGravity(Gravity.CENTER_VERTICAL);r.pad(line,8,7);line.setMinimumHeight(r.dp(65));
         rows.addView(line,-1,-2);
-        View rule=new View(r);rule.setBackgroundColor(0xffdfe2e4);rows.addView(rule,-1,r.dp(1));
+        View rule=new View(r);rule.setBackgroundColor(divider);rows.addView(rule,-1,r.dp(1));
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
-        TextView heading=r.label(name,17,INK,true);words.addView(heading);
-        String source=id==230||PremiumVoice.is(id)?"Included in app":pack==null?"GitHub":"Hugging Face";
-        words.addView(r.label(detail,13,MUTED,false));
-        if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
-        TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
+        TextView heading=r.label(name,16,ink,true);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);words.addView(heading);
+        String status=v!=null?"":ready?" · Offline":" · "+(VoicePacks.size(id)+999999)/1000000+" MB";
+        TextView sub=r.label(detail+status,12,muted,false);sub.setMaxLines(2);words.addView(sub);
+        TextView check=r.label("✓",18,accent,true);r.pad(check,3,0);line.addView(check);
         Runnable choose=()->{
             stop();selected=id;device=v;selection=name;paint();
         };
@@ -245,14 +259,14 @@ final class VoicePicker extends FolioScreen {
             return true;
         });
         if(!ready){
-            Icons down=r.icon(line,"Download",48,MINT,INK,()->{
+            Icons down=r.icon(line,"Download",48,surface,ink,()->{
                 if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
                 DownloadWork.voice(r,id);n.message("Voice download queued · Downloads");
             });
             down.setContentDescription(Ui.s(R.string.ui_download_216)+name);
         }
         if(!ready && (pack!=null || (id>=0 && id<100 && !legacyPreview(id))))return;
-        Icons play=r.icon(line,"Play",48,0,INK,null);
+        Icons play=r.icon(line,"Play",48,0,ink,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
         play.setOnClickListener(b->{
             if(active==play){stop();return;}
@@ -264,14 +278,14 @@ final class VoicePicker extends FolioScreen {
         for(Map.Entry<View,String> item:options.entrySet()){
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
-            row.setBackgroundColor(picked?0xffffe7d7:PAPER);
+            row.setBackground(GlassUI.solid(r,picked?selectedBg:bg,12));
             row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
         use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
         boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
-            !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
+            !enabled?Ui.s(R.string.ui_select_a_voice):local?"Use "+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
     private static boolean legacyPreview(int id){
         for(int old:Neural.IDS)if(old==id)return true;
@@ -296,7 +310,7 @@ final class VoicePicker extends FolioScreen {
         if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
             String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
             if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
-            n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
+            n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},(index,timing,sample)->{},this::stop,
                 ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
             return;
         }
