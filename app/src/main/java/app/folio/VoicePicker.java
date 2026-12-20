@@ -122,7 +122,7 @@ final class VoicePicker extends FolioScreen {
         use.setBackground(r.round(INK,14));root.addView(use,-1,-2);
         tab(false);
         jobs=androidx.work.WorkManager.getInstance(r).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        jobObserver=infos->{if(!isShowing()||r.isDestroyed())return;list();};
+        jobObserver=infos->{if(!isShowing()||r.isDestroyed()||active!=null)return;list();};
         jobs.observeForever(jobObserver);
     }
     private void tab(boolean phoneTab){
