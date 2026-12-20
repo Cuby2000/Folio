@@ -20,7 +20,7 @@ final class Recording {
     Recording withText(List<String> lines){source=lines;return this;}
     File timingFile(int i){return new File(dir,i+".timing");}
     SpeechTiming timing(int i,String text,int samples){
-        try{return SpeechTiming.read(timingFile(i));}catch(IOException ignored){return SpeechTiming.estimate(text,samples,"");}
+        try{SpeechTiming saved=SpeechTiming.read(timingFile(i));if(saved.starts.length>0||text.trim().isEmpty())return saved;return SpeechTiming.estimate(text,samples,saved.scene);}catch(IOException ignored){return SpeechTiming.estimate(text,samples,"");}
     }
     String scene(int i){try{return SpeechTiming.read(timingFile(i)).scene;}catch(IOException e){return null;}}
     private SpeechTiming makeTiming(int index,int samples){
@@ -69,7 +69,7 @@ final class Recording {
     int[] indices(){
         String[] names=dir.list();
         if(names==null)return new int[0];
-        return Arrays.stream(names).filter(s->s.matches("[0-9]+\\.(pcm|opus)")).mapToInt(s->Integer.parseInt(s.substring(0,s.indexOf('.')))).filter(i->i>=0&&i<total).distinct().sorted().toArray();
+        return Arrays.stream(names).filter(s->s.matches("[0-9]+[.](pcm|opus)")).mapToInt(s->Integer.parseInt(s.substring(0,s.indexOf('.')))).filter(i->i>=0&&i<total).distinct().sorted().toArray();
     }
     long bytes(int[] order){
         long size=0;
