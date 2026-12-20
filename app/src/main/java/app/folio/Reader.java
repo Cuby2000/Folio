@@ -47,6 +47,31 @@ public class Reader extends Activity {
     TextView playLabel,returnPosition;
     LinearLayout readerTop,readerShortcuts,readerPanel,readingViewport;
     ScrollView sideControls;
+    View playerHandle,playerInfo,playerSound;
+    int playerLevel=0;
+    float playerDragY;
+    int playerDragStart;
+    void refreshPlayerPanel(){
+        if(playerHandle==null||playerInfo==null||playerSound==null||qwenProgress==null)return;
+        boolean expanded=sidePanel||playerLevel==2,details=expanded||playerLevel==1;
+        playerHandle.setVisibility(sidePanel?View.GONE:View.VISIBLE);
+        playerHandle.setContentDescription(playerLevel==2?"Collapse audio player":"Expand audio player");
+        playerInfo.setVisibility(details?View.VISIBLE:View.GONE);
+        bar.setVisibility(details?View.VISIBLE:View.GONE);
+        playerSound.setVisibility(expanded?View.VISIBLE:View.GONE);
+        boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading;
+        qwenButton.setVisibility(expanded&&source?View.VISIBLE:View.GONE);
+        qwenProgress.setVisibility(expanded&&n!=null&&!n.renderStatus().isEmpty()?View.VISIBLE:View.GONE);
+        updateReturnPosition();
+    }
+    void setPlayerLevel(int value){
+        int next=Math.max(0,Math.min(2,value));
+        if(next==playerLevel)return;
+        playerLevel=next;getPreferences(MODE_PRIVATE).edit().putInt("playerLevel",next).apply();
+        refreshPlayerPanel();
+        if(bookPages())pageBook.post(pageBook::sync);
+        else if(n!=null&&tracking&&n.playing)center();
+    }
     boolean sidePanel,landscapeRequested;
     void updateBookOrientation(){
         if(n==null||n.loading)return;
@@ -72,7 +97,7 @@ public class Reader extends Activity {
                 LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));readerScreen.addView(readerPanel,floating);pad(readerPanel,20,10);
             }
         }
-        updateReaderChrome();
+        refreshPlayerPanel();updateReaderChrome();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config){
         super.onConfigurationChanged(config);
@@ -104,9 +129,9 @@ public class Reader extends Activity {
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
         }
         String[] labels=new String[entries.size()];
-        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title+" · "+Math.round(100f*e.position/Math.max(1,n.lines.size()))+"%";}
+        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title+" · "+Math.min(99,(int)(100L*e.position/Math.max(1,n.lines.size())))+"%";}
         final String book=n.id;
-        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id))jump(entries.get(i).position);})
+        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size())jump(at);}})
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void tools(){
@@ -219,7 +244,31 @@ public class Reader extends Activity {
         });
         LinearLayout panel=box(true);readerPanel=panel;GlassUI.floatBar(this,panel);pad(panel,20,10);
         LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));root.addView(panel,floating);
-        LinearLayout info=box(false);panel.addView(info,-1,-2);
+        playerLevel=Math.max(0,Math.min(2,getPreferences(MODE_PRIVATE).getInt("playerLevel",0)));
+        FrameLayout handle=new FrameLayout(this);playerHandle=handle;
+        View grip=new View(this);grip.setBackground(round(0xff929292,3));
+        FrameLayout.LayoutParams gripParams=new FrameLayout.LayoutParams(dp(42),dp(5),Gravity.CENTER);
+        handle.addView(grip,gripParams);panel.addView(handle,-1,dp(36));
+        handle.setFocusable(true);handle.setOnClickListener(v->setPlayerLevel(playerLevel==2?0:playerLevel+1));
+        handle.setOnTouchListener((v,e)->{
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN: playerDragY=e.getRawY();playerDragStart=playerLevel;v.getParent().requestDisallowInterceptTouchEvent(true);return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float delta=playerDragY-e.getRawY();
+                    if(Math.abs(delta)>dp(35))setPlayerLevel(playerDragStart+(delta>0?1:-1)*(Math.abs(delta)>dp(130)?2:1));
+                    return true;
+                }
+                case MotionEvent.ACTION_UP: {
+                    float delta=playerDragY-e.getRawY();v.getParent().requestDisallowInterceptTouchEvent(false);
+                    if(Math.abs(delta)<=dp(12))v.performClick();
+                    else if(Math.abs(delta)>dp(25))setPlayerLevel(playerDragStart+(delta>0?1:-1)*(Math.abs(delta)>dp(130)?2:1));
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL: v.getParent().requestDisallowInterceptTouchEvent(false);return true;
+                default:return true;
+            }
+        });
+        LinearLayout info=box(false);playerInfo=info;panel.addView(info,-1,-2);
         counter=label(Ui.s(R.string.ui_opening),12,MUTED,true);flex(info,counter);
         follow=label(Ui.s(R.string.ui_follow_text),13,INK,true);pad(follow,8,4);follow.setVisibility(View.GONE);
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
@@ -247,12 +296,13 @@ public class Reader extends Activity {
         },true);flex(controls,playLabel);
         controls.addView(new Space(this),dp(8),1);
         flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
-        LinearLayout sound=box(false);pad(sound,0,6);panel.addView(sound,-1,-2);
+        LinearLayout sound=box(false);playerSound=sound;pad(sound,0,6);panel.addView(sound,-1,-2);
         voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         qwenButton=actionButton("Qwen · Audiobook",this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
         qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
+        refreshPlayerPanel();
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
@@ -322,7 +372,7 @@ public class Reader extends Activity {
         if(returnPosition==null)return;
         List<Integer> history=readingHistory();
         boolean available=n!=null&&!n.loading&&!n.making&&!history.isEmpty();
-        returnPosition.setVisibility(available?View.VISIBLE:View.GONE);
+        returnPosition.setVisibility(available&&(sidePanel||playerLevel>0)?View.VISIBLE:View.GONE);
         if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
     }
     void jump(int i){
@@ -392,9 +442,9 @@ public class Reader extends Activity {
         if(showingHome&&home!=null)home.refresh();
         if(qwenButton!=null){
             boolean source=n.id!=null&&n.archive==null&&!n.loading;
-            qwenButton.setVisibility(source?View.VISIBLE:View.GONE);
+            qwenButton.setVisibility(source&&(sidePanel||playerLevel==2)?View.VISIBLE:View.GONE);
             qwenButton.setText(n.studio()?n.studioLabel()+" · Audiobook":"Qwen · Use or generate audiobook");
-            String render=n.renderStatus();qwenProgress.setVisibility(render.isEmpty()?View.GONE:View.VISIBLE);qwenProgress.setText(render);
+            String render=n.renderStatus();qwenProgress.setVisibility(!render.isEmpty()&&(sidePanel||playerLevel==2)?View.VISIBLE:View.GONE);qwenProgress.setText(render);
         }
         translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
