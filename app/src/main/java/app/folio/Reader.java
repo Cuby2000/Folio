@@ -346,7 +346,7 @@ public class Reader extends Activity {
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
         }
         String[] labels=new String[entries.size()];
-        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title+" · "+Math.min(99,(int)(100L*e.position/Math.max(1,n.lines.size())))+"%";}
+        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title;}
         final String book=n.id;
         new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}})
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();

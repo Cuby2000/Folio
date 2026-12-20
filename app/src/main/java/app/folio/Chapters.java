@@ -28,6 +28,15 @@ final class Chapters {
         return title.split("\\s+").length<=16&&!title.matches(".*[.!?]$")&&!CITATION.matcher(title).matches()
             &&!title.matches("(?iu).*(?:https?://|www\\.|\\b(?:doi|isbn)\\b|\\b(?:18|19|20)\\d{2}\\b|[«»“”]).*");
     }
+    private static int number(String s){
+        Matcher m=Pattern.compile("(?iu)^(?:(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel)\\s+)?(\\d{1,3})(?:\\b|[.)])").matcher(s);
+        return m.find()?Integer.parseInt(m.group(1)):-1;
+    }
+    private static boolean compatible(String a,String b){
+        String x=norm(a),y=norm(b);
+        return x.equals(y)||x.startsWith(y+" ")||y.startsWith(x+" ")||
+            (x.matches("(?iu)(chapter|capitulo|chapitre|capitol|kapitel) \\d+")&&number(a)==number(b));
+    }
     private static String key(String s){
         String n=norm(s);
         Matcher m=Pattern.compile("^(chapter|capitulo|chapitre|capitolul|capitol|kapitel) ([0-9]+|[ivxlcdm]+)\\b").matcher(n);
@@ -59,6 +68,7 @@ final class Chapters {
             String[] rows=block.split("\\n");
             for(int j=0;j<rows.length;j++){
                 String line=tidy(rows[j]);
+                if(j>0&&!EXPLICIT.matcher(line).matches()&&!FRONT.matcher(line).matches()&&!CONTENTS.matcher(line).matches()&&!BACK.matcher(line).matches()&&!heading(tidy(rows[j-1])))continue;
                 if(line.matches("\\d{1,3}[.)]?")&&j+1<rows.length)line+=" "+tidy(rows[j+1]);
                 boolean contents=CONTENTS.matcher(line).matches(),end=BACK.matcher(line).matches();
                 if(!contents&&!end&&!heading(line))continue;
@@ -74,10 +84,7 @@ final class Chapters {
                     }
                 }
             }
-            for(int k=0;k<parts.size();k++){
-                String p=parts.get(k);
-                if(heading(p)&&!p.matches(".*[.!?]$"))add(candidates,p,offset+k,passages);
-            }
+            // Only source headings, never arbitrary sentence fragments.
             offset+=parts.size();
         }
         if(offset!=passages.size())return Collections.emptyList();
@@ -110,8 +117,56 @@ final class Chapters {
                 if(!seen.add(key(e.title))){boundary=e.position-1;break;}
             }
         }
+        // A numbered chapter sequence must begin at one and move forward in the body.
+        // Prefer title agreement with the early contents, not just a matching number.
+        Map<Integer,List<Entry>> numbered=new TreeMap<>();
+        Map<Integer,List<Entry>> contentsTitles=new HashMap<>();
+        for(Entry e:candidates){
+            int number=number(e.title);
+            if(number<1)continue;
+            if(e.position<=boundary)contentsTitles.computeIfAbsent(number,k->new ArrayList<>()).add(e);
+            else numbered.computeIfAbsent(number,k->new ArrayList<>()).add(e);
+        }
+        List<Entry> sequence=new ArrayList<>();
+        int previous=boundary;
+        for(int num=1;num<=999;num++){
+            List<Entry> options=numbered.get(num);
+            if(options==null)break;
+            Entry best=null;int score=-1;
+            for(Entry e:options){
+                if(e.position<=previous)continue;
+                int quality=EXPLICIT.matcher(e.title).matches()?2:0;
+                List<Entry> titles=contentsTitles.get(num);
+                if(titles!=null){
+                    boolean match=false;
+                    for(Entry title:titles)if(compatible(title.title,e.title)){match=true;break;}
+                    if(!match)continue;
+                    quality+=8;
+                }
+                if(quality>score){best=e;score=quality;}
+            }
+            if(best==null)break;
+            List<Entry> titles=contentsTitles.get(num);
+            if(titles!=null)for(Entry title:titles)if(compatible(title.title,best.title)&&title.title.length()>best.title.length())best=new Entry(best.position,title.title);
+            sequence.add(best);previous=best.position;
+        }
+        if(!sequence.isEmpty()){
+            List<Entry> clean=new ArrayList<>(sequence);
+            int first=sequence.get(0).position,last=sequence.get(sequence.size()-1).position;
+            Set<String> seenFront=new HashSet<>();
+            for(Entry e:candidates){
+                if(e.position<=boundary||number(e.title)>0)continue;
+                String title=norm(e.title);
+                boolean front=title.matches("^(introduction|introduccion|prologue|prologo|preface|prefacio)( .*|$)");
+                boolean end=title.matches("^(epilogue|epilogo|conclusion|afterword|acknowledgments|agradecimientos)( .*|$)");
+                if((front&&e.position<first||end&&e.position>last||EXPLICIT.matcher(e.title).matches())&&seenFront.add(key(e.title)))clean.add(e);
+            }
+            clean.sort(Comparator.comparingInt(e->e.position));
+            return Collections.unmodifiableList(clean);
+        }
         Map<String,Entry> found=new LinkedHashMap<>();
         for(Entry e:candidates){
+            if(number(e.title)>0&&!EXPLICIT.matcher(e.title).matches())continue;
             if(e.position<=boundary){
                 boolean later=false;
                 for(Entry other:candidates)if(other.position>boundary&&key(other.title).equals(key(e.title))){later=true;break;}

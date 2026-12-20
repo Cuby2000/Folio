@@ -32,6 +32,11 @@ public final class ChaptersTest {
         check(shortIndex.size()==2&&shortIndex.get(0).position==3&&shortIndex.get(1).position==5,"compact TOC");
         String notes="Chapter 1: Opening\n\nOnce upon a time.\n\n3 See chapter one\n\n4 Smith, J. Research\n\nBibliography\n\n5 Some Book\n\n6 A Different Work";
         check(Chapters.scan(notes,Passages.split(notes)).size()==1,"citations and bibliography");
+        String messy="Contents\n\n1 First chapter title\n\n2 Second chapter title\n\n3 Third chapter title\n\n";
+        for(int i=0;i<50;i++)messy+="Ordinary prose.\n\n";
+        messy+="Introduction\n\nOpening prose.\n\n1 First chapter title\n\nSome prose.\n\n3 Richard Moore, Mastermind\n\n2 Second chapter title\n\nMore prose.\n\n3 Third chapter title\n\nClosing prose.\n\nAcknowledgments";
+        List<Chapters.Entry> clean=Chapters.scan(messy,Passages.split(messy));
+        check(clean.size()==5&&clean.get(0).title.equals("Introduction")&&clean.get(3).title.equals("3 Third chapter title"),"ordered chapters exclude inline citations");
         System.out.println("Chapter navigation tests passed");
     }
 }
