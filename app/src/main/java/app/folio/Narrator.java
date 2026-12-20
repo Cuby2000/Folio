@@ -71,6 +71,10 @@ public class Narrator extends Service {
         if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;
         stopForeground(STOP_FOREGROUND_REMOVE);
         getSystemService(NotificationManager.class).cancel(JOB_NOTIFICATION);
+        if(result!=null&&!result.isEmpty()){
+            PendingIntent open=PendingIntent.getActivity(this,7,new Intent(this,Reader.class).setAction("app.folio.PROCESSING").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            getSystemService(NotificationManager.class).notify(JOB_NOTIFICATION,new Notification.Builder(this,"folio_processing").setSmallIcon(R.drawable.notification_folio).setContentTitle(jobTitle).setContentText(result).setStyle(new Notification.BigTextStyle().bigText(result)).setContentIntent(open).setAutoCancel(true).build());
+        }
         jobTitle="";jobStatus="";jobPercent=-1;stopSelf();refresh();
         if(result!=null&&!result.isEmpty())message(result);
     }
