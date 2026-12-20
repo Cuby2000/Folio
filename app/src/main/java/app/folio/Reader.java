@@ -53,11 +53,27 @@ public class Reader extends Activity {
     boolean gestureReading,gestureMultitouch,gestureTop,gestureBottom;
     FeatureGuide guide;
     VocabularyScreen vocabularyScreen;
-    TextView translateAction;
+    TextView translateAction,generateAction;
     Bitmap paperTile;
     int paperKey=-1;
+    String generateLabel(){
+        return n!=null&&n.audiobook!=null?tr("Generating","Generando","Se generează","Génération")+(n.jobPercent>=0?" · "+n.jobPercent+"%":"…"):tr("Generate audiobook","Generar audiolibro","Generează audiobook","Générer le livre audio");
+    }
+    void generateAudiobook(){
+        if(n==null||busy||n.loading||n.id==null)return;
+        if(n.making){backgroundTask();return;}
+        if(n.archive!=null){audioLibrary();return;}
+        if(n.startAudiobook()){
+            Ui.notifyUser("Generating in the background. You can leave Folio.");
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("askedRenderNotifications",false)){
+                getPreferences(0).edit().putBoolean("askedRenderNotifications",true).apply();
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},73);
+            }
+        }
+    }
     void audioLibrary(){
-        if(n==null || busy || n.loading || n.id==null || n.making)return;
+        if(n!=null&&n.making){backgroundTask();return;}
+        if(n==null || busy || n.loading || n.id==null)return;
         recordings=new AudioLibrary(this);
         recordings.show();
     }
@@ -217,6 +233,10 @@ public class Reader extends Activity {
         voice=actionButton(tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),this::voices,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
+        LinearLayout audioActions=box(false);panel.addView(audioActions,-1,-2);
+        generateAction=actionButton(generateLabel(),this::generateAudiobook,false);flex(audioActions,generateAction);
+        audioActions.addView(new Space(this),dp(8),1);
+        flex(audioActions,actionButton(tr("Saved audio","Audio guardado","Audio salvat","Audio enregistré"),this::audioLibrary,false));
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
@@ -352,6 +372,7 @@ public class Reader extends Activity {
         playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
         if(showingHome&&home!=null)home.refresh();
         translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
+        generateAction.setText(generateLabel());generateAction.setEnabled(!busy&&!n.loading&&n.id!=null&&(n.archive==null||n.making));
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
