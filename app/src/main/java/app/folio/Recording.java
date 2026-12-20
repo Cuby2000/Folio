@@ -85,16 +85,17 @@ final class Recording {
     private static final Object MUTEX=new Object();
     static volatile long epoch;
     void save(int index,Clip clip,long ticket)throws IOException{
+        File temp;
         synchronized(MUTEX){
             if(ticket!=epoch || part(index).exists())return;
             if(index<0 || index>=total || clip.pcm.length==0)throw new IOException("Invalid audio");
             init(clip.rate);
             if(dir.getUsableSpace()<32L*1024*1024+clip.pcm.length*2L)throw new IOException("Storage low");
-            File temp=new File(dir,"writing.tmp");
-            try{
-                if(isQwen()&&codec!=null&&codec.encode(temp,clip)){
-                    Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);return;
-                }
+            temp=File.createTempFile("writing-", ".tmp", dir);
+        }
+        try{
+            // MediaCodec may be slow. Don't hold the playback/read lock during encoding.
+            if(!(isQwen()&&codec!=null&&codec.encode(temp,clip))){
                 try(FileOutputStream out=new FileOutputStream(temp)){
                     ByteBuffer buffer=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);
                     for(int i=0;i<clip.pcm.length;i+=16384){
@@ -103,9 +104,11 @@ final class Recording {
                     }
                     out.getFD().sync();
                 }
-                Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);
-            }finally{temp.delete();}
-        }
+            }
+            synchronized(MUTEX){
+                if(ticket==epoch&&!part(index).exists())Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);
+            }
+        }finally{temp.delete();}
     }
     int compressedFrames(File file)throws IOException{
         if(file.length()<12)return -1;

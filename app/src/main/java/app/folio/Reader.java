@@ -191,13 +191,14 @@ public class Reader extends Activity {
     void highlight(SpannableString text,int base,int sentenceLength){
         int mode=highlightMode();
         if(mode==0||!n.playing)return;
-        int a=mode==2?0:n.start,b=mode==2?sentenceLength:n.end;
+        boolean sentence=mode==2||mode==1&&n.studio()&&n.end<=n.start;
+        int a=sentence?0:n.start,b=sentence?sentenceLength:n.end;
         if(b<=a||a<0||b>sentenceLength)return;
         int from=Math.max(0,base+a),to=Math.min(text.length(),base+b);
         if(from>=to)return;
-        int color=mode==2?(night?0xff59452e:0xffffe5b9):0xffffd293;
+        int color=sentence?(night?0xff59452e:0xffffe5b9):0xffffd293;
         text.setSpan(new BackgroundColorSpan(color),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if(mode==1)text.setSpan(new android.text.style.ForegroundColorSpan(0xff25190c),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if(!sentence)text.setSpan(new android.text.style.ForegroundColorSpan(0xff25190c),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
     void highlightControls(LinearLayout parent){
         LinearLayout row=box(false);parent.addView(row,-1,-2);
@@ -207,6 +208,7 @@ public class Reader extends Activity {
             TextView t=chip(labels[i],()->{
                 Ui.prefs().edit().putInt("highlightMode",mode).apply();
                 parent.removeAllViews();highlightControls(parent);pageBook.resetAnchor();show();
+                if(mode==1&&n!=null&&n.studio()&&!QwenAlignment.installed(this))installQwenAlignment();
             });
             pad(t,3,4);t.setMinHeight(dp(34));t.setTextSize(12);
             if(mode==highlightMode()){t.setBackground(round(GlassUI.accent(),18));t.setTextColor(GlassUI.onAccent());}

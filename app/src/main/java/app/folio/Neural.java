@@ -278,7 +278,10 @@ final class Neural {
                     if(task==null){
                         task=queue.submit(()->{
                             if(request!=generation)return null;
-                            return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+                            Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+                            // Alignment remains a background operation; speech never waits on it.
+                            if(QwenAlignment.installed(context)&&clip.words.length==0&&!backgroundQwen)queue.execute(()->{try{align(rec,i,lines.get(i),clip,ticket);}catch(IOException ignored){}});
+                            return clip;
                         });
                         pending.put(i,task);
                     }
