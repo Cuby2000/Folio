@@ -763,8 +763,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"All voices","Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::voices,this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
+        String[] items={"All voices","Main reading language","Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::voices,()->startActivity(new Intent(this,WelcomeActivity.class).putExtra("edit_language",true)),this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void defaultVoiceMenu(){
