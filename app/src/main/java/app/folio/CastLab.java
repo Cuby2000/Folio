@@ -165,8 +165,8 @@ final class CastLab extends FolioScreen {
     private void play(){
         if(closed||active)return;
         parts=parse();
-        Recording requested=recording(parts);AudiobookRender job=n.audiobook;
-        boolean growing=job!=null&&job.recording.dir.equals(requested.dir);
+        Recording requestedRecording=recording(parts);AudiobookRender job=n.audiobook;
+        boolean growing=job!=null&&job.recording.dir.equals(requestedRecording.dir);
         if(n.making&&!growing){status.setText(n.jobStatus);return;}
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
         if(!models()){
