@@ -9,3 +9,5 @@ local.properties
 /app/libs/sherpa.aar
 /app/src/main/assets/speech/
 /app/src/main/jniLibs/arm64-v8a/libdirector.so
+
+/app/src/main/assets/studio/

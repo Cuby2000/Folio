@@ -8,52 +8,81 @@ import java.security.*;
 import java.util.function.IntConsumer;
 
 final class Studio {
-    static final long SIZE=1823619584L;
-    private static final String SHA="c4f49f4a1d2e15f5649a1e2f6af95e359f97088313a0c832a9d894f9aac44c51";
-    private static final String URL_MODEL="https://huggingface.co/sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/resolve/main/Qwen3-TTS-12Hz-1.7B-CustomVoice-Q6_K.gguf";
+    static final long SIZE=1569079808L;
+    private static final String SHA="c75ace85fa79a897d2b0f6fa05aa9e5ffd6abb869e556f7cf66b35cf87ad12f1";
+    private static final long LEGACY_SIZE=1823619584L;
+    private static final String LEGACY_SHA="c4f49f4a1d2e15f5649a1e2f6af95e359f97088313a0c832a9d894f9aac44c51";
+    private static final String ASSET="studio/qwen.gguf";
+    private static final String URL_MODEL="https://huggingface.co/sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/resolve/main/Qwen3-TTS-12Hz-1.7B-CustomVoice-Q5_K.gguf";
     private static volatile boolean loaded;
     private static native float[] render(String path,String text,String voice,String style,int seed);
     private static native void release();
     private static native void cancel();
     static void stop(){if(loaded)cancel();}
     static void close(){if(loaded)release();}
-    private static File file(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+SHA+".gguf");}
-    static boolean installed(Context c){return file(c).length()==SIZE;}
+    private static File target(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+SHA+".gguf");}
+    private static File legacy(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+LEGACY_SHA+".gguf");}
+    private static File file(Context c){return legacy(c).length()==LEGACY_SIZE?legacy(c):target(c);}
+    static boolean installed(Context c){return legacy(c).length()==LEGACY_SIZE||target(c).length()==SIZE;}
+    static boolean bundled(Context c){
+        try(android.content.res.AssetFileDescriptor afd=c.getAssets().openFd(ASSET)){return afd.getLength()==SIZE;}
+        catch(IOException e){return false;}
+    }
+    private static void copyVerified(InputStream in,File tmp,IntConsumer progress)throws Exception{
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(FileOutputStream out=new FileOutputStream(tmp)){
+            byte[] buf=new byte[262144];long count=0;int last=0;progress.accept(0);
+            for(int n;(n=in.read(buf))!=-1;){
+                count+=n;if(count>SIZE)throw new IOException("Unexpected model size");
+                out.write(buf,0,n);digest.update(buf,0,n);
+                int pct=(int)(99*count/SIZE);if(pct!=last)progress.accept(last=pct);
+            }
+            out.getFD().sync();
+        }
+        String hash=String.format("%064x",new java.math.BigInteger(1,digest.digest()));
+        if(tmp.length()!=SIZE||!SHA.equals(hash))throw new IOException("Model verification failed");
+    }
     static synchronized void install(Context c,IntConsumer progress)throws Exception{
-        if(installed(c))return;
-        File target=file(c),tmp=new File(target+".part");
-        if(target.getParentFile().getUsableSpace()+tmp.length()<SIZE+150000000L)throw new IOException("2 GB of free storage required");
+        if(installed(c)){progress.accept(100);return;}
+        File target=target(c),tmp=new File(target+".part");
+        if(tmp.exists()&&!tmp.delete())throw new IOException("Cannot remove incomplete model");
+        if(target.getParentFile().getUsableSpace()<SIZE+150000000L)throw new IOException("Free at least 1.8 GB for Qwen preparation");
+        try{
+            if(bundled(c)){
+                try(InputStream in=c.getAssets().open(ASSET,android.content.res.AssetManager.ACCESS_STREAMING)){
+                    copyVerified(in,tmp,progress);
+                }
+            }else{
+                IOException failure=null;
+                for(int attempt=0;attempt<3;attempt++){
+                    try{download(tmp,progress);failure=null;break;}
+                    catch(IOException e){failure=e;if(tmp.exists())tmp.delete();if(attempt<2)Thread.sleep(1000L*(attempt+1));}
+                }
+                if(failure!=null)throw failure;
+            }
+            Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            progress.accept(100);
+        }finally{if(tmp.exists())tmp.delete();}
+    }
+    private static void download(File tmp,IntConsumer progress)throws Exception{
         URL url=new URL(URL_MODEL);
-        for(int i=0;i<7;i++){
+        for(int i=0;i<10;i++){
             if(!"https".equals(url.getProtocol()))throw new IOException("HTTPS required");
             HttpURLConnection conn=(HttpURLConnection)url.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(20000);conn.setReadTimeout(60000);
-            conn.setRequestProperty("Accept-Encoding","identity");
+            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(30000);conn.setReadTimeout(120000);
+            conn.setRequestProperty("Accept-Encoding","identity");conn.setRequestProperty("User-Agent","Folio-Reader/1.19");
             try{
                 int status=conn.getResponseCode();
-                if(status>=300&&status<400){url=new URL(url,conn.getHeaderField("Location"));continue;}
-                if(status!=200)throw new IOException("HTTP "+status);
-                MessageDigest digest=MessageDigest.getInstance("SHA-256");
-                try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
-                    byte[] buf=new byte[131072];
-                    long count=0;int last=-1;
-                    for(int n;(n=in.read(buf))!=-1;){
-                        count+=n;
-                        if(count>SIZE)throw new IOException("Unexpected size");
-                        out.write(buf,0,n);digest.update(buf,0,n);
-                        int pct=(int)(100*count/SIZE);
-                        if(pct!=last)progress.accept(last=pct);
-                    }
-                    out.getFD().sync();
+                if(status>=300&&status<400){
+                    String next=conn.getHeaderField("Location");if(next==null)throw new IOException("Missing model redirect");
+                    url=new URL(url,next);continue;
                 }
-                String hash=String.format("%064x",new java.math.BigInteger(1,digest.digest()));
-                if(tmp.length()!=SIZE||!SHA.equals(hash))throw new IOException("Model verification failed");
-                Files.move(tmp.toPath(),target.toPath());
+                if(status!=200)throw new IOException("Model server HTTP "+status);
+                try(InputStream in=conn.getInputStream()){copyVerified(in,tmp,progress);}
                 return;
-            }finally{conn.disconnect();tmp.delete();}
+            }finally{conn.disconnect();}
         }
-        throw new IOException("Too many redirects");
+        throw new IOException("Too many model redirects");
     }
     static Recording.Clip generate(Context c,Cast.Part p,float speed)throws IOException{
         if(!installed(c))throw new IOException("Download Qwen first");

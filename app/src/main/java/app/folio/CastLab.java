@@ -35,18 +35,26 @@ final class CastLab extends FolioScreen {
     private void installStudio(){
         if(installing)return;
         if(Studio.installed(r)){studio.setChecked(!studio.isChecked());return;}
-        new FolioSheet.Builder(r).setTitle("Qwen3-TTS · 1.82 GB")
-            .setMessage(words("Experimental offline model. Allow 2 GB free storage and several GB RAM. Generation may take minutes per turn. Use Wi-Fi.",
-                "Modelo experimental sin conexión. Necesita 2 GB libres y varios GB de RAM. Cada turno puede tardar minutos. Usa wifi."))
-            .setNegativeButton("Cancelar",null).setPositiveButton("Descargar",(dialog,i)->{
-                stop();installing=true;
-                new Thread(()->{
-                    try{
-                        Studio.install(r.getApplicationContext(),pct->main.post(()->{if(!closed)download.setText("Qwen · "+pct+"%");}));
-                        main.post(()->{if(!closed){installing=false;studio.setChecked(true);updateEngine();}});
-                    }catch(Exception e){main.post(()->{if(!closed){installing=false;updateEngine();status.setText("Qwen · "+e.getMessage());}});}
-                },"Qwen download").start();
-            }).show();
+        if(Studio.bundled(r)){prepareStudio();return;}
+        new FolioSheet.Builder(r).setTitle("Qwen3-TTS · 1.57 GB")
+            .setMessage(words("Offline voice model. Allow 1.8 GB of free storage. Use Wi-Fi for this optional download.",
+                "Modelo sin conexión. Necesita 1,8 GB libres. Usa wifi para la descarga opcional."))
+            .setNegativeButton(words("Cancel","Cancelar"),null).setPositiveButton(words("Download","Descargar"),(dialog,i)->prepareStudio()).show();
+    }
+    private void prepareStudio(){
+        if(installing)return;
+        stop();installing=true;
+        final boolean local=Studio.bundled(r);
+        final String label=local?words("Preparing included Qwen","Preparando Qwen incluido"):words("Downloading Qwen","Descargando Qwen");
+        download.setText(label+" · 0%");status.setText(label+" · 0%");updateEngine();
+        new Thread(()->{
+            try{
+                Studio.install(r.getApplicationContext(),pct->main.post(()->{
+                    if(!closed){download.setText(label+" · "+pct+"%");status.setText(label+" · "+pct+"%");}
+                }));
+                main.post(()->{if(!closed){installing=false;studio.setChecked(true);updateEngine();status.setText(words("Qwen ready offline","Qwen listo sin conexión"));}});
+            }catch(Exception e){main.post(()->{if(!closed){installing=false;updateEngine();status.setText("Qwen · "+e.getMessage()+" · "+words("Tap to retry","Pulsa para reintentar"));}});}
+        },"Qwen model preparation").start();
     }
     private boolean pocket(){return "es".equals(lang)&&!directed()&&lola.isChecked();}
     private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
@@ -164,6 +172,7 @@ final class CastLab extends FolioScreen {
         analyze();updateEngine();
     }
     private boolean models(){
+        if(directed())return Studio.installed(r);
         for(int id:Cast.packs(lang,pocket()))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))return false;
         return true;
     }
@@ -174,7 +183,7 @@ final class CastLab extends FolioScreen {
         boolean ready=Studio.installed(r);
         studio.setVisibility(ready?View.VISIBLE:View.GONE);
         studio.setEnabled(!previous);
-        if(!installing)download.setText(ready?(studio.isChecked()?"Cambiar a voces compactas":"Cambiar a Qwen"):"Descargar Qwen · 1,82 GB");
+        if(!installing)download.setText(ready?(studio.isChecked()?"Cambiar a voces compactas":"Cambiar a Qwen"):Studio.bundled(r)?words("Use included Qwen · offline","Usar Qwen incluido · sin conexión"):words("Download Qwen · 1.57 GB","Descargar Qwen · 1,57 GB"));
         download.setEnabled(!previous&&!installing);
         emotion.setText("Emoción · "+Director.LABELS[mood]);
         emotion.setEnabled(directed());
@@ -221,7 +230,7 @@ final class CastLab extends FolioScreen {
         parts=Collections.singletonList(p);playParts();
     }
     private void play(){
-        if(closed||active)return;
+        if(closed||active||installing)return;
         parts=parse();playParts();
     }
     private void playParts(){

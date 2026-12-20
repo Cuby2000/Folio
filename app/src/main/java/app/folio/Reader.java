@@ -1344,21 +1344,27 @@ public class Reader extends Activity {
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
         final Narrator target=n;final String book=n.id;
         if(Studio.installed(this)){target.useStudio(true,single);if(ready!=null)ready.run();else target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}
-        new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.82 GB")
-            .setMessage("Expressive offline Spanish voices. Download once using Wi-Fi. Audio is buffered before playback; generation can be slower than listening.")
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->{
-                if(target.castDownloading)return;
-                target.castDownloading=true;target.castStatus="Downloading Qwen…";target.refresh();
-                new Thread(()->{
-                    try{
-                        Studio.install(target.getApplicationContext(),pct->target.main.post(()->{target.castStatus="Qwen · "+pct+"%";target.refresh();}));
-                        target.main.post(()->{target.castDownloading=false;target.castStatus="";
-                            if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}
-                            target.refresh();if(ready==null)target.message("Qwen downloaded. Select it from Voice to listen.");});
-                    }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen download: "+e.getMessage());});}
-                },"Qwen download").start();
-            }).show();
+        if(Studio.bundled(this)){prepareQwenMode(target,book,single,ready);return;}
+        new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.57 GB")
+            .setMessage("Offline voices. Allow 1.8 GB free storage. Download once using Wi-Fi if the model is not included.")
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->prepareQwenMode(target,book,single,ready)).show();
     }
+    void prepareQwenMode(Narrator target,String book,boolean single,Runnable ready){
+        if(target.castDownloading)return;
+        final String label=Studio.bundled(this)?"Preparing included Qwen":"Downloading Qwen";
+        target.castDownloading=true;target.castStatus=label+" · 0%";target.refresh();target.message(target.castStatus);
+        new Thread(()->{
+            try{
+                Studio.install(target.getApplicationContext(),pct->target.main.post(()->{target.castStatus=label+" · "+pct+"%";target.refresh();}));
+                target.main.post(()->{
+                    target.castDownloading=false;target.castStatus="";
+                    if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}
+                    target.refresh();if(ready==null)target.message("Qwen ready offline. Tap Play.");
+                });
+            }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen: "+e.getMessage()+" · Try again.");});}
+        },"Qwen model preparation").start();
+    }
+
     boolean castOfferOpen;
     boolean eligibleCast(String book){
         if(book==null||!n.books.contains(book)&&!Cast.demo(book)||n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return false;
