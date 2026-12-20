@@ -10,31 +10,48 @@ import static app.folio.Reader.*;
 /** Per-book Qwen character cards with independent preview and voice assignment. */
 final class CharacterVoices extends FolioScreen {
     final Reader r;final Narrator n;final String book;
-    LinearLayout list;TextView status;boolean previewing,closed;int serial;
+    LinearLayout list;TextView status,summary;EditText search;boolean previewing,closed,customOnly;int serial;
+    String playingCharacter="";int playingVoice=-1;
+    Map<String,Cast.Part> found=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
     CharacterVoices(Reader r){super(r);this.r=r;n=r.n;book=n.id;}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);n.pause();n.choosing=true;n.previewFinished=this::stopPreview;
         LinearLayout root=r.box(true);r.pad(root,18,12);root.setBackgroundColor(PAPER);setContentView(root);
         LinearLayout header=r.box(false);root.addView(header,-1,-2);
         TextView title=r.label(n.studioSingle()?"Narrator voice":"Character voices",28,INK,true);title.setTypeface(r.display);r.flex(header,title);header.addView(r.chip("Done",this::dismiss));
-        TextView intro=r.label("Choose a voice for each speaker. Changes create a separate audiobook edition, preserving previously saved audio.",14,MUTED,false);r.pad(intro,0,10);root.addView(intro);
+        TextView intro=r.label("Choose and preview a voice for each speaker. Previous audio is kept in its own edition.",13,MUTED,false);r.pad(intro,0,8);root.addView(intro);
+        summary=r.label("",13,INK,true);root.addView(summary,-1,-2);
+        if(!n.studioSingle()){
+            search=new EditText(r);search.setSingleLine(true);search.setHint("Search characters or voices");search.setTextSize(14);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setBackground(r.round(MINT,14));r.pad(search,12,9);root.addView(search,-1,-2);
+            LinearLayout filters=r.box(false);root.addView(filters,-1,-2);TextView all=r.chip("All speakers",()->{customOnly=false;render();});TextView custom=r.chip("Customized",()->{customOnly=true;render();});r.flex(filters,all);r.flex(filters,custom);
+            search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(android.text.Editable e){}});
+        }
         status=r.label("",13,MUTED,true);root.addView(status,-1,-2);
-        ScrollView scroll=new ScrollView(r);list=r.box(true);scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));render();
+        ScrollView scroll=new ScrollView(r);list=r.box(true);scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);root.setFocusableInTouchMode(true);root.requestFocus();render();
     }
     void render(){
         if(closed||!book.equals(n.id))return;list.removeAllViews();
-        Map<String,Cast.Part> found=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
+        found.clear();counts.clear();
         for(List<Cast.Part> row:n.castPlan())for(Cast.Part part:row){found.putIfAbsent(part.character,part);counts.put(part.character,counts.getOrDefault(part.character,0)+1);}
         Map<String,Integer> overrides=n.assignedVoices();
-        for(Cast.Part part:found.values()){
+        summary.setText(found.size()+(found.size()==1?" speaker":" speakers")+" · "+overrides.size()+" customized");
+        ArrayList<Cast.Part> sorted=new ArrayList<>(found.values());
+        sorted.sort(Comparator.comparingInt((Cast.Part p)->"Narrator".equals(p.character)?0:1).thenComparing((Cast.Part p)->-counts.get(p.character)).thenComparing(p->p.character,String.CASE_INSENSITIVE_ORDER));
+        String query=search==null?"":search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        boolean narratorHeader=false,characterHeader=false;int shown=0;
+        for(Cast.Part part:sorted){
             String who=part.character;boolean custom=overrides.containsKey(who);
+            if(customOnly&&!custom||!(who+" "+Director.displayVoice(part.voice)).toLowerCase(Locale.ROOT).contains(query))continue;
+            if("Narrator".equals(who)&&!narratorHeader){heading("Narrator");narratorHeader=true;}
+            else if(!"Narrator".equals(who)&&!characterHeader){heading("Characters · most dialogue first");characterHeader=true;}
             LinearLayout card=card(r,who,Director.displayVoice(part.voice)+(custom?" · Custom":" · Automatic"),counts.get(who),part.text);
             LinearLayout buttons=r.box(false);card.addView(buttons,-1,-2);
-            r.flex(buttons,r.actionButton(previewing?"Play sample":"Play sample",()->preview(part),false));buttons.addView(new Space(r),r.dp(8),1);
-            r.flex(buttons,r.actionButton("Change voice",()->select(part),true));list.addView(card,-1,-2);list.addView(new Space(r),1,r.dp(10));
+            r.flex(buttons,r.actionButton(previewing&&who.equals(playingCharacter)?"Stop sample":"Play sample",()->preview(part),false));buttons.addView(new Space(r),r.dp(8),1);
+            r.flex(buttons,r.actionButton("Change voice",()->select(part),true));list.addView(card,-1,-2);list.addView(new Space(r),1,r.dp(8));shown++;
         }
-        if(found.isEmpty())list.addView(r.label("No speakers found.",15,MUTED,false));
+        if(shown==0)list.addView(r.label("No matching speakers.",15,MUTED,false));
     }
+    void heading(String value){TextView title=r.label(value,13,MUTED,true);r.pad(title,2,9);list.addView(title,-1,-2);}
     static LinearLayout card(Reader r,String who,String voice,int count,String sample){
         LinearLayout card=r.box(true);GlassUI.raised(r,card,20);r.pad(card,12,12);
         LinearLayout head=r.box(false);card.addView(head,-1,-2);
@@ -45,21 +62,33 @@ final class CharacterVoices extends FolioScreen {
     }
     void select(Cast.Part part){
         if(n.rendering()){status.setText("Stop background generation before changing voices.");return;}
-        stopPreview();String[] items=new String[Director.selectable.length+1];items[0]="Automatic assignment";int selected=0;
-        Map<String,Integer> overrides=n.assignedVoices();
-        for(int i=0;i<Director.selectable.length;i++){int voice=Director.selectable[i];items[i+1]=Director.displayVoice(voice);if(overrides.getOrDefault(part.character,-1)==voice)selected=i+1;}
-        new FolioSheet.Builder(r).setTitle(part.character+" · Choose voice").setSingleChoiceItems(items,selected,(d,i)->{n.assignQwenVoice(part.character,i==0?-1:Director.selectable[i-1]);render();}).setNegativeButton("Cancel",null).show();
+        stopPreview();
+        LinearLayout options=r.box(true);
+        int assigned=n.assignedVoices().getOrDefault(part.character,-1);
+        final FolioSheet[] dialog=new FolioSheet[1];
+        ArrayList<Integer> ids=new ArrayList<>();ids.add(-1);for(int id:Director.selectable)ids.add(id);
+        TextView hint=r.label("Preview any voice before choosing. Your current voice is marked.",13,MUTED,false);r.pad(hint,0,8);options.addView(hint);
+        for(int id:ids){
+            LinearLayout row=r.box(false);r.pad(row,4,6);options.addView(row,-1,-2);
+            String name=id<0?"Automatic assignment":Director.displayVoice(id);
+            TextView choice=r.actionButton(name+(assigned==id?" ✓":""),()->{
+                stopPreview();n.assignQwenVoice(part.character,id);dialog[0].dismiss();render();
+            },assigned==id);r.flex(row,choice);
+            if(id>=0){row.addView(new Space(r),r.dp(6),1);TextView play=r.chip("Preview",()->preview(Director.withVoice(part,id)));row.addView(play);}
+        }
+        dialog[0]=new FolioSheet.Builder(r).setTitle(part.character+" · Choose voice").setView(options).setNegativeButton("Done",null).create();
+        dialog[0].setOnDismissListener(d->{stopPreview();render();});dialog[0].show();
     }
     void preview(Cast.Part part){
         if(n.rendering()){status.setText("Pause background generation first to preview a voice.");return;}
         if(!Studio.installed(r)){status.setText("Download the Qwen model first.");return;}
-        if(previewing){stopPreview();return;}
+        if(previewing){boolean same=part.character.equals(playingCharacter)&&part.voice==playingVoice;stopPreview();if(same){render();return;}}
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText("Audio is in use.");return;}
-        previewing=true;int request=++serial;status.setText("Generating sample · "+part.character+" · "+Director.displayVoice(part.voice));
+        previewing=true;playingCharacter=part.character;playingVoice=part.voice;int request=++serial;status.setText("Generating sample · "+part.character+" · "+Director.displayVoice(part.voice));render();
         String sample=part.text.length()>180?part.text.substring(0,180):part.text;
         Cast.Part shortPart=new Cast.Part(sample,part.character,part.voice,1f,1f,part.context);shortPart.direction=part.direction;
         n.neural.demo(Collections.singletonList(shortPart),false,i->{if(previewing&&request==serial)status.setText("Playing · "+part.character);},()->{if(request==serial)stopPreview();},()->{if(request==serial){stopPreview();status.setText("Voice preview failed.");}});
     }
-    void stopPreview(){serial++;if(previewing){previewing=false;n.neural.stop();n.audio.abandonAudioFocusRequest(n.focus);}if(status!=null)status.setText("");}
+    void stopPreview(){serial++;if(previewing){previewing=false;playingCharacter="";playingVoice=-1;n.neural.stop();n.audio.abandonAudioFocusRequest(n.focus);}if(status!=null)status.setText("");if(!closed&&list!=null)render();}
     @Override public void dismiss(){if(closed)return;closed=true;stopPreview();n.choosing=false;n.previewFinished=null;super.dismiss();n.refresh();}
 }

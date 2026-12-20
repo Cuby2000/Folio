@@ -52,7 +52,7 @@ final class ListeningScreen extends ScrollView {
         rate=tool("Clock","Speed",r::speedMenu);
         tool("Chapters","Chapters",r::sections);
         tool("Book","Read Along",r::readAlong);
-        tool("Voice","Voice",()->{if(r.n.castEnabled())r.castMenu();else r.voices();});
+        tool("Voice","Voices",r::voiceHub);
         tool("More","More",r::allTools);
         r.pad(r.qwenGeneration,0,8);resize();
     }

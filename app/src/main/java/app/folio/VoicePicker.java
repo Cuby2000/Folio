@@ -99,7 +99,7 @@ final class VoicePicker extends FolioScreen {
         });
         r.pad(expression,8,10);root.addView(expression,-1,-2);
         if(!global&&n.archive==null){
-            TextView qwen=r.chip(Studio.installed(r)?"Qwen3-TTS · use in this book":"Qwen3-TTS · download 1.82 GB",()->{dismiss();r.chooseQwen();});
+            TextView qwen=r.chip(Studio.installed(r)?"Qwen · Narrator and characters":Studio.bundled(r)?"Qwen · Included offline":"Qwen · Download 1.57 GB",()->{dismiss();r.voiceHub();});
             r.pad(qwen,8,10);root.addView(qwen,-1,-2);
         }
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);

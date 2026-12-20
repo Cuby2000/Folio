@@ -456,6 +456,7 @@ public class Reader extends Activity {
         chapterLabel=label("",16,GlassUI.accent(),false);chapterLabel.setTypeface(prose);chapterLabel.setGravity(Gravity.CENTER);
         chapterLabel.setSingleLine();chapterLabel.setEllipsize(TextUtils.TruncateAt.END);
         chapterLabel.setOnClickListener(v->sections());flex(shortcuts,chapterLabel);
+        icon(shortcuts,"Voice",36,0,INK,this::voiceHub).setContentDescription("Voices");
         icon(shortcuts,"Text",32,0,INK,this::appearance);
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
         ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putInt("readingMode."+n.id,0).putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
@@ -522,7 +523,7 @@ public class Reader extends Activity {
         highlights=box(true);panel.addView(highlights,1,new LinearLayout.LayoutParams(-1,-2));
         highlightControls(highlights);
         LinearLayout sound=box(false);playerSound=sound;pad(sound,0,6);panel.addView(sound,-1,-2);
-        voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
+        voice=actionButton("Voices",this::voiceHub,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         for(TextView control:new TextView[]{voice,speed}){
@@ -562,6 +563,7 @@ public class Reader extends Activity {
         navigationRoot.removeCallbacks(ticker);indexWorker.shutdownNow();
         if(pageBook!=null)pageBook.cancelTurn();
         if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
+        if(characterScreen!=null&&characterScreen.isShowing())characterScreen.dismiss();
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
         if(wordSpeaker!=null){wordSpeaker.shutdown();wordSpeaker=null;}
@@ -710,7 +712,7 @@ public class Reader extends Activity {
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
-        String voiceCaption=sidePanel?Ui.s(R.string.ui_voice):voiceLabel;
+        String voiceCaption=sidePanel?"Voices":n.studio()?(n.studioSingle()?"Voices · Narrator":"Voices · Characters"):voiceLabel;
         if(!voiceCaption.contentEquals(voice.getText()))voice.setText(voiceCaption);
         voice.setContentDescription(voiceLabel);
         if(audio)return;
@@ -907,7 +909,7 @@ public class Reader extends Activity {
         labels.add(downloadsLabel());actions.add(this::downloads);
         if(n.archive==null&&!n.family(n.id).equals(n.id)){labels.add("Original text");actions.add(()->n.open(n.family(n.id)));}
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);if(n.studio()){labels.add("Character voice assignments");actions.add(this::characterVoices);}}
+        if(n.archive==null){labels.add("Voices · narrator and characters");actions.add(this::voiceHub);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
         labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
         if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
@@ -1316,9 +1318,37 @@ public class Reader extends Activity {
                 else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    CharacterVoices characterScreen;
+    void voiceHub(){
+        if(n==null||n.id==null||n.loading||n.making||n.choosing)return;
+        if(n.archive!=null){voices();return;}
+        String current=n.studio()?n.studioLabel():n.castEnabled()?"Character cast":"Single voice · "+Ui.voice(n.speaker);
+        String availability=Studio.installed(this)?"Ready offline":Studio.bundled(this)?"Included · one-time preparation":"Download required";
+        String[] choices={
+            "Qwen · Multiple voices"+(n.studio()&&!n.studioSingle()?" ✓":"")+"\nAssign and preview a voice for each character · "+availability,
+            "Qwen · Single narrator"+(n.studioSingle()?" ✓":"")+"\nChoose one voice for the whole book",
+            "Voice library\nBrowse other narrators and device voices",
+            "Voice demo\nTry Spanish or English character voices",
+            "Audiobook settings\nGeneration, saved audio and word timing"
+        };
+        new FolioSheet.Builder(this).setTitle("Voices · "+current)
+            .setItems(choices,(d,i)->{
+                if(i==0||i==1){
+                    boolean single=i==1;
+                    if(n==null)return;
+                    if(n.rendering()&&n.studio()&&n.studioSingle()!=single){
+                        n.message("Stop generation before switching narration modes. Saved audio will be kept.");return;
+                    }
+                    chooseQwenMode(single,()->{if(!isDestroyed())characterVoices();});
+                }else if(i==2)voices();
+                else if(i==3)castMenu();
+                else qwenBookMenu();
+            }).setNegativeButton("Close",null).show();
+    }
     void characterVoices(){
         if(n==null||n.loading||!n.studio()||n.archive!=null||n.making)return;
-        new CharacterVoices(this).show();
+        if(characterScreen!=null&&characterScreen.isShowing())return;
+        characterScreen=new CharacterVoices(this);characterScreen.show();
     }
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
@@ -1354,6 +1384,7 @@ public class Reader extends Activity {
     void chooseQwenMode(boolean single,Runnable ready){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
         final Narrator target=n;final String book=n.id;
+        if(target.rendering()&&(!target.studio()||target.studioSingle()!=single)){target.message("Stop generation before changing narration modes. Saved audio is kept.");return;}
         if(Studio.installed(this)){target.useStudio(true,single);if(ready!=null)ready.run();else target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}
         if(Studio.bundled(this)){prepareQwenMode(target,book,single,ready);return;}
         new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.57 GB")
