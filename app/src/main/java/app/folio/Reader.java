@@ -310,7 +310,7 @@ public class Reader extends Activity {
         if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
     }
     void jump(int i){
-        if(n==null||n.loading||n.making||n.lines.isEmpty())return;
+        if(n==null||n.loading||(n.making&&!n.growingBook())||n.lines.isEmpty())return;
         saveVisibleReading();
         int next=Math.max(0,Math.min(i,n.lines.size()-1));
         if(next!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
@@ -347,7 +347,7 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void pageTurnTo(int sentence,int offset){
-        if(!bookPages()||n.loading||n.making)return;
+        if(!bookPages()||n.loading||(n.making&&!n.growingBook()))return;
         if(sentence!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
         n.prefs.edit().putString("pageAnchor."+n.id,sentence+":"+offset).apply();
         track();n.seek(sentence);updateReturnPosition();
@@ -582,7 +582,7 @@ public class Reader extends Activity {
     }
     void allTools(){
         if(n==null||n.id==null||busy||n.loading)return;
-        if(n.making){backgroundTask();return;}
+        if(n.making){new FolioSheet.Builder(this).setTitle("Reading tools").setItems(new String[]{"Background task","Background sounds","Downloads"},(d,i)->{if(i==0)backgroundTask();else if(i==1)new ReadingTools(this).soundscape();else downloads();}).setNegativeButton(Ui.s(R.string.ui_close),null).show();return;}
         openReader();new BookToolsMenu(this).open(0);
     }
     void bookCastMenu(){
