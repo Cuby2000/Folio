@@ -19,14 +19,14 @@ final class Soundscape implements AutoCloseable {
     private final Handler main;
     private final SharedPreferences prefs;
     private final File folder;
-    private final ExecutorService downloads=Executors.newFixedThreadPool(2);
+    private final Context context;
     private final Set<String> pending=new HashSet<>();
     private final Map<String,Long> retryAfter=new HashMap<>();
     private volatile boolean closed, ambienceAllowed, musicAllowed;
     private final Layer ambience=new Layer(false), music=new Layer(true);
 
     Soundscape(Context context,Handler main,SharedPreferences prefs){
-        this.main=main;this.prefs=prefs;
+        this.main=main;this.prefs=prefs;this.context=context.getApplicationContext();
         folder=new File(context.getFilesDir(),"soundscape-v1");
     }
     void update(List<String> lines,int position,boolean playing){
@@ -43,7 +43,7 @@ final class Soundscape implements AutoCloseable {
         ambience.stop();music.stop();
     }
     @Override public void close(){
-        closed=true;stop();downloads.shutdownNow();
+        closed=true;stop();
     }
     private boolean allowed(boolean isMusic){return !closed&&(isMusic?musicAllowed:ambienceAllowed);}
     private File file(SoundScenes.Track t){return new File(folder,t.id+".ogg");}
@@ -53,15 +53,32 @@ final class Soundscape implements AutoCloseable {
             return in.read()=='O'&&in.read()=='g'&&in.read()=='g'&&in.read()=='S';
         }catch(IOException e){return false;}
     }
-    /** Downloads only the selected fixed catalog recording, never book text. */
+    /** Queue an optional sound once; changing menus or pausing playback does not interrupt it. */
     private void request(SoundScenes.Track t){
         if(closed||pending.contains(t.id)||SystemClock.elapsedRealtime()<retryAfter.getOrDefault(t.id,0L))return;
         pending.add(t.id);
-        downloads.execute(()->{
-            boolean success=false;
-            File target=file(t),temp=new File(folder,t.id+".part");
-            try{
-                if(!allowed(t.music))throw new InterruptedIOException();
+        DownloadWork.sound(context,t);
+        final androidx.work.WorkManager manager=androidx.work.WorkManager.getInstance(context);
+        main.postDelayed(new Runnable(){public void run(){
+            if(closed){pending.remove(t.id);return;}
+            if(valid(file(t))){pending.remove(t.id);Layer l=t.music?music:ambience;if(allowed(t.music)&&l.wanted==t)l.select(t);return;}
+            com.google.common.util.concurrent.ListenableFuture<java.util.List<androidx.work.WorkInfo>> f=manager.getWorkInfosForUniqueWork("sound:"+t.id);
+            f.addListener(()->{
+                if(closed){pending.remove(t.id);return;}
+                try{for(androidx.work.WorkInfo w:f.get())if(!w.getState().isFinished()){main.postDelayed(this,1500);return;}}catch(Exception ignored){}
+                pending.remove(t.id);
+                if(valid(file(t))){Layer l=t.music?music:ambience;if(allowed(t.music)&&l.wanted==t)l.select(t);}
+                else retryAfter.put(t.id,SystemClock.elapsedRealtime()+60000);
+            },main::post);
+        }},1000);
+    }
+    static SoundScenes.Track track(String id){for(SoundScenes.Track t:SoundScenes.TRACKS)if(t.id.equals(id))return t;return null;}
+    static boolean cached(Context context,SoundScenes.Track t){return valid(new File(new File(context.getFilesDir(),"soundscape-v1"),t.id+".ogg"));}
+    static void download(Context context,SoundScenes.Track t,java.util.function.BooleanSupplier stopped)throws IOException{
+        File folder=new File(context.getFilesDir(),"soundscape-v1");
+        File target=new File(folder,t.id+".ogg"),temp=new File(folder,t.id+".part");
+        try{
+                if(stopped.getAsBoolean())throw new InterruptedIOException();
                 if(!folder.isDirectory()&&!folder.mkdirs()&&!folder.isDirectory())throw new IOException("Cannot create sound cache");
                 if(!valid(target)){
                     URL url=new URL("https://commons.wikimedia.org/wiki/Special:FilePath/"+Uri.encode(t.file));
@@ -87,7 +104,7 @@ final class Soundscape implements AutoCloseable {
                             try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
                                 byte[] buffer=new byte[32768];int n;
                                 while((n=in.read(buffer))!=-1){
-                                    if(!allowed(t.music)||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                                    if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                                     total+=n;if(total>32L*1024*1024)throw new IOException("Audio too large");
                                     out.write(buffer,0,n);
                                 }
@@ -99,18 +116,8 @@ final class Soundscape implements AutoCloseable {
                         }
                     }finally{if(conn!=null)conn.disconnect();}
                 }
-                success=valid(target);
-            }catch(Exception ignored){/* Background audio must never interrupt reading. */}
-            finally{temp.delete();}
-            final boolean ok=success;
-            main.post(()->{
-                pending.remove(t.id);
-                if(closed)return;
-                if(!ok&&allowed(t.music))retryAfter.put(t.id,SystemClock.elapsedRealtime()+60000);
-                Layer l=t.music?music:ambience;
-                if(ok&&allowed(t.music)&&l.wanted==t)l.select(t);
-            });
-        });
+            if(!valid(target))throw new IOException("Invalid sound");
+        }finally{temp.delete();}
     }
     private final class Layer {
         final boolean isMusic;
