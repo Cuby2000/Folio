@@ -10,7 +10,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Boot Android 35 and run reader smoke test
@@ -34,11 +34,12 @@ jobs:
           done
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
-          for i in {1..100}; do
+          for i in {1..300}; do
             run=$(gh run list --workflow folio-preview.yml --commit "$GITHUB_SHA" --branch folio-emotional-voice -L 1 --json databaseId --jq '.[0].databaseId')
             if test -n "$run" && gh run download "$run" -n Folio-Reader; then break; fi
             sleep 5
           done
+          test -s Folio-Reader.apk
           echo "Testing build $run"
           gh release download character-preview-50575922397-1 -p '*.apk'
           adb install Folio-Character-Preview.apk

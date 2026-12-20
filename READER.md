@@ -33,3 +33,13 @@ The included shelf uses the three existing offline titles from Folio's Project G
 The release workflow uses the CI artifact from the matching source revision as its base. The small Zstandard delta in `releases/reader-1.18` is the difference between that APK and its locally signed copy. It contains no private key or password. Use the full signed APK from GitHub Releases for installation. Reproducing the delta requires the exact original CI artifact and a matching signed file.
 
 For subsequent releases, sign locally, verify the certificate above and use the corresponding new draft. A direct upload of the signed APK is sufficient. If using a delta, create it with `zstd --patch-from=base/Folio-Reader.apk Folio-Reader.apk -o signed-apk.zst` and save `sha256sum Folio-Reader.apk` in the release directory. Update the workflow's release directory, run IDs, source revision, version, draft tag and release notes together. The workflow checks both test conclusions, signed APK hash, certificate and package before publishing.
+
+## Reader 1.20 update
+
+Qwen is included in the APK and prepared locally. Manual backup now includes generated audio and timing files (stop generation and playback first); optional alignment/dictionary packs remain separate. Automatic notes-only backups stay small. The renderer remembers an interrupted job and resumes it on supported service restarts or when the app opens; Android force-stop and processing time limits still apply. For reliable word highlighting, install the optional model. Sentence highlighting is used if timing data is unavailable; no invented character timing is used.
+
+To sign any successful later CI build and smoke test with the existing Reader key, run:
+
+`bash tools/sign_reader.sh BUILD_RUN SMOKE_RUN /secure/reader.p12 --publish`
+
+The script verifies both runs refer to the same revision, verifies the existing certificate and package, and will not publish a mismatched signer. The key is not stored in the repository. Never uninstall Reader to bypass a signature mismatch.

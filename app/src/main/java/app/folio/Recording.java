@@ -136,14 +136,20 @@ final class Recording {
         }
     }
     void optimize(int index,long ticket)throws IOException{
+        File file=part(index),temp;Clip clip;
         synchronized(MUTEX){
-            File file=part(index);if(codec==null||ticket!=epoch||!file.isFile()||compressedFrames(file)>=0)return;
-            Clip clip=read(index);File temp=new File(dir,"compress.tmp");
-            try{if(codec.encode(temp,clip)&&temp.length()<file.length()){
-                Clip check=codec.decode(temp,clip.rate,clip.pcm.length);
-                if(check.pcm.length==clip.pcm.length)Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            }}finally{temp.delete();}
+            if(codec==null||ticket!=epoch||!file.isFile()||compressedFrames(file)>=0)return;
+            clip=read(index);temp=File.createTempFile("compress-", ".tmp", dir);
         }
+        try{
+            if(codec.encode(temp,clip)&&temp.length()<file.length()){
+                Clip check=codec.decode(temp,clip.rate,clip.pcm.length);
+                synchronized(MUTEX){
+                    if(check.pcm.length==clip.pcm.length&&ticket==epoch&&file.isFile()&&compressedFrames(file)<0)
+                        Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }finally{temp.delete();}
     }
     void delete()throws IOException{
         synchronized(MUTEX){

@@ -8,6 +8,7 @@ on:
       - 'gradle.properties'
       - 'tools/voices.py'
       - 'tools/bundle_qwen.py'
+      - 'tests/**'
   workflow_dispatch:
 permissions:
   contents: write
@@ -83,6 +84,11 @@ jobs:
           mkdir -p /tmp/folio-qwen-job
           javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java tests/QwenJobTest.java
           java -cp /tmp/folio-qwen-job app.folio.QwenJobTest
+      - name: Test playback during slow audio encoding
+        run: |
+          mkdir -p /tmp/folio-recording-concurrency
+          javac -encoding UTF-8 -d /tmp/folio-recording-concurrency app/src/main/java/app/folio/{Recording,WordTiming}.java tests/RecordingConcurrencyTest.java
+          java -cp /tmp/folio-recording-concurrency app.folio.RecordingConcurrencyTest
       - name: Test word alignment mapping and timing persistence
         run: |
           mkdir -p /tmp/folio-word-timing
