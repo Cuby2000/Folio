@@ -17,6 +17,7 @@ final class AudiobookRender {
         this.n=n;recording=n.edition();lines=n.lines;
         cast=n.castEnabled()?n.castPlan():null;speaker=n.speaker;
     }
+    AudiobookRender(Narrator n,Recording rec,List<List<Cast.Part>> cast){this.n=n;recording=rec;lines=rec.source;this.cast=cast;speaker=0;}
     void cancel(){
         canceled=true;
         if(cast==null&&speaker<0){
