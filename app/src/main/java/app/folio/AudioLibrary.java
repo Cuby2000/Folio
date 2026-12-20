@@ -64,8 +64,8 @@ final class AudioLibrary extends FolioScreen {
     static final class Item {
         final Recording rec;
         final int[] indices;
-        final long bytes;
-        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);}
+        final long bytes,decoded;
+        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);long total=0;for(int i:indices)try{total+=rec.pcmBytes(i);}catch(IOException ignored){}decoded=total;}
     }
     void reload(){
         int request=++revision;
@@ -126,10 +126,10 @@ final class AudioLibrary extends FolioScreen {
         LinearLayout card=r.box(true);GlassUI.raised(r,card,18);r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
         TextView name=r.label(VoiceStorage.display(rec.voice)+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
-        long seconds=item.bytes/(2*rec.hz);
+        long seconds=item.decoded/(2L*Math.max(1,rec.hz));
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
-            item.indices.length+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences)+size(item.bytes),14,MUTED,false);
+            (item.indices.length==rec.total?"✓ Recorded · ":"")+item.indices.length+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences)+size(item.bytes),14,MUTED,false);
         r.pad(sub,0,9);card.addView(sub);
         LinearLayout actions=r.box(false);card.addView(actions,-1,-2);
         String[] labels={Ui.s(R.string.ui_play),Ui.s(R.string.ui_export),Ui.s(R.string.ui_delete_137)};

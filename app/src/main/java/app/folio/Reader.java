@@ -67,12 +67,14 @@ public class Reader extends Activity {
     Icons readPlay;
     TextView chapterLabel;
     AudioTimeline timeline;
+    final RecordedStatus recorded=new RecordedStatus(this);
     File editionDir;
     boolean indexing;
     long nextScan;
     final java.util.concurrent.ExecutorService indexWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     final Runnable ticker=new Runnable(){
         public void run(){
+            recorded.refresh();
             if(n!=null&&!n.loading&&n.id!=null&&!showingHome){
                 updateIndex();updateReaderLoading();
                 if(audio)listening.tick();
@@ -259,7 +261,7 @@ public class Reader extends Activity {
         qwenReadyTime.setText(coverage==null&&saved>0?"…":AudioTimeline.clock(ready));
         int working=active?job.processing:-1;
         qwenMap.update(coverage,total,n.pos,working);
-        qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total:Ui.t("Checking saved audio…")):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
+        qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total+" · "+job.estimate():Ui.t("Checking saved audio…")+" · "+job.estimate()):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
         qwenGenerate.setText(Ui.t(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio"));
         qwenGenerate.setEnabled(!n.castDownloading&&!other&&(!active||!job.canceled));
         qwenListen.setText(Ui.t(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
@@ -1467,10 +1469,11 @@ public class Reader extends Activity {
     void prepareQwenMode(Narrator target,String book,boolean single,Runnable ready){
         if(target.castDownloading)return;
         final String label=Studio.bundled(this)?"Preparing Ultra Natural Voices":"Downloading Ultra Natural Voices";
-        target.castDownloading=true;target.castStatus=label+" · 0%";target.refresh();target.message(target.castStatus);
+        RemainingTime eta=new RemainingTime();eta.progress(android.os.SystemClock.elapsedRealtime(),0);
+        target.castDownloading=true;target.castStatus=label+" · 0% · Estimating time…";target.refresh();target.message(target.castStatus);
         new Thread(()->{
             try{
-                Studio.install(target.getApplicationContext(),pct->target.main.post(()->{target.castStatus=label+" · "+pct+"%";target.refresh();}));
+                Studio.install(target.getApplicationContext(),pct->target.main.post(()->{eta.progress(android.os.SystemClock.elapsedRealtime(),pct);target.castStatus=label+" · "+pct+"% · "+eta.label(100-pct);target.refresh();}));
                 target.main.post(()->{
                     target.castDownloading=false;target.castStatus="";
                     if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}

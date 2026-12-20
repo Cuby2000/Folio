@@ -129,6 +129,7 @@ final class Bookshelf extends FolioScreen {
         LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
         TextView name=r.label(title(id),23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+        TextView recording=r.label("",12,0xfff3cf9d,true);words.addView(recording);r.recorded.bind(recording,id);
         playingStatus=r.label("",13,0xffe8edf4,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
         playingIcon=r.icon(core,"Play",48,0xfff3cf9d,0xff211c17,()->{if(n.playing)n.pause();else{dismiss();r.selectBook(id,true);}});
         FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff74685e,4));card.addView(meter,-1,r.dp(5));
@@ -190,6 +191,7 @@ final class Bookshelf extends FolioScreen {
         TextView name=r.label(title,18,INK,true);name.setTypeface(r.display);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         if(!CoverArt.author(key).isEmpty())words.addView(r.label(CoverArt.author(key),13,MUTED,false));
         TextView info=r.label(progress(BookEditions.recent(n,key)),13,MUTED,false);r.pad(info,0,3);words.addView(info);
+        TextView recording=r.label("",12,GlassUI.accent(),true);words.addView(recording);r.recorded.bind(recording,key);
         card.setOnClickListener(v->{dismiss();r.selectBook(key,false);});
         r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.selectBook(key,true);});
         LinearLayout footer=r.box(false);card.addView(footer,-1,-2);

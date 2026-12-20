@@ -57,7 +57,7 @@ final class BookEditions {
         if(all.isEmpty()){n.message("This book is not available.");return;}
         if(all.size()==1&&!always){selected.accept(all.get(0));return;}
         String[] choices=new String[all.size()];
-        for(int i=0;i<choices.length;i++)choices[i]=label(n,all.get(i));
+        for(int i=0;i<choices.length;i++){String saved=r.recorded.edition(all.get(i));choices[i]=label(n,all.get(i))+(saved.isEmpty()?"":"\n"+saved);}
         new FolioSheet.Builder(r).setTitle("Choose reading language · "+title(n,key))
             .setItems(choices,(d,i)->{String id=all.get(i);if(Narrator.SAMPLE.equals(id)||n.books.contains(id))selected.accept(id);})
             .setNegativeButton("Cancel",null).show();

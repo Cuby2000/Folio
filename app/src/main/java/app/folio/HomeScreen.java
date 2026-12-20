@@ -11,7 +11,7 @@ final class HomeScreen extends LinearLayout {
     TextView shelfTitle;
     final ArrayList<BookSource> included=new ArrayList<>();
     final LinearLayout content, shelf, generation, filters;
-    final TextView book,author,position,renderStatus,renderStop;
+    final TextView book,author,position,renderStatus,renderStop,recordedInfo;
     final FrameLayout cover;
     final Controls.Meter progress;
     final ActivityPulse generationPulse;
@@ -49,6 +49,7 @@ final class HomeScreen extends LinearLayout {
         LinearLayout info=r.box(true);r.pad(info,12,0);r.flex(card,info);
         book=title("",18);book.setMaxLines(2);info.addView(book,-1,-2);
         author=r.label("",13,MUTED,false);single(author);info.addView(author);
+        recordedInfo=r.label("",12,GlassUI.accent(),true);info.addView(recordedInfo);
         space(info,7);LinearLayout stats=r.box(false);info.addView(stats,-1,-2);
         progress=new Controls.Meter(r,Themes.dark());stats.addView(progress,new LayoutParams(0,r.dp(5),1));
         position=r.label("",12,MUTED,false);stats.addView(position);
@@ -159,6 +160,7 @@ final class HomeScreen extends LinearLayout {
             View art=CoverArt.saved(r,id);rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
             tile.addView(title(BookEditions.title(r.n,id),15),-1,-2);
             if(BookEditions.members(r.n,id).size()>1){TextView languages=r.label(BookEditions.languages(r.n,id),11,GlassUI.accent(),true);languages.setMaxLines(2);tile.addView(languages,-1,-2);}
+            TextView saved=r.label("",11,GlassUI.accent(),true);tile.addView(saved,-1,-2);r.recorded.bind(saved,id);
             String by=CoverArt.author(id);
             if(!by.isEmpty()){TextView t=r.label(by,12,MUTED,false);single(t);tile.addView(t,-1,-2);}
             GlassUI.pressMotion(tile);tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.selectBook(id,false);});
@@ -173,7 +175,7 @@ final class HomeScreen extends LinearLayout {
         if(n==null||n.id==null||n.loading){book.setText(Ui.s(R.string.ui_opening));return;}
         String id=n.archive==null?n.id:n.archive.book;
         if(!coverId.equals(id)){
-            coverId=id;cover.removeAllViews();cover.addView(CoverArt.saved(r,id),-1,-1);FolioMotion.cover(cover);
+            coverId=id;r.recorded.bind(recordedInfo,id);cover.removeAllViews();cover.addView(CoverArt.saved(r,id),-1,-1);FolioMotion.cover(cover);
             author.setText(CoverArt.author(id));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
         book.setText(n.title);Reader.playIcon(play,n.playing);
