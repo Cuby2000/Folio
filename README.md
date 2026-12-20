@@ -1,5 +1,9 @@
 # Folio for Android
 
+[Reader 1.18 installation, Studio 1.17 transfer and update signing](READER.md) · [Releases](https://github.com/Cuby2000/Folio/releases)
+
+## Legacy Folio
+
 ## Audiobook preview for ARM64 Android 8 and later
 
 Choose the APK attached to the [prerelease](https://github.com/Cuby2000/Folio/releases) matching the desired revision. The 1.10 preview contains the reader, library, handwriting, dictionaries, PDF support, translations, chapters and the offline voice engines. It uses `app.folio.preview` with its own storage. Original Folio (`app.folio`) and Folio Dev (`app.folio.dev`) can remain installed. A previous preview may use a different debug signing key. **Keep your existing installation if Android refuses to update it.** Uninstalling erases private app data. The preview cannot import another app's private storage automatically.

@@ -41,7 +41,7 @@ final class ThemeStudio extends FolioScreen {
         for(Themes.Theme t:Themes.presets())entry(t,false);
         space(content,14);content.addView(r.label("My saved designs",21,INK,true));
         List<Themes.Theme> saved=Themes.saved();if(saved.isEmpty())content.addView(r.label("Your custom designs will appear here.",15,MUTED,false));for(Themes.Theme t:saved)entry(t,true);
-        space(content,14);content.addView(r.actionButton("Reset to Liquid glass",()->apply(Themes.presets().get(0)),false),-1,-2);
+        space(content,14);content.addView(r.actionButton("Reset to Nocturne",()->apply(Themes.presets().get(0)),false),-1,-2);
     }
     void entry(Themes.Theme t,boolean custom){
         space(content,10);LinearLayout item=r.box(true);r.pad(item,10,10);GlassUI.raised(r,item,24);content.addView(item,-1,-2);

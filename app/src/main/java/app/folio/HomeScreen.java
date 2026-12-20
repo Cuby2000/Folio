@@ -8,6 +8,8 @@ import static app.folio.Reader.*;
 
 final class HomeScreen extends LinearLayout {
     final Reader r;
+    TextView shelfTitle;
+    final ArrayList<BookSource> included=new ArrayList<>();
     final LinearLayout content, shelf, generation, filters;
     final TextView book,author,position,renderStatus,renderStop;
     final FrameLayout cover;
@@ -53,6 +55,12 @@ final class HomeScreen extends LinearLayout {
             r.audioMode();if(r.n!=null&&!r.n.playing)r.listenNow();else if(r.n!=null)r.n.pause();
         });
         play.setBackground(GlassUI.ripple(r,r.round(GlassUI.accent(),40)));
+        try(java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(r.getAssets().open("books/included.tsv"),java.nio.charset.StandardCharsets.UTF_8))){
+            for(String line;(line=in.readLine())!=null;){
+                String[] fields=line.split("\t");
+                if(fields.length==4)included.add(new BookSource(fields[0],fields[1],fields[2],fields[3]));
+            }
+        }catch(java.io.IOException ignored){}
         space(content,22);heading(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"),r::library);
         shelf=strip();
         search.addTextChangedListener(new TextWatcher(){
@@ -65,7 +73,7 @@ final class HomeScreen extends LinearLayout {
         renderStop=r.actionButton("Stop generation",()->r.n.stopQwenRender(),false);generation.addView(renderStop);
         space(content,18);
         content.addView(r.actionButton("Saved audiobooks",r::audioLibrary,false),-1,-2);
-        content.addView(r.actionButton("Discover books",r::catalog,false),-1,-2);
+
         space(content,12);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
@@ -92,7 +100,7 @@ final class HomeScreen extends LinearLayout {
     }
     private void heading(String text,Runnable action){
         LinearLayout row=r.box(false);content.addView(row,-1,-2);
-        r.flex(row,title(text,21));r.icon(row,"Right",29,0,INK,action);
+        shelfTitle=title(text,21);r.flex(row,shelfTitle);r.icon(row,"Right",29,0,INK,action);
         row.setOnClickListener(v->action.run());space(content,10);
     }
     private LinearLayout strip(){
@@ -119,6 +127,22 @@ final class HomeScreen extends LinearLayout {
         });
         ids.sort(Comparator.comparingLong((String id)->n.prefs.getLong("recent."+id,0)).reversed());
         shelf.removeAllViews();((HorizontalScrollView)shelf.getParent()).scrollTo(0,0);
+        shelfTitle.setText(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"));
+        if(ids.isEmpty()&&filter==0){
+            for(BookSource b:included){
+                if(!(b.title+" "+b.author).toLowerCase(Locale.ROOT).contains(q))continue;
+                LinearLayout tile=r.box(true);LayoutParams lp=new LayoutParams(r.dp(110),-2);lp.rightMargin=r.dp(14);shelf.addView(tile,lp);
+                View art=CoverArt.view(r,b.id,b.coverUrl());rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
+                tile.addView(title(b.title,15),-1,-2);
+                TextView by=r.label(b.author,12,MUTED,false);single(by);tile.addView(by,-1,-2);
+                tile.setOnClickListener(v->{
+                    String key=Ui.prefs().getString("catalog."+b.id,null);
+                    if(key!=null&&n.books.contains(key)){r.openReader();n.open(key);}
+                    else{DownloadWork.book(r,b);r.downloads();}
+                });
+            }
+            if(shelf.getChildCount()>0){shelfTitle.setText("Included with Folio");return;}
+        }
         if(ids.isEmpty())shelf.addView(r.actionButton(q.isEmpty()&&filter==0?"Add a book":"No matches · Discover books",q.isEmpty()&&filter==0?r::add:r::catalog,false));
         append(ids,0);
     }

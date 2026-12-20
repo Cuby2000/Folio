@@ -115,7 +115,7 @@ final class Notebook extends FolioScreen {
     protected void onCreate(Bundle state){
         super.onCreate(state);setCanceledOnTouchOutside(false);
         Window w=getWindow();w.setStatusBarColor(PAPER);w.setNavigationBarColor(PAPER);
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.getDecorView().setSystemUiVisibility(Themes.dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,10);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{

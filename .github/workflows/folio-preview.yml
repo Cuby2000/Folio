@@ -132,9 +132,9 @@ jobs:
         with:
           name: Folio-Reader
           path: Folio-Reader.apk
-      - name: Publish separate prerelease
+      - name: Prepare preview draft for signing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="reader-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Reader.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Studio 1.18 · Audiobooks and Read Along" --notes "Android 8+, ARM64. Installs alongside Studio 1.17 as Folio Reader. Keep your old app installed. Its debug signing key was not retained and data is separate. Use Settings → Backup and restore for books, progress and notes. The 1.17 backup excludes generated audio and models. Includes the Nocturne theme, library search, playlists, a dedicated audio player, timed highlights and Qwen progress. Skipping uses generated audio. Letter highlighting requires individual character timestamps. Device testing is pending."
+          gh release create "$TAG" Folio-Reader.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --draft --prerelease --title "Folio Reader · CI build" --notes "Temporary CI signature. Sign with the persistent Reader key and verify the certificate before publishing."

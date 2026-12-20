@@ -31,7 +31,7 @@ final class AudioLibrary extends FolioScreen {
         super.onCreate(b);
         LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,18,10);
         Window w=getWindow();w.setStatusBarColor(PAPER);w.setNavigationBarColor(PAPER);
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.getDecorView().setSystemUiVisibility(Themes.dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left+r.dp(18),i.top+r.dp(10),i.right+r.dp(18),i.bottom+r.dp(10));return in;
@@ -133,7 +133,7 @@ final class AudioLibrary extends FolioScreen {
         r.pad(sub,0,9);card.addView(sub);
         LinearLayout actions=r.box(false);card.addView(actions,-1,-2);
         String[] labels={Ui.s(R.string.ui_play),Ui.s(R.string.ui_export),Ui.s(R.string.ui_delete_137)};
-        Runnable[] ops={()->{dismiss();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
+        Runnable[] ops={()->{dismiss();r.audioMode();n.open(rec.dir.getName(),true);},()->export(item),()->removeGroup(Collections.singletonList(item),false)};
         for(int i=0;i<3;i++){
             if(i>0)actions.addView(new Space(r),r.dp(6),1);
             TextView t=r.chip(labels[i],ops[i]);r.pad(t,1,12);r.flex(actions,t);

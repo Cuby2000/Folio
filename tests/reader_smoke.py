@@ -43,9 +43,14 @@ if __name__ == "__main__":
         tap(expanded, "Sentences")
         adb("shell", "settings", "put", "system", "accelerometer_rotation", 0)
         adb("shell", "settings", "put", "system", "user_rotation", 1)
-        tap(capture("landscape"), "Audio")
-        tap(capture("landscape-player"), "Home")
+        wide = capture("landscape")
+        assert any("sun was still" in node.get("text", "") for node in wide), "Reading viewport hidden"
+        tap(wide, "Audio")
+        wide_player = capture("landscape-player")
+        assert any(node.get("content-desc") == "Play" for node in wide_player), "Audio controls hidden"
+        tap(wide_player, "Home")
         tap(capture("landscape-home"), "Library")
-        capture("landscape-library")
+        library = capture("landscape-library")
+        assert any("Lighthouse" in n.get("text", "") for n in library), "Library list hidden"
     finally:
         Path("screens/crash.txt").write_bytes(adb("logcat", "-d", "-b", "crash"))

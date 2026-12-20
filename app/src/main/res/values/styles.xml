@@ -1,21 +1,21 @@
 <resources>
     <style name="Folio" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFFFFF</item>
-        <item name="android:colorAccent">#005FC7</item>
+        <item name="android:windowBackground">#201D1C</item>
+        <item name="android:colorAccent">#AB7840</item>
         <item name="android:colorPrimary">#171717</item>
         <item name="android:colorControlNormal">#626262</item>
-        <item name="android:colorControlActivated">#005FC7</item>
-        <item name="android:colorControlHighlight">#26005FC7</item>
-        <item name="android:textColorHighlight">#55005FC7</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:colorControlActivated">#AB7840</item>
+        <item name="android:colorControlHighlight">#26D7B084</item>
+        <item name="android:textColorHighlight">#55D7B084</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#201D1C</item>
+        <item name="android:statusBarColor">#201D1C</item>
         <item name="android:overScrollMode">never</item>
     </style>
     <style name="FolioSheet" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:colorAccent">#005FC7</item>
-        <item name="android:colorControlActivated">#005FC7</item>
+        <item name="android:colorAccent">#AB7840</item>
+        <item name="android:colorControlActivated">#AB7840</item>
         <item name="android:backgroundDimAmount">0.42</item>
         <item name="android:windowMinWidthMinor">0dp</item>
         <item name="android:windowMinWidthMajor">0dp</item>

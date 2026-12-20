@@ -12,6 +12,14 @@ final class CoverArt {
     private static final ThreadPoolExecutor pool=new ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(120),new ThreadPoolExecutor.DiscardPolicy());
     static View view(Reader r,String key,String url){
         FrameLayout frame=new FrameLayout(r);
+        for(String id:new String[]{"1661","23","4507"}){
+            if(url!=null&&url.endsWith("/pg"+id+".cover.medium.jpg")){
+                try(InputStream in=r.getAssets().open("books/"+id+".jpg")){
+                    ImageView v=new ImageView(r);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    v.setImageBitmap(BitmapFactory.decodeStream(in));frame.addView(v,-1,-1);return frame;
+                }catch(IOException ignored){}
+            }
+        }
         frame.addView(new Artwork(r,key),new FrameLayout.LayoutParams(-1,-1));
         if(url==null||url.isEmpty()||!url.matches("https://(?:www\\.gutenberg\\.org|archive\\.org|covers\\.openlibrary\\.org)/[^\\s]+"))return frame;
         File dir=new File(r.getCacheDir(),"book-covers");File file=new File(dir,UUID.nameUUIDFromBytes(url.getBytes(java.nio.charset.StandardCharsets.UTF_8))+".jpg");

@@ -37,7 +37,7 @@ public class Reader extends Activity {
     String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
     void observeDownloads(){
         downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null){home.refreshDownloads();if(showingHome&&n!=null&&!n.loading)home.refresh();}if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
         downloadData.observeForever(downloadObserver);
     }
     boolean openDownloadsOnConnect;
@@ -66,6 +66,11 @@ public class Reader extends Activity {
             if(n!=null&&!n.loading&&n.id!=null&&!showingHome){
                 updateIndex();
                 if(audio)listening.tick();
+                else if(!dragging&&!n.neural.waiting&&!n.castDownloading&&n.playbackFailure.isEmpty()
+                        &&timeline!=null&&timeline.count>0&&!n.lines.isEmpty()){
+                    long at=playhead();
+                    counter.setText(AudioTimeline.clock(at)+"   −"+AudioTimeline.clock(timeline.total()-at)+" saved");
+                }
             }
             navigationRoot.postDelayed(this,audio?350:1200);
         }
@@ -108,7 +113,7 @@ public class Reader extends Activity {
     }
     void skip(int seconds){
         if(n==null||n.loading)return;
-        if(timeline==null||timeline.count==0||n.archive==null&&!n.castEnabled()&&n.speaker<0){
+        if(timeline==null||timeline.count==0||n.phoneSpeech()){
             Ui.notifyUser("15-second skipping needs saved audio");return;
         }
         long target=playhead()+seconds*1000L;
@@ -228,7 +233,7 @@ public class Reader extends Activity {
         long duration=active?job.bytes/48:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.total():0;
         qwenGenerationBar.setMax(Math.max(1,total));qwenGenerationBar.setProgress(saved);
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
-        qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Audio saved · ")+saved+"/"+total+" sentences · "+pct+
+        qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Qwen · ")+saved+"/"+total+" sentences · "+pct+
             " · "+AudioTimeline.clock(duration)+" saved");
         qwenGenerate.setText(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio");
         qwenGenerate.setEnabled(!other&&(!active||!job.canceled));
@@ -284,7 +289,9 @@ public class Reader extends Activity {
     }
     void updateBookControls(){
         if(readerPanel==null||readingViewport==null)return;
-        boolean side=!audio&&!showingHome&&getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        boolean side=!audio&&!showingHome&&(navigationRoot.getWidth()>0
+            ?navigationRoot.getWidth()>navigationRoot.getHeight()
+            :getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE);
         if(side!=sidePanel){
             sidePanel=side;ViewGroup parent=(ViewGroup)readerPanel.getParent();if(parent!=null)parent.removeView(readerPanel);
             if(side){
@@ -410,10 +417,16 @@ public class Reader extends Activity {
         getWindow().setStatusBarColor(Themes.current().start);getWindow().setNavigationBarColor(Themes.current().end);
         getWindow().getDecorView().setSystemUiVisibility(Themes.dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         navigationRoot=new FrameLayout(this);navigationRoot.setBackground(GlassUI.backdrop(this));
-        LinearLayout root=box(true);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
+        LinearLayout root=box(true);root.setGravity(Gravity.TOP);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
         if(Build.VERSION.SDK_INT>=35)navigationRoot.setOnApplyWindowInsetsListener((v,in)->{
             android.graphics.Insets i=in.getInsets(focusedReading&&!showingHome?WindowInsets.Type.displayCutout():WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
+        });
+        navigationRoot.addOnLayoutChangeListener((v,l,t,right,bottom,ol,ot,or,ob)->{
+            if(right-l!=or-ol||bottom-t!=ob-ot)v.post(()->{
+                updateBookControls();
+                if(listening!=null)listening.resize();
+            });
         });
         navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
         LinearLayout top=box(false);readerTop=top;pad(top,15,8);root.addView(top,-1,-2);
@@ -455,7 +468,7 @@ public class Reader extends Activity {
         FrameLayout handle=new FrameLayout(this);playerHandle=handle;
         View grip=new View(this);grip.setBackground(round(0xff929292,3));
         FrameLayout.LayoutParams gripParams=new FrameLayout.LayoutParams(dp(42),dp(5),Gravity.CENTER);
-        handle.addView(grip,gripParams);panel.addView(handle,-1,dp(24));
+        handle.addView(grip,gripParams);panel.addView(handle,-1,dp(28));
         handle.setFocusable(true);handle.setOnClickListener(v->setPlayerLevel(playerLevel==2?0:playerLevel+1));
         handle.setOnTouchListener((v,e)->{
             switch(e.getActionMasked()){
@@ -514,7 +527,7 @@ public class Reader extends Activity {
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
-        navigationRoot.post(ticker);observeDownloads();
+        observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -1252,7 +1265,7 @@ public class Reader extends Activity {
         if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::offerBookCast);}
     }
     protected void onResume(){
-        super.onResume();
+        super.onResume();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);
         if(checkingVoices && n!=null){
             n.scanVoices();
             show();
@@ -1412,6 +1425,7 @@ public class Reader extends Activity {
     }
     protected void onPause(){saveVisibleReading();notes.flush();super.onPause();}
     protected void onStop(){
+        navigationRoot.removeCallbacks(ticker);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();

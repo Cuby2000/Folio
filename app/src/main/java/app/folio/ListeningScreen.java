@@ -46,7 +46,7 @@ final class ListeningScreen extends ScrollView {
         LinearLayout times=r.box(false);r.pad(times,8,0);details.addView(times,-1,-2);
         elapsed=r.label("",12,MUTED,false);r.flex(times,elapsed);
         remaining=r.label("",12,MUTED,false);times.addView(remaining);
-        LinearLayout row=r.box(false);row.setGravity(Gravity.CENTER);r.pad(row,0,14);details.addView(row,-1,-2);
+        LinearLayout row=r.box(false);row.setGravity(Gravity.CENTER);r.pad(row,0,12);details.addView(row,-1,-2);
         play=r.transport(row,62);
         actions=r.box(false);details.addView(actions,-1,-2);
         rate=tool("Clock","Speed",r::speedMenu);
@@ -54,13 +54,15 @@ final class ListeningScreen extends ScrollView {
         tool("Book","Read Along",r::readAlong);
         tool("Voice","Voice",()->{if(r.n.castEnabled())r.castMenu();else r.voices();});
         tool("More","More",r::allTools);
-        resize();
+        r.pad(r.qwenGeneration,0,10);resize();
     }
     void resize(){
         android.content.res.Configuration c=getResources().getConfiguration();
-        boolean wide=c.screenWidthDp>c.screenHeightDp&&c.screenWidthDp>=560;
+        int width=r.navigationRoot.getWidth()>0?Math.round(r.navigationRoot.getWidth()/getResources().getDisplayMetrics().density):c.screenWidthDp;
+        int height=r.navigationRoot.getHeight()>0?Math.round(r.navigationRoot.getHeight()/getResources().getDisplayMetrics().density):c.screenHeightDp;
+        boolean wide=width>height&&width>=560;
         layout.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        int edge=Math.min(350,Math.min(c.screenWidthDp-72,wide?Math.min(c.screenWidthDp/3,c.screenHeightDp-96):Math.max(168,c.screenHeightDp-480)));
+        int edge=Math.min(320,Math.min(width-88,wide?Math.min(width/3,height-112):Math.max(168,height-480)));
         edge=r.dp(Math.max(120,edge));
         LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(edge,edge);
         image.setMargins(0,r.dp(16),wide?r.dp(20):0,r.dp(18));art.setLayoutParams(image);
@@ -80,12 +82,13 @@ final class ListeningScreen extends ScrollView {
         label.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         item.setOnClickListener(v->action.run());item.setContentDescription(name);GlassUI.pressMotion(item);return label;
     }
-    boolean timed(){return r.timeline!=null&&r.timeline.total()>0&&r.timeline.total()<Integer.MAX_VALUE&&r.timeline.count==r.n.lines.size();}
+    boolean timed(){return !r.n.phoneSpeech()&&r.timeline!=null&&r.timeline.total()>0&&r.timeline.total()<Integer.MAX_VALUE&&r.timeline.count==r.n.lines.size();}
     void refresh(){
         Narrator n=r.n;
         if(n==null||n.loading||n.id==null||n.lines.isEmpty())return;
         String key=n.archive==null?n.id:n.archive.book;
         if(!coverId.equals(key)){
+            scrollTo(0,0);
             coverId=key;art.removeAllViews();art.addView(CoverArt.saved(r,key),-1,-1);
             author.setText(CoverArt.author(key));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
@@ -100,6 +103,6 @@ final class ListeningScreen extends ScrollView {
         seek.setMax(timed()?(int)t.total():Math.max(1,n.lines.size()-1));
         seek.setProgress(timed()?(int)at:n.pos);
         elapsed.setText(AudioTimeline.clock(at));
-        remaining.setText(n.neural.waiting?"Buffering…":t!=null&&t.count>0?"−"+AudioTimeline.clock(t.total()-at)+" saved":"No saved audio");
+        remaining.setText(n.castDownloading?n.castStatus:n.neural.waiting?"Buffering…":t!=null&&t.count>0?"−"+AudioTimeline.clock(t.total()-at)+" saved":"No saved audio");
     }
 }

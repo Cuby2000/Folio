@@ -1,0 +1,29 @@
+# Folio Reader 1.18
+
+Folio Reader runs on ARM64 devices with Android 8 or later. It appears alongside Studio 1.17. Keep Studio installed. Its CI signing key was ephemeral, so Android cannot update that package in place.
+
+## Bring your library over
+
+Choose one method before starting to use Reader.
+
+* On the phone, export a ZIP in Studio under Settings → Backup and restore. Restore it in Reader using the same menu. The 1.17 backup includes books, original PDFs when retained, reading positions, bookmarks, notes and vocabulary. It excludes generated audio and downloaded models.
+* For a full local transfer from Studio 1.17, install Reader **without launching it**. Use a trusted computer with Python 3 and [Android platform tools](https://developer.android.com/tools/releases/platform-tools). Finish downloads and generation, pause narration and close Studio. Force stop Studio in Android Settings. Connect the phone using USB debugging and authorize only that computer. Run `python3 tools/copy_studio.py`. This requires both debuggable previews and enough space for a second copy of your library, generated audio and models. The script copies app files, offline models and Folio preferences directly between the two app sandboxes with Android's developer tools. It skips running or populated destinations, verifies file contents and leaves Studio intact. If it fails, keep Studio and check the error before launching Reader. Disable USB debugging afterward. System permissions, scheduled jobs and temporary caches do not transfer.
+
+## Listen and read
+
+Tap Continue Listening for the audio player, the book title for text, or the round button to start playback. Tap Read Along to switch without pausing. Drag the handle up for progress and again for highlighting and voice controls. Long-press either 15-second button in Read Along to step by sentence. Time jumps use saved audio, so missing audio contributes no time. The seek bar uses sentences until a full recording is available.
+
+Generate Audio offers single-narrator and character Qwen modes. Pausing playback leaves generation running. The separate offline alignment model can be installed from Reading tools → Qwen audiobook. Word highlighting requires timing data. Follow letters uses individually timed characters and otherwise keeps the word highlighted. Existing word timing files continue to work.
+
+## Signing subsequent previews
+
+The application ID is `app.folio.preview.studio.reader`. Increment versionCode and retain the package, storage paths, recording keys and signer. The workflow builds a draft with a temporary debug certificate. Download the APK from the draft, sign it with Android Build Tools, and verify the fingerprint before replacing the draft asset and publishing.
+
+```sh
+apksigner sign --ks /secure/path/reader.p12 --ks-key-alias reader --out Folio-Reader-signed.apk Folio-Reader.apk
+apksigner verify --verbose --print-certs Folio-Reader-signed.apk
+```
+
+The Reader signing certificate SHA-256 is `86b79fe05d0c6de4143be127c7634a6e704264ebb20d0840391d7f97e7c7fd9f`. Store the signing key and password privately outside the repository. Losing the key prevents in-place updates.
+
+The included shelf uses the three existing offline titles from Folio's Project Gutenberg catalog. Their thumbnail sources are [Frederick Douglass](https://www.gutenberg.org/cache/epub/23/pg23.cover.medium.jpg), [Sherlock Holmes](https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg) and [As a Man Thinketh](https://www.gutenberg.org/cache/epub/4507/pg4507.cover.medium.jpg).

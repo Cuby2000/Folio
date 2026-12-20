@@ -45,7 +45,8 @@ public final class Ui extends Application {
         return Arrays.asList(codes).contains(desired.getLanguage())?desired:Locale.ENGLISH;
     }
     static Context localized(Context base){
-        Configuration c=new Configuration(base.getResources().getConfiguration());
+        // Override only locale. Copying the entire configuration freezes the initial orientation.
+        Configuration c=new Configuration();
         c.setLocale(displayLocale());
         return base.createConfigurationContext(c);
     }

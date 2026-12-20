@@ -23,18 +23,20 @@ final class OnlineLibrary extends FolioScreen {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);LinearLayout root=r.box(true);root.setBackground(GlassUI.backdrop(r));r.pad(root,16,12);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(i.left+r.dp(16),i.top+r.dp(12),i.right+r.dp(16),i.bottom+r.dp(12));return in;});
-        LinearLayout head=r.box(false);root.addView(head,-1,-2);r.flex(head,r.label("Online library",26,INK,true));head.addView(r.actionButton("Back",this::dismiss,false));
-        TextView catalogInfo=r.label("Free books · all catalogs in one place",13,MUTED,true);r.pad(catalogInfo,2,5);root.addView(catalogInfo,-1,-2);
-        downloadsShortcut=r.actionButton(r.downloadsLabel(),r::downloads,false);root.addView(downloadsShortcut,-1,-2);
+        LinearLayout head=r.box(false);root.addView(head,-1,-2);
+        TextView title=r.label("Discover",27,INK,false);title.setTypeface(r.display);r.flex(head,title);
+        downloadsShortcut=r.chip(r.downloadsLabel(),r::downloads);head.addView(downloadsShortcut);
+        r.icon(head,"Close",36,0,INK,this::dismiss);
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
         popularTab=r.actionButton("Popular books",()->switchMode(true),true);r.flex(tabs,popularTab);tabs.addView(new Space(r),r.dp(6),1);
         searchTab=r.actionButton("Search all books",()->switchMode(false),false);r.flex(tabs,searchTab);
         LinearLayout input=r.box(false);searchBox=input;root.addView(input,-1,-2);input.setVisibility(View.GONE);search=Controls.input(r);search.setSingleLine(true);search.setHint("Title, author or topic");search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);r.flex(input,search);
         input.addView(r.actionButton("Search",this::restart,true));search.setOnEditorActionListener((v,i,event)->{restart();return true;});
-        languageButton=r.actionButton("All languages ▾",this::chooseLanguage,false);root.addView(languageButton,-1,-2);
+        languageButton=r.actionButton("All languages ▾",this::chooseLanguage,false);r.flex(tabs,languageButton);
         LinearLayout state=r.box(false);root.addView(state,-1,-2);spinner=new ProgressBar(r);spinner.setVisibility(View.GONE);state.addView(spinner,r.dp(24),r.dp(24));status=r.label("",14,MUTED,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);r.pad(status,8,7);r.flex(state,status);
         scroll=new ScrollView(r);rows=r.box(true);rows.setGravity(Gravity.TOP);scroll.addView(rows,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        more=r.actionButton("Load more",()->load(false),false);root.addView(more,-1,-2);more.setVisibility(View.GONE);
+        more=r.actionButton("Load more",()->load(false),false);state.addView(more);more.setVisibility(View.GONE);
+        root.addView(r.mainNavigation(2,this::dismiss),-1,-2);
         setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();restart();refreshBooks.run();
     }
     void switchMode(boolean value){
@@ -43,8 +45,8 @@ final class OnlineLibrary extends FolioScreen {
     }
     void updateTabs(){
         popularTab.setSelected(popular);searchTab.setSelected(!popular);
-        popularTab.setBackground(GlassUI.ripple(r,r.round(popular?INK:MINT,22)));popularTab.setTextColor(popular?android.graphics.Color.WHITE:INK);
-        searchTab.setBackground(GlassUI.ripple(r,r.round(popular?MINT:INK,22)));searchTab.setTextColor(popular?INK:android.graphics.Color.WHITE);
+        popularTab.setBackground(GlassUI.ripple(r,r.round(popular?GlassUI.accent():MINT,22)));popularTab.setTextColor(popular?GlassUI.onAccent():INK);
+        searchTab.setBackground(GlassUI.ripple(r,r.round(popular?MINT:GlassUI.accent(),22)));searchTab.setTextColor(popular?INK:GlassUI.onAccent());
     }
     void chooseLanguage(){
         ArrayList<String> codes=new ArrayList<>(Arrays.asList(OnlineCatalog.WIKI_LANGS));codes.add(0,"");
@@ -111,7 +113,7 @@ final class OnlineLibrary extends FolioScreen {
         LinearLayout header=r.box(false);card.addView(header,-1,-2);
         header.addView(CoverArt.view(r,b.id,b.coverUrl()),r.dp(58),r.dp(82));header.addView(new Space(r),r.dp(10),1);
         LinearLayout text=r.box(true);r.flex(header,text);
-        text.addView(r.label(b.title,19,INK,true));if(!b.author.isEmpty())text.addView(r.label(b.author,14,MUTED,false));
+        TextView title=r.label(b.title,19,INK,false);title.setTypeface(r.display);text.addView(title);if(!b.author.isEmpty())text.addView(r.label(b.author,14,MUTED,false));
         text.addView(r.label(b.provider()+(b.lang.isEmpty()?"":" · "+Languages.label(b.lang)),12,MUTED,false));
         TextView button=r.actionButton(saved(b)!=null?"Read":"Download",()->{
             String id=saved(b);

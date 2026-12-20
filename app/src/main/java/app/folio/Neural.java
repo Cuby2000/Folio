@@ -262,7 +262,11 @@ final class Neural {
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.isQwen();
         stream(from,lines.size(),qwen,skipMs,i->{
-            if(order!=null)return rec.read(order[i]);
+            if(order!=null){
+                Recording.Clip saved=rec.read(order[i]);
+                if(saved==null)throw new IOException("Saved audio is missing");
+                return saved;
+            }
             if(cast!=null){Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return qwen?align(rec,i,lines.get(i),clip,ticket):clip;}
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;

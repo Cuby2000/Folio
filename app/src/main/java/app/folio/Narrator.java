@@ -517,7 +517,7 @@ public class Narrator extends Service {
         revision++;
         start=end=0;
         if(playing){
-            if(archive!=null||castEnabled()||speaker>=0)offsetMs=neural.elapsedMs;
+            offsetMs=phoneSpeech()?0:neural.elapsedMs;
             playing=false;
             prefs.edit().putBoolean("active",false).apply();
             neural.stop();
@@ -535,8 +535,13 @@ public class Narrator extends Service {
         }
         refresh();
     }
-    long offsetMs;
-    long elapsedMs(){return playing?neural.elapsedMs:offsetMs;}
+    long offsetMs,phoneStarted;
+    boolean phoneSpeech(){return archive==null&&!castEnabled()&&speaker<0;}
+    long elapsedMs(){
+        if(!playing)return offsetMs;
+        if(phoneSpeech())return phoneStarted==0?0:SystemClock.elapsedRealtime()-phoneStarted;
+        return neural.elapsedMs;
+    }
     void seek(int index){seek(index,0);}
     void seek(int index,long offset){
         if(lines.isEmpty()||loading||making)return;
@@ -564,14 +569,14 @@ public class Narrator extends Service {
                 refresh();
             },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else{
-            capture=new PhoneAudio(token,rec,pos);
+            phoneStarted=0;capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
         }
         refresh();
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
-        public void onStart(String token){}
+        public void onStart(String token){main.post(()->{if(current(token))phoneStarted=SystemClock.elapsedRealtime();});}
         public void onBeginSynthesis(String token,int hz,int format,int channels){
             PhoneAudio data=capture;
             if(data!=null && data.token.equals(token))data.begin(hz,format,channels);
