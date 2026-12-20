@@ -46,7 +46,7 @@ public class Narrator extends Service {
     boolean beginJob(String title,Runnable cancel){
         if(making)return false;
         pause();finishSession();
-        jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;making=true;
+        jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;lastJobNotification=0;making=true;
         try{
             getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_processing","Folio background tasks",NotificationManager.IMPORTANCE_LOW));
             startForegroundService(new Intent(this,Narrator.class).setAction("background-job"));
@@ -383,7 +383,8 @@ public class Narrator extends Service {
         playbackFailure="";playing=true;sessionStarted=true;
         session.setActive(true);
         state();
-        startForeground(1,notification());
+        if(Build.VERSION.SDK_INT>=29)startForeground(1,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(1,notification());
         if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
             pause();message(Ui.s(R.string.ui_audio_is_currently_in_use));return;
         }
