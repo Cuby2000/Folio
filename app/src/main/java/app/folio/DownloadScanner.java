@@ -146,7 +146,7 @@ final class DownloadScanner extends FolioScreen {
                         final String message="Importing "+(added+skipped+failed+1)+"/"+list.size()+"\n"+file.getName();
                         final int completed=added+skipped+failed;
                         main.post(()->{if(!closed){status.setText(message);progress.batchCount(completed,list.size());progress.update(file.getName(),0,"Opening file…",0,0);}});
-                        String id=Documents.load(r.getApplicationContext(),Uri.fromFile(file),(name,stage,detail,done,total)->main.post(()->{if(progress.isShowing())progress.update(name,stage,detail,done,total);}));
+                        String id=Documents.load(r.getApplicationContext(),Uri.fromFile(file),(name,stage,detail,processed,total)->main.post(()->{if(progress.isShowing())progress.update(name,stage,detail,processed,total);}));
                         imported.edit().putString(key(file),id).apply();done.add(file);added++;
                     }catch(Exception e){failed++;}
                 }
