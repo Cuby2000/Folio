@@ -72,10 +72,12 @@ final class HomeScreen extends LinearLayout {
         renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus);
         renderStop=r.actionButton("Stop generation",()->r.n.stopQwenRender(),false);generation.addView(renderStop);
         space(content,18);
-        content.addView(r.actionButton("Saved audiobooks",r::audioLibrary,false),-1,-2);
+        LinearLayout quick=r.box(false);content.addView(quick,-1,-2);
+        r.flex(quick,r.actionButton("Saved audio",r::audioLibrary,false));
+        quick.addView(new Space(r),r.dp(8),1);
 
         space(content,12);
-        content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
+        r.flex(quick,r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false));
         space(content,12);
         content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
         space(content,12);

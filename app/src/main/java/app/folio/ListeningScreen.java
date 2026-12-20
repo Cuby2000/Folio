@@ -54,7 +54,7 @@ final class ListeningScreen extends ScrollView {
         tool("Book","Read Along",r::readAlong);
         tool("Voice","Voice",()->{if(r.n.castEnabled())r.castMenu();else r.voices();});
         tool("More","More",r::allTools);
-        r.pad(r.qwenGeneration,0,10);resize();
+        r.pad(r.qwenGeneration,0,8);resize();
     }
     void resize(){
         android.content.res.Configuration c=getResources().getConfiguration();
@@ -93,7 +93,7 @@ final class ListeningScreen extends ScrollView {
             author.setText(CoverArt.author(key));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
         title.setText(n.title);chapter.setText(r.chapterName());
-        rate.setText(r.rate(n.speed));Reader.playIcon(play,n.playing);
+        rate.setText(r.rate(n.speed)+" Speed");Reader.playIcon(play,n.playing);
         tick();
     }
     void tick(){

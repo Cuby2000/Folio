@@ -212,8 +212,10 @@ public class Reader extends Activity {
             if(mode==highlightMode()){t.setBackground(round(GlassUI.accent(),18));t.setTextColor(GlassUI.onAccent());}
             flex(row,t);
         }
-        LinearLayout karaoke=box(false);parent.addView(karaoke,-1,-2);
-        flex(karaoke,label("Follow letters when timed",13,MUTED,false));
+        LinearLayout karaoke=box(false);pad(karaoke,4,2);parent.addView(karaoke,-1,-2);
+        LinearLayout explain=box(true);flex(karaoke,explain);
+        explain.addView(label("Follow letters (Karaoke)",13,INK,false));
+        explain.addView(label("Requires character timings",11,MUTED,false));
         Switch sw=Controls.toggle(this);sw.setContentDescription("Karaoke");sw.setChecked(Ui.prefs().getBoolean("karaoke",false));
         sw.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean("karaoke",on).apply());
         karaoke.addView(sw);karaoke.setMinimumHeight(dp(40));
@@ -221,7 +223,7 @@ public class Reader extends Activity {
     void updateQwenGeneration(){
         if(qwenGeneration==null)return;
         boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading&&!n.making;
-        boolean visible=source&&(audio||sidePanel||playerLevel==2);
+        boolean visible=source&&(audio||sidePanel||playerLevel==2&&(n.studio()||n.rendering()));
         qwenGeneration.setVisibility(visible?View.VISIBLE:View.GONE);
         if(!source||!visible)return;
         QwenJob job=n.renderJob;
@@ -506,11 +508,16 @@ public class Reader extends Activity {
         });
         LinearLayout controls=box(false);controls.setGravity(Gravity.CENTER);panel.addView(controls,-1,-2);
         readPlay=transport(controls,48);
-        highlights=box(true);panel.addView(highlights,-1,-2);highlightControls(highlights);
+        highlights=box(true);panel.addView(highlights,1,new LinearLayout.LayoutParams(-1,-2));
+        highlightControls(highlights);
         LinearLayout sound=box(false);playerSound=sound;pad(sound,0,6);panel.addView(sound,-1,-2);
         voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
+        for(TextView control:new TextView[]{voice,speed}){
+            control.setSingleLine();control.setEllipsize(TextUtils.TruncateAt.END);
+            control.setTextSize(13);pad(control,6,6);
+        }
         qwenButton=actionButton("Qwen · Audiobook",this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
         qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
         qwenGeneration=box(true);pad(qwenGeneration,0,4);panel.addView(qwenGeneration,-1,-2);
@@ -522,6 +529,9 @@ public class Reader extends Activity {
         qwenGenerate=actionButton("Generate Audio",()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
         qwenActions.addView(new Space(this),dp(6),1);
         qwenListen=actionButton("Listen Now",()->qwenQuick(true),true);qwenListen.setTextSize(13);flex(qwenActions,qwenListen);
+        for(TextView control:new TextView[]{qwenGenerate,qwenListen}){
+            control.setCompoundDrawables(null,null,null,null);pad(control,4,6);
+        }
         refreshPlayerPanel();
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
@@ -670,7 +680,7 @@ public class Reader extends Activity {
         if(qwenButton!=null){
             boolean source=n.id!=null&&n.archive==null&&!n.loading;
             qwenButton.setVisibility(source&&(sidePanel||playerLevel==2)?View.VISIBLE:View.GONE);
-            qwenButton.setText(n.studio()?n.studioLabel()+" · Audiobook":"Qwen · Use or generate audiobook");
+            qwenButton.setText(n.studio()?n.studioLabel():"Qwen · Audiobook");
             String render=n.renderStatus();qwenProgress.setVisibility(View.GONE);qwenProgress.setText(render);updateQwenGeneration();
         }
 
@@ -689,7 +699,8 @@ public class Reader extends Activity {
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
-        if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
+        String voiceCaption=sidePanel?Ui.s(R.string.ui_voice):voiceLabel;
+        if(!voiceCaption.contentEquals(voice.getText()))voice.setText(voiceCaption);
         voice.setContentDescription(voiceLabel);
         if(audio)return;
         if(bookPages()){
