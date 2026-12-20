@@ -1142,10 +1142,11 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Motion and animations","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::motionSettings,this::backup,()->Diagnostics.show(this)};
+        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Manage storage","Motion and animations","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::manageStorage,this::motionSettings,this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(Arrays.stream(items).map(Ui::t).toArray(String[]::new),(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
+    void manageStorage(){new FolioSheet.Builder(this).setTitle("Manage storage").setItems(new String[]{"Books · delete or restore","Voices · remove local models","Saved audio · delete recordings","Recently removed books","Storage usage"},(d,i)->{if(i==0)library();else if(i==1)voices();else if(i==2)audioLibrary();else if(i==3)bookTrash();else storageSummary();}).setNegativeButton("Close",null).show();}
     void motionSettings(){new FolioSheet.Builder(this).setTitle("Motion and animations").setSingleChoiceItems(new String[]{"Smooth animations","Reduce motion"},Ui.prefs().getBoolean("reduceMotion",false)?1:0,(d,i)->{Ui.prefs().edit().putBoolean("reduceMotion",i==1).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();}
     void defaultVoiceMenu(){
         if(n==null||n.loading||n.making||n.choosing)return;

@@ -406,6 +406,7 @@ final class VoicePicker extends FolioScreen {
         if(resume)n.play();
     }
     public void dismiss(){
+        if(deleting){n.message("Removing voice files…");return;}
         stop();
         n.previewFinished=null;n.voicesUpdated=null;n.choosing=false;
         if(n.engine!=null && n.voice!=null)n.engine.setVoice(n.voice);

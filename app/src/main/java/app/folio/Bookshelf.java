@@ -168,11 +168,12 @@ final class Bookshelf extends FolioScreen {
             if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));}
         });
         if(Narrator.SAMPLE.equals(key))return;
+        TextView delete=r.chip("Delete",()->remove(key));r.pad(delete,8,4);l.addView(delete);
         TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
         menu.setContentDescription(Ui.s(R.string.ui_options_for)+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
             new FolioSheet.Builder(r).setTitle(title(key))
-                .setItems(new String[]{Ui.s(R.string.ui_rename),"Collections",Ui.s(R.string.ui_remove_from_library)},(d,i)->{
+                .setItems(new String[]{Ui.s(R.string.ui_rename),"Collections","Delete book"},(d,i)->{
                     if(i==0)rename(key);else if(i==1)assignCollection(key);else remove(key);
                 }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
@@ -208,9 +209,11 @@ final class Bookshelf extends FolioScreen {
             }).show();
     }
     private void remove(String key){
-        new FolioSheet.Builder(r).setTitle("Move "+title(key)+" to recently removed?")
-            .setMessage("Your text and notes will be kept until you permanently delete the book from Recently removed.")
+        if(n.making||n.rendering()&&key.equals(n.renderJob.recording.book)){n.message("Stop audiobook generation before deleting this book.");return;}
+        new FolioSheet.Builder(r).setTitle("Delete "+title(key)+"?")
+            .setMessage("The book moves to Recently removed. You can restore it or delete it permanently there. Saved audio and notes are kept.")
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton("Move to trash",(d,i)->{
+                if(n.making||n.rendering()&&key.equals(n.renderJob.recording.book)){n.message("Stop generation before deleting this book.");return;}
                 String name=title(key);
                 if(!r.getSharedPreferences("bookTrash",0).edit().putString(key,name).commit())return;
                 if(!n.books.edit().remove(key).commit()){r.getSharedPreferences("bookTrash",0).edit().remove(key).apply();return;}
