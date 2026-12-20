@@ -29,11 +29,12 @@ final class Soundscape implements AutoCloseable {
         this.main=main;this.prefs=prefs;this.context=context.getApplicationContext();
         folder=new File(context.getFilesDir(),"soundscape-v1");
     }
-    void update(List<String> lines,int position,boolean playing){
+    void update(List<String> lines,int position,boolean playing){update(lines,position,playing,null);}
+    void update(List<String> lines,int position,boolean playing,String cue){
         if(closed)return;
         ambienceAllowed=playing&&prefs.getBoolean(AMBIENCE,false);
-        musicAllowed=playing&&prefs.getBoolean(MUSIC,false);
-        if(ambienceAllowed)ambience.select(SoundScenes.choose(lines,position,false));
+        musicAllowed=false;
+        if(ambienceAllowed)ambience.select(cue==null?SoundScenes.choose(lines,position,false):track(cue));
         else ambience.stop();
         if(musicAllowed)music.select(SoundScenes.choose(lines,position,true));
         else music.stop();
