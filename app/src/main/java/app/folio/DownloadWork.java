@@ -90,6 +90,33 @@ public final class DownloadWork extends Worker {
     }
     static boolean wifiOnly(WorkInfo w){return w.getConstraints().getRequiredNetworkType()==NetworkType.UNMETERED;}
     static void mobileVoices(Context c){Ui.prefs().edit().putBoolean("autoVoiceWifiOnly",false).apply();firstLanguage(c,true);}
+    static void allowMobileForQueued(Context context){
+        Context c=context.getApplicationContext();WorkManager manager=WorkManager.getInstance(c);
+        com.google.common.util.concurrent.ListenableFuture<List<WorkInfo>> pending=manager.getWorkInfosByTag(TAG);
+        pending.addListener(()->{
+            try{
+                Set<String> seen=new HashSet<>();
+                for(WorkInfo w:pending.get()){
+                    if(w.getState()!=WorkInfo.State.ENQUEUED&&w.getState()!=WorkInfo.State.BLOCKED)continue;
+                    if(!wifiOnly(w)||obsoleteVisual(w))continue;
+                    String key=label(w,ITEM);
+                    if(!seen.add(key))continue;
+                    String raw=c.getSharedPreferences("download_specs",0).getString(key,null);if(raw==null)continue;
+                    org.json.JSONObject spec=new org.json.JSONObject(raw);
+                    Data.Builder data=new Data.Builder();
+                    for(Iterator<String> it=spec.keys();it.hasNext();){
+                        String k=it.next();Object v=spec.get(k);
+                        if(v instanceof Boolean)data.putBoolean(k,(Boolean)v);
+                        else if(v instanceof Integer)data.putInt(k,(Integer)v);
+                        else if(v instanceof String)data.putString(k,(String)v);
+                    }
+                    data.putBoolean("mobileOverride",true);
+                    enqueue(c,key,spec.optString("title",label(w,TITLE)),data,ExistingWorkPolicy.REPLACE);
+                }
+                Ui.notifyUser("Queued downloads can now use mobile data.");
+            }catch(Exception e){Ui.notifyUser("Could not update queued downloads. Try again.");}
+        },command->new android.os.Handler(android.os.Looper.getMainLooper()).post(command));
+    }
     static void cancel(Context c,WorkInfo w){
         String key=label(w,ITEM);
         if(key.startsWith("voice:"))Ui.prefs().edit().putBoolean("autoVoiceSkip."+key,true).apply();
@@ -139,7 +166,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest.Builder builder=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("defaultPack",false)||(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false)))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(!input.getBoolean("mobileOverride",false)&&(input.getBoolean("defaultPack",false)||(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false))))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS);
         if(input.getBoolean("automatic",false))builder.addTag("automaticVoice");
