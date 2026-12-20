@@ -113,6 +113,7 @@ final class Bookshelf extends FolioScreen {
         new FolioSheet.Builder(r).setTitle("Manage library").setItems(names,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     private void openSpine(String id,boolean play){
+        if(n.making&&!id.equals(n.id)){Ui.notifyUser("This book is still generating. Pause the task before switching books.");return;}
         dismiss();r.openReader();
         if(id.equals(n.id)){if(play)n.play();}
         else n.open(id,play);
