@@ -48,7 +48,7 @@ final class AudiobookRender {
             long start=SystemClock.elapsedRealtime(),last=0;
             for(int i=0;i<lines.size()&&!canceled;i++){
                 File part=recording.part(i);
-                if(part.isFile()&&part.length()>0)continue;
+                if(part.isFile()&&part.length()>0){recording.compressExisting(i);continue;}
                 if(part.exists()&&!part.delete())throw new IOException("Invalid audio file");
                 if(cast!=null)n.neural.generateCast(recording,i,cast.get(i),recording.speed).get();
                 else if(speaker>=0)n.neural.generate(recording,i,lines,speaker,recording.speed).get();
