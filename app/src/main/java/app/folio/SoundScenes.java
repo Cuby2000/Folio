@@ -40,7 +40,7 @@ final class SoundScenes {
             for(int i=pos;i>=Math.max(0,pos-5);i--){
                 String s=normalized(lines.get(i));
                 if(s.matches(".*\\b(no longer|stopped raining|rain stopped|fire went out|left the forest|dejo de llover|paro la lluvia|se apago el fuego|salieron del bosque)\\b.*")&&t.cues.matcher(s).find())break;
-                if(t.cues.matcher(s).find())score+=6-(pos-i);
+                if(t.cues.matcher(s).find()){score=6-(pos-i);break;}
             }
             if(score>bestScore){best=t;bestScore=score;}
         }
