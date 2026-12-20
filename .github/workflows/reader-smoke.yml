@@ -18,13 +18,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir screens
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "$image" >/dev/null
           echo no | avdmanager create avd -n reader --package "$image" --device pixel_6
-          emulator -avd reader -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect >emulator.log 2>&1 &
-          timeout 180 adb wait-for-device || { tail -60 emulator.log; exit 1; }
+          emulator -list-avds | grep reader
+          emulator -avd reader -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect >screens/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { tail -60 screens/emulator.log; exit 1; }
           for i in {1..90}; do
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
@@ -37,7 +40,14 @@ jobs:
             sleep 5
           done
           echo "Testing build $run"
+          gh release download character-preview-50575922397-1 -p '*.apk'
+          adb install Folio-Character-Preview.apk
           adb install Folio-Reader.apk
+          old=app.folio.preview.studio
+          adb shell run-as "$old" mkdir -p files/recordings/audio-test shared_prefs no_backup
+          adb shell "run-as $old sh -c 'echo sample > files/recordings/audio-test/1.pcm; echo model > no_backup/model'"
+          adb shell "run-as $old sh -c 'echo \"<map/>\" > shared_prefs/state.xml'"
+          python3 tools/copy_studio.py
           python3 tests/reader_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
