@@ -4,7 +4,8 @@ public final class QwenBufferTest {
     public static void main(String[] args){
         long rate=QwenBuffer.RATE;
         check(!QwenBuffer.start(3*rate,1,false,false));
-        check(QwenBuffer.start(30*rate,3,false,false));
+        check(QwenBuffer.start(8*rate,1,false,false));
+        check(QwenBuffer.start(3*rate,3,false,false));
         check(QwenBuffer.start(3*rate,12,false,false));
         check(QwenBuffer.start(rate,1,true,false));
         check(QwenBuffer.start(rate,1,false,true));

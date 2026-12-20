@@ -4,7 +4,7 @@ package app.folio;
 final class QwenBuffer {
     static final int RATE=24000;
     static boolean start(long frames,int clips,boolean complete,boolean failed){
-        return frames>=30L*RATE||clips>=12||complete||failed;
+        return frames>=8L*RATE||clips>=3||complete||failed;
     }
     static boolean canProduce(long frames,int clips){
         return frames<180L*RATE&&clips<48;
