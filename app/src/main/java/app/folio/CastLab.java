@@ -19,6 +19,7 @@ final class CastLab extends FolioScreen {
     private EditText input;
     private TextView status, action, english, spanish, engineLabel, savedInfo, wordPreview;
     private Recording demoRecording;
+    private int highlightedIndex=-1,highlightedWord=-2;
     private boolean generating;
     private LinearLayout roles;
     private boolean active, focusHeld, closed, waitingForModels;
@@ -30,7 +31,7 @@ final class CastLab extends FolioScreen {
     private boolean previous;
     private Switch lola;
     private boolean pocket(){return "es".equals(lang)&&(previous||lola.isChecked());}
-    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active,demoRecording==null?null:demoRecording.scene(cursor));}
+    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active&&!n.neural.waiting,demoRecording==null?null:demoRecording.scene(cursor));}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
         toggle.setChecked(soundPrefs.getBoolean(key,false));parent.addView(toggle,-1,-2);
@@ -185,7 +186,7 @@ final class CastLab extends FolioScreen {
             return;
         }
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(words("Audio is in use.","Audio en uso."));return;}
-        focusHeld=true;active=true;cursor=0;
+        focusHeld=true;active=true;cursor=0;highlightedIndex=-1;highlightedWord=-2;
         sceneLines=new ArrayList<>();for(Cast.Part p:parts)sceneLines.add(p.text);
         action.setText(words("Stop test","Detener prueba"));
         input.clearFocus();
@@ -203,9 +204,9 @@ final class CastLab extends FolioScreen {
         };
         Neural.WordProgress wordProgress=(index,timing,sample)->{
             if(closed||!active||request!=serial)return;
-            int word=timing.word(sample);String line=parts.get(index).text;
+            int word=timing.word(sample);if(index==highlightedIndex&&word==highlightedWord)return;highlightedIndex=index;highlightedWord=word;String line=parts.get(index).text;
             android.text.SpannableString s=new android.text.SpannableString(line);
-            if(word>=0&&timing.ends[word]<=line.length())s.setSpan(new android.text.style.BackgroundColorSpan(0xffffd5a5),timing.starts[word],timing.ends[word],android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if(word>=0&&timing.ends[word]<=line.length()){s.setSpan(new android.text.style.BackgroundColorSpan(0xffffd5a5),timing.starts[word],timing.ends[word],android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);s.setSpan(new android.text.style.ForegroundColorSpan(0xff291c12),timing.starts[word],timing.ends[word],android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}
             wordPreview.setText(s);
         };
         Runnable done=()->{if(request!=serial||!active)return;stop();showSaved(parts);status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));};
