@@ -216,8 +216,8 @@ public class Reader extends Activity {
         }
         LinearLayout karaoke=box(false);pad(karaoke,4,2);parent.addView(karaoke,-1,-2);
         LinearLayout explain=box(true);flex(karaoke,explain);
-        explain.addView(label("Follow letters (Karaoke)",13,INK,false));
-        explain.addView(label("Requires character timings",11,MUTED,false));
+        explain.addView(label(Ui.t("Follow letters (Karaoke)"),13,INK,false));
+        explain.addView(label(Ui.t("Requires character timings"),11,MUTED,false));
         Switch sw=Controls.toggle(this);sw.setContentDescription("Karaoke");sw.setChecked(Ui.prefs().getBoolean("karaoke",false));
         sw.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean("karaoke",on).apply());
         karaoke.addView(sw);karaoke.setMinimumHeight(dp(40));
@@ -261,7 +261,7 @@ public class Reader extends Activity {
         }
         Runnable ready=()->{if(listen)listenNow();else n.startQwenRender();};
         if(n.studio()){chooseQwenMode(n.studioSingle(),ready);return;}
-        new FolioSheet.Builder(this).setTitle("Qwen narration mode").setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton("Cancel",null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen narration mode")).setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton(Ui.t("Cancel"),null).show();
     }
     int playerLevel=0;
     float playerDragY;
@@ -445,9 +445,9 @@ public class Reader extends Activity {
         LinearLayout top=box(false);readerTop=top;pad(top,15,8);root.addView(top,-1,-2);
         icon(top,"Left",36,0,INK,this::homeMenu).setContentDescription("Home");
         gap(top);
-        TextView toggle=chip("Audio",this::audioMode);MenuArt.attach(this,toggle,"Saved audio",INK);
+        TextView toggle=chip(Ui.t("Audio"),this::audioMode);MenuArt.attach(this,toggle,"Saved audio",INK);
         toggle.setMinHeight(dp(36));pad(toggle,10,5);top.addView(toggle);
-        TextView along=chip("Read Along",()->setPlayerLevel(playerLevel==2?0:2));
+        TextView along=chip(Ui.t("Read Along"),()->setPlayerLevel(playerLevel==2?0:2));
         along.setMinHeight(dp(36));pad(along,10,5);
         along.setBackground(round(GlassUI.accent(),20));along.setTextColor(GlassUI.onAccent());
         MenuArt.attach(this,along,"Book",GlassUI.onAccent());top.addView(along);
@@ -509,7 +509,7 @@ public class Reader extends Activity {
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);Controls.slider(this,bar);
         bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(30));
-        returnPosition=actionButton("↶ Return to previous place",this::undoReadingJump,false);
+        returnPosition=actionButton(Ui.t("↶ Return to previous place"),this::undoReadingJump,false);
         returnPosition.setMinHeight(dp(38));pad(returnPosition,8,5);returnPosition.setTextSize(14);panel.addView(returnPosition,-1,-2);returnPosition.setVisibility(View.GONE);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
@@ -523,24 +523,24 @@ public class Reader extends Activity {
         highlights=box(true);panel.addView(highlights,1,new LinearLayout.LayoutParams(-1,-2));
         highlightControls(highlights);
         LinearLayout sound=box(false);playerSound=sound;pad(sound,0,6);panel.addView(sound,-1,-2);
-        voice=actionButton("Voices",this::voiceHub,false);flex(sound,voice);
+        voice=actionButton(Ui.t("Voices"),this::voiceHub,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
         for(TextView control:new TextView[]{voice,speed}){
             control.setSingleLine();control.setEllipsize(TextUtils.TruncateAt.END);
             control.setTextSize(13);pad(control,6,6);
         }
-        qwenButton=actionButton("Qwen · Audiobook",this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
+        qwenButton=actionButton(Ui.t("Qwen · Audiobook"),this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
         qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
         qwenGeneration=box(true);pad(qwenGeneration,0,4);panel.addView(qwenGeneration,-1,-2);
-        qwenCount=label("Audio saved",12,MUTED,true);qwenGeneration.addView(qwenCount,-1,-2);
+        qwenCount=label(Ui.t("Audio saved"),12,MUTED,true);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));
         qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(12));
         LinearLayout qwenActions=box(false);qwenGeneration.addView(qwenActions,-1,-2);
-        qwenGenerate=actionButton("Generate Audio",()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
+        qwenGenerate=actionButton(Ui.t("Generate Audio"),()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
         qwenActions.addView(new Space(this),dp(6),1);
-        qwenListen=actionButton("Listen Now",()->qwenQuick(true),true);qwenListen.setTextSize(13);flex(qwenActions,qwenListen);
+        qwenListen=actionButton(Ui.t("Listen Now"),()->qwenQuick(true),true);qwenListen.setTextSize(13);flex(qwenActions,qwenListen);
         for(TextView control:new TextView[]{qwenGenerate,qwenListen}){
             control.setCompoundDrawables(null,null,null,null);pad(control,4,6);
         }
@@ -657,7 +657,7 @@ public class Reader extends Activity {
             int at=history.get(k);String snippet=n.lines.get(at);
             options[k]="Section "+(at/PAGE+1)+" · Sentence "+(at+1)+"\n"+snippet.substring(0,Math.min(100,snippet.length()));
         }
-        new FolioSheet.Builder(this).setTitle("Reading history").setItems(options,(d,k)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Reading history")).setItems(options,(d,k)->{
             if(n!=null&&book.equals(n.id))restoreHistory(history.get(k));
         }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
@@ -669,7 +669,7 @@ public class Reader extends Activity {
     }
     void readingLayout(){
         if(n==null||n.loading||n.archive!=null)return;
-        new FolioSheet.Builder(this).setTitle("Reading layout").setSingleChoiceItems(new String[]{"Infinite scroll · default\nRead continuously","Single page\nTurn a page with a paper curl","Open book · two pages\nTurn a leaf across the center binding"},readingMode(),(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Reading layout")).setSingleChoiceItems(new String[]{"Infinite scroll · default\nRead continuously","Single page\nTurn a page with a paper curl","Open book · two pages\nTurn a leaf across the center binding"},readingMode(),(d,i)->{
             saveVisibleReading();if(ink.drawing)ink.setDrawing(false);if(wordSelection!=null)wordSelection.finish();
             pageBook.cancelTurn();pageBook.resetAnchor();
             n.prefs.edit().putInt("readingMode."+n.id,i).putBoolean("bookPages."+n.id,i!=0).apply();shown=null;manualReadingScroll=false;
@@ -716,7 +716,7 @@ public class Reader extends Activity {
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
         if(n.castDownloading)counter.setText(n.castStatus);
-        else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
+        else if(!n.playbackFailure.isEmpty())counter.setText(Ui.t("Playback failed · Settings → Voice test"));
         String voiceCaption=sidePanel?"Voices":n.studio()?(n.studioSingle()?"Voices · Narrator":"Voices · Characters"):voiceLabel;
         if(!voiceCaption.contentEquals(voice.getText()))voice.setText(voiceCaption);
         voice.setContentDescription(voiceLabel);
@@ -875,7 +875,7 @@ public class Reader extends Activity {
     void sentenceTools(int index,String word){
         Ui.prefs().edit().putBoolean("wordToolsSeen",true).apply();
         String[] labels=word.isEmpty()?new String[]{"Add note / highlight","Dictionary"}:new String[]{"Define · "+word,"Translate word","Highlight / add note","Pronounce","Copy word"};
-        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels,(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Reading tools")).setItems(labels,(d,i)->{
             if(word.isEmpty()){if(i==0)notes.open(index);else dictionary("");return;}
             switch(i){case 0:defineSelection(word);break;case 1:wordTranslation(word);break;case 2:notes.open(index);break;case 3:pronounce(word);break;
                 case 4:((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Word",word));Ui.notifyUser("Word copied");break;}
@@ -887,13 +887,13 @@ public class Reader extends Activity {
         LinearLayout panel=box(true);Spinner from=new Spinner(this),to=new Spinner(this);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes));
         from.setAdapter(adapter);to.setAdapter(adapter);from.setSelection(Math.max(0,codes.indexOf(preferred)));to.setSelection(codes.indexOf(preferred)==0?1:0);
-        panel.addView(label("From",16,INK,true));panel.addView(from,-1,dp(54));panel.addView(label("To",16,INK,true));panel.addView(to,-1,dp(54));
-        new FolioSheet.Builder(this).setTitle("Translate: "+word).setView(panel).setPositiveButton("Translate",(d,i)->{
+        panel.addView(label(Ui.t("From"),16,INK,true));panel.addView(from,-1,dp(54));panel.addView(label(Ui.t("To"),16,INK,true));panel.addView(to,-1,dp(54));
+        new FolioSheet.Builder(this).setTitle(Ui.t("Translate: ")+word).setView(panel).setPositiveButton(Ui.t("Translate"),(d,i)->{
             String src=codes.get(from.getSelectedItemPosition()),dst=codes.get(to.getSelectedItemPosition());if(src.equals(dst)){Ui.notifyUser("Choose different languages");return;}
             com.google.mlkit.nl.translate.Translator client=com.google.mlkit.nl.translate.Translation.getClient(new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build());
             client.translate(word).addOnCompleteListener(t->{client.close();if(isFinishing()||isDestroyed())return;
                 if(t.isSuccessful())new FolioSheet.Builder(this).setTitle(word).setMessage(t.getResult()).setPositiveButton(Ui.s(R.string.ui_done),null).show();
-                else new FolioSheet.Builder(this).setTitle("Translation model needed").setMessage("Download the selected languages to translate offline.").setPositiveButton("Download",(a,k)->{DownloadWork.language(this,src,dst);downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle(Ui.t("Translation model needed")).setMessage(Ui.t("Download the selected languages to translate offline.")).setPositiveButton(Ui.t("Download"),(a,k)->{DownloadWork.language(this,src,dst);downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             });
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -938,7 +938,7 @@ public class Reader extends Activity {
         labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
         labels.add("Focus reading");actions.add(this::focusReading);
         labels.add("Reading settings");actions.add(this::tools);
-        new FolioSheet.Builder(this).setTitle("Reading tools").setMenuArt(true).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Reading tools")).setMenuArt(true).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -1045,14 +1045,14 @@ public class Reader extends Activity {
         ArrayList<String> titles=new ArrayList<>();ArrayList<Integer> positions=new ArrayList<>();
         if(titles.size()<2){titles.clear();positions.clear();int step=Math.max(PAGE,((n.lines.size()+99)/100+PAGE-1)/PAGE*PAGE);
             for(int i=0;i<n.lines.size();i+=step){titles.add("Section "+(i/PAGE+1)+" · "+n.lines.get(i).substring(0,Math.min(65,n.lines.get(i).length())));positions.add(i);}}
-        new FolioSheet.Builder(this).setTitle("Chapters / reading sections").setItems(titles.toArray(new String[0]),(d,i)->jump(positions.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Chapters / reading sections")).setItems(titles.toArray(new String[0]),(d,i)->jump(positions.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void compareTranslation(){
         if(n==null||n.loading||n.archive!=null)return;String root=n.family(n.id),currentId=n.id;
         ArrayList<String> ids=new ArrayList<>();for(String key:n.books.getAll().keySet())if(!key.equals(currentId)&&n.family(key).equals(root))ids.add(key);if(Narrator.SAMPLE.equals(root)&&!currentId.equals(root)&&!ids.contains(root))ids.add(root);
         if(ids.isEmpty()){Ui.notifyUser("Translate this book first to compare versions.");return;}
         String[] names=new String[ids.size()];for(int i=0;i<names.length;i++)names[i]=n.books.getString(ids.get(i),"Original text");
-        new FolioSheet.Builder(this).setTitle("Compare language versions").setItems(names,(d,i)->comparison(ids.get(i),currentId)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Compare language versions")).setItems(names,(d,i)->comparison(ids.get(i),currentId)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void comparison(String other,String currentId){
         if(!currentId.equals(n.id))return;List<String> currentLines=new ArrayList<>(n.lines);String currentName=n.title,otherName=n.books.getString(other,"Original text");int position=n.pos;
@@ -1060,11 +1060,11 @@ public class Reader extends Activity {
             if(Narrator.SAMPLE.equals(other)){Ui.notifyUser("Open the original sample separately to compare it.");return;}
             List<String> otherLines=Passages.split(Documents.read(openFileInput(other),Documents.MAX*4));if(otherLines.isEmpty())throw new IOException();
             runOnUiThread(()->{if(isDestroyed()||!currentId.equals(n.id))return;
-                LinearLayout panel=box(true);panel.addView(label("Approximate matching sections; sentences can split differently after translation.",14,MUTED,false));
+                LinearLayout panel=box(true);panel.addView(label(Ui.t("Approximate matching sections; sentences can split differently after translation."),14,MUTED,false));
                 SeekBar seek=new SeekBar(this);seek.setMax(Math.max(0,(currentLines.size()-1)/8));seek.setProgress(position/8);panel.addView(seek,-1,dp(48));
                 LinearLayout columns=box(false);panel.addView(columns,-1,-2);TextView left=label("",17,INK,false),right=label("",17,INK,false);pad(left,8,8);pad(right,8,8);left.setTextIsSelectable(true);right.setTextIsSelectable(true);flex(columns,left);flex(columns,right);
                 Runnable update=()->{int start=seek.getProgress()*8;int otherStart=(int)((long)start*otherLines.size()/Math.max(1,currentLines.size()));left.setText(currentName+"\n\n"+String.join("\n\n",currentLines.subList(start,Math.min(start+8,currentLines.size()))));right.setText(otherName+"\n\n"+String.join("\n\n",otherLines.subList(Math.min(otherStart,otherLines.size()-1),Math.min(otherStart+8,otherLines.size()))));};
-                seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean user){update.run();}});update.run();ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);new FolioSheet.Builder(this).setTitle("Compare versions").setView(sc).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+                seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean user){update.run();}});update.run();ScrollView sc=new ScrollView(this);sc.addView(panel,-1,-2);new FolioSheet.Builder(this).setTitle(Ui.t("Compare versions")).setView(sc).setPositiveButton(Ui.s(R.string.ui_done),null).show();
             });
         }catch(Exception e){Ui.notifyUser("Could not open the other edition.");}},"Compare versions").start();
     }
@@ -1076,7 +1076,7 @@ public class Reader extends Activity {
             if(files!=null)for(File f:files){if(f.getName().startsWith("dictionary"))dict+=bytes(f);else documents+=bytes(f);}
             long models=bytes(getNoBackupFilesDir()),cache=bytes(getCacheDir()),free=getFilesDir().getUsableSpace();
             String result="Books, notes and other files: "+mb(documents)+"\\nDictionaries: "+mb(dict)+"\\nModels and other private resources: "+mb(models)+"\\nTemporary cache: "+mb(cache)+"\\nAvailable device storage: "+mb(free);
-            runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())new FolioSheet.Builder(this).setTitle("Storage").setMessage(result).setPositiveButton(Ui.s(R.string.ui_done),null).show();});
+            runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())new FolioSheet.Builder(this).setTitle(Ui.t("Storage")).setMessage(result).setPositiveButton(Ui.s(R.string.ui_done),null).show();});
         },"Folio storage").start();
     }
     static String mb(long n){return String.format(Locale.getDefault(),"%.1f MB",n/1000000.0);}
@@ -1104,27 +1104,27 @@ public class Reader extends Activity {
         return outer;
     }
     void findVoices(String query){voices();if(picker!=null&&picker.isShowing())picker.searchFor(query);}
-    void backup(){new FolioSheet.Builder(this).setTitle("Backup and restore").setItems(new String[]{"Export backup","Restore backup"},(d,i)->{if(i==0)BackupTools.export(this);else BackupTools.chooseRestore(this);}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
+    void backup(){new FolioSheet.Builder(this).setTitle(Ui.t("Backup and restore")).setItems(new String[]{"Export backup","Restore backup"},(d,i)->{if(i==0)BackupTools.export(this);else BackupTools.chooseRestore(this);}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();}
     void bookTrash(){
         if(n==null)return;SharedPreferences trash=getSharedPreferences("bookTrash",0);ArrayList<String> keys=new ArrayList<>(trash.getAll().keySet());Collections.sort(keys);
         if(keys.isEmpty()){Ui.notifyUser("No recently removed books.");return;}
         String[] labels=new String[keys.size()];for(int i=0;i<labels.length;i++)labels[i]=trash.getString(keys.get(i),"Book");
-        new FolioSheet.Builder(this).setTitle("Recently removed books").setItems(labels,(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Recently removed books")).setItems(labels,(d,i)->{
             String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
                 if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
-                else new FolioSheet.Builder(this).setTitle("Permanently delete this book?").setMessage("The local text will be removed. Notes are kept.").setPositiveButton("Delete",(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
         String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
         Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(Arrays.stream(items).map(Ui::t).toArray(String[]::new),(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void defaultVoiceMenu(){
         if(n==null||n.loading||n.making||n.choosing)return;
         String current=n.defaultSpeaker()<0?"Automatic · phone language":Neural.name(n.defaultSpeaker());
-        new FolioSheet.Builder(this).setTitle("Default voice · "+current)
+        new FolioSheet.Builder(this).setTitle(Ui.t("Default voice · ")+current)
             .setItems(new String[]{"Choose natural voice","Automatic · match phone / book language"},(d,i)->{
                 if(i==0){picker=new VoicePicker(this,n,true);picker.show();}
                 else{n.setDefaultSpeaker(-1);Ui.notifyUser("Automatic narrator restored");}
@@ -1138,8 +1138,8 @@ public class Reader extends Activity {
         String language=Narrator.voiceLanguage(id);
         String sample=language.equals("es")?"Hola, esta es una prueba de voz.":language.equals("ro")?"Bună, aceasta este o probă de voce.":language.equals("fr")?"Bonjour, ceci est un test de voix.":language.equals("ar")?"مرحباً، هذا اختبار للصوت.":language.equals("en")?"This is a voice test.":n.lines.isEmpty()?"Folio":n.lines.get(Math.min(n.pos,n.lines.size()-1));
         n.pause();
-        TextView status=label("Preparing "+Neural.name(id)+" and testing speech synthesis…",16,INK,false);pad(status,12,12);
-        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Voice engine test").setView(status).setNegativeButton(Ui.s(R.string.ui_close),null).create();
+        TextView status=label(Ui.t("Preparing ")+Neural.name(id)+" and testing speech synthesis…",16,INK,false);pad(status,12,12);
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle(Ui.t("Voice engine test")).setView(status).setNegativeButton(Ui.s(R.string.ui_close),null).create();
         dialog.show();n.neural.check(id,sample,message->{if(dialog.isShowing())status.setText(message);});
     }
     OnlineLibrary onlineLibrary;
@@ -1153,7 +1153,7 @@ public class Reader extends Activity {
     }
     void drawings(){if(n==null||n.loading||n.archive!=null)return;String book=n.id;List<String> files=InkStore.locations(getFilesDir(),book);if(files.isEmpty()){Ui.notifyUser("No drawings yet. Tap Draw on page while reading.");return;}
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
-        new FolioSheet.Builder(this).setTitle("Saved page drawings").setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);scroll.post(()->{if(n!=null&&book.equals(n.id)&&at>=page*PAGE&&at-page*PAGE<rows.size()){View row=rows.get(at-page*PAGE);View parent=(View)row.getParent();scroll.scrollTo(0,parent instanceof FrameLayout?parent.getTop():row.getTop());}});}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Saved page drawings")).setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);scroll.post(()->{if(n!=null&&book.equals(n.id)&&at>=page*PAGE&&at-page*PAGE<rows.size()){View row=rows.get(at-page*PAGE);View parent=(View)row.getParent();scroll.scrollTo(0,parent instanceof FrameLayout?parent.getTop():row.getTop());}});}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
     void appearance(){
@@ -1161,33 +1161,33 @@ public class Reader extends Activity {
         openReader();if(!InkStore.locations(getFilesDir(),n.id).isEmpty())Ui.notifyUser("Changing text layout may shift handwritten ink. Original PDF markings retain page coordinates.");LinearLayout panel=box(true);pad(panel,4,8);
         FolioSheet dialog=new FolioSheet.Builder(this).setTitle(tr("Text and paper","Texto y papel","Text și hârtie","Texte et papier"))
             .setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        TextView font=actionButton("Font · "+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
+        TextView font=actionButton(Ui.t("Font · ")+FONT_NAMES[readerFont()],()->{dialog.dismiss();fontMenu();},false);panel.addView(font,-1,-2);
         font.setTypeface(readingFace(readerFont()));
-        if(n.archive==null)panel.addView(actionButton("Reading layout · "+layoutName(),()->{dialog.dismiss();readingLayout();},false),-1,-2);
+        if(n.archive==null)panel.addView(actionButton(Ui.t("Reading layout · ")+layoutName(),()->{dialog.dismiss();readingLayout();},false),-1,-2);
         LinearLayout size=box(false);panel.addView(size,-1,-2);
         TextView number=label(n.prefs.getInt("font",20)+" sp",18,INK,true);number.setGravity(Gravity.CENTER);
-        size.addView(chip("A −",()->resizeReading(-2,number)));flex(size,number);size.addView(chip("A +",()->resizeReading(2,number)));
-        TextView theme=actionButton("Paper · "+PaperPatterns.NAMES[pageTheme()],()->{dialog.dismiss();paperMenu();},false);panel.addView(theme,-1,-2);
+        size.addView(chip(Ui.t("A −"),()->resizeReading(-2,number)));flex(size,number);size.addView(chip(Ui.t("A +"),()->resizeReading(2,number)));
+        TextView theme=actionButton(Ui.t("Paper · ")+PaperPatterns.NAMES[pageTheme()],()->{dialog.dismiss();paperMenu();},false);panel.addView(theme,-1,-2);
         LinearLayout margins=box(false);panel.addView(margins,-1,-2);
-        TextView margin=label("Margins · "+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
+        TextView margin=label(Ui.t("Margins · ")+n.prefs.getInt("readerMargin",16)+" dp",16,INK,true);margin.setGravity(Gravity.CENTER);margins.addView(chip("−",()->adjustMargin(-4,margin)));flex(margins,margin);margins.addView(chip("+",()->adjustMargin(4,margin)));
         String[] alignments={"Left aligned","Justified"};
-        panel.addView(actionButton("Text alignment",()->new FolioSheet.Builder(this).setTitle("Text alignment").setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
+        panel.addView(actionButton(Ui.t("Text alignment"),()->new FolioSheet.Builder(this).setTitle(Ui.t("Text alignment")).setSingleChoiceItems(alignments,n.prefs.getBoolean("justifyText",false)?1:0,(d,i)->{n.prefs.edit().putBoolean("justifyText",i==1).apply();shown=null;show();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
         dialog.show();
     }
     void fontMenu(){
         LinearLayout panel=box(true);
-        TextView preview=label("The best stories stay with us.\nAa Bb Cc 123",22,INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,8,12);panel.addView(preview,-1,-2);
-        TextView selectedFont=label("Selected: "+FONT_NAMES[readerFont()],15,MUTED,true);panel.addView(selectedFont);
+        TextView preview=label(Ui.t("The best stories stay with us.\nAa Bb Cc 123"),22,INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,8,12);panel.addView(preview,-1,-2);
+        TextView selectedFont=label(Ui.t("Selected: ")+FONT_NAMES[readerFont()],15,MUTED,true);panel.addView(selectedFont);
         for(int i=0;i<FONT_NAMES.length;i++){
             final int index=i;TextView choice=actionButton(FONT_NAMES[i],()->{
                 n.prefs.edit().putInt("readerTypeface",index).putBoolean("serif",index==0||index==2||index==5||index==10).apply();
-                preview.setTypeface(readingFace(index));selectedFont.setText("Selected: "+FONT_NAMES[index]);redrawReading();
+                preview.setTypeface(readingFace(index));selectedFont.setText(Ui.t("Selected: ")+FONT_NAMES[index]);redrawReading();
             },false);choice.setTypeface(readingFace(i));choice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);panel.addView(choice,-1,-2);
         }
-        new FolioSheet.Builder(this).setTitle("Fonts · available offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Fonts · available offline")).setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     void redrawReading(){saveVisibleReading();boolean following=tracking;shown=null;show();tracking=following;if(!bookPages())restoreReadingPosition();}
-    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText("Margins · "+value+" dp");redrawReading();}
+    void adjustMargin(int delta,TextView number){int value=Math.max(4,Math.min(36,n.prefs.getInt("readerMargin",16)+delta));n.prefs.edit().putInt("readerMargin",value).apply();number.setText(Ui.t("Margins · ")+value+" dp");redrawReading();}
     void resizeReading(int delta,TextView number){
         int value=Math.min(40,Math.max(14,n.prefs.getInt("font",20)+delta));
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
@@ -1201,8 +1201,8 @@ public class Reader extends Activity {
     }
     void paperMenu(){
         LinearLayout panel=box(true);
-        TextView preview=label("A good book is a quiet place.\nEvery page brings a new story.",21,PaperPatterns.dark(pageTheme())?0xfff6eddf:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
-        TextView heading=label("Paper texture strength",16,INK,true);pad(heading,0,8);panel.addView(heading);
+        TextView preview=label(Ui.t("A good book is a quiet place.\nEvery page brings a new story."),21,PaperPatterns.dark(pageTheme())?0xfff6eddf:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
+        TextView heading=label(Ui.t("Paper texture strength"),16,INK,true);pad(heading,0,8);panel.addView(heading);
         LinearLayout strength=box(false);panel.addView(strength,-1,-2);
         String[] names={"Off","Low","Medium"};TextView[] choices=new TextView[3];ArrayList<TextView> swatches=new ArrayList<>();
         Runnable refresh=()->{
@@ -1217,7 +1217,7 @@ public class Reader extends Activity {
             v.setOnClickListener(view->{n.prefs.edit().putInt("pageTheme",j).putBoolean("night",PaperPatterns.dark(j)).putBoolean("paperTexture",j!=0).apply();Ui.prefs().edit().remove("visualPaper").apply();refresh.run();});
             swatches.add(v);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);panel.addView(v,lp);
         }
-        refresh.run();new FolioSheet.Builder(this).setTitle("Paper · included offline").setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
+        refresh.run();new FolioSheet.Builder(this).setTitle(Ui.t("Paper · included offline")).setView(panel).setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     Drawable paper(){
         int style=pageTheme(),intensity=paperIntensity(),key=style*3+intensity;
@@ -1324,7 +1324,7 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
-                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
+                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle(Ui.t("Enable character voices?")).setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton(Ui.t("Enable & download"),(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton(Ui.t("Cancel"),null).show();}
                 else if(i==4)confirmCastDownload("both");
                 else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
                 else if(i==8)chooseQwen();
@@ -1344,8 +1344,8 @@ public class Reader extends Activity {
             "Voice demo\nTry Spanish or English character voices",
             "Audiobook settings\nGeneration, saved audio and word timing"
         };
-        new FolioSheet.Builder(this).setTitle("Voices · "+current)
-            .setItems(choices,(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Voices · ")+current)
+            .setItems(Arrays.stream(choices).map(Ui::t).toArray(String[]::new),(d,i)->{
                 if(i==0||i==1){
                     boolean single=i==1;
                     if(n==null)return;
@@ -1356,7 +1356,7 @@ public class Reader extends Activity {
                 }else if(i==2)voices();
                 else if(i==3)castMenu();
                 else qwenBookMenu();
-            }).setNegativeButton("Close",null).show();
+            }).setNegativeButton(Ui.t("Close"),null).show();
     }
     void characterVoices(){
         if(n==null||n.loading||!n.studio()||n.archive!=null||n.making)return;
@@ -1366,8 +1366,8 @@ public class Reader extends Activity {
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
         String[] items={"Qwen · Single narrator"+(n.studioSingle()?" ✓":""),"Qwen · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model","Character voice assignments\nChoose and preview individual voices"};
-        new FolioSheet.Builder(this).setTitle("Qwen · Audiobook")
-            .setMessage("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. "+n.renderStatus())
+        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen · Audiobook"))
+            .setMessage(Ui.t("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. ")+n.renderStatus())
             .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)chooseQwenMode(i==0);
                 else if(i==2||i==3){
@@ -1380,9 +1380,9 @@ public class Reader extends Activity {
     void installQwenAlignment(){
         if(QwenAlignment.installed(this)){n.message("Word alignment is ready. Generate / optimize the audiobook to align existing audio.");return;}
         if(installingAlignment)return;
-        new FolioSheet.Builder(this).setTitle("Offline word highlighting")
-            .setMessage("Download a separate 488 MB multilingual Parakeet speech recognition model. It analyzes generated audio locally to time words. Unmatched words are not highlighted.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,i)->{
+        new FolioSheet.Builder(this).setTitle(Ui.t("Offline word highlighting"))
+            .setMessage(Ui.t("Download a separate 488 MB multilingual Parakeet speech recognition model. It analyzes generated audio locally to time words. Unmatched words are not highlighted."))
+            .setNegativeButton(Ui.t("Cancel"),null).setPositiveButton(Ui.t("Download"),(d,i)->{
                 installingAlignment=true;final Narrator target=n;
                 new Thread(()->{try{QwenAlignment.install(getApplicationContext(),pct->target.main.post(()->{if(!target.rendering()){target.lastRenderStatus="Word model download · "+pct+"%";target.refresh();}}));
                     target.main.post(()->{installingAlignment=false;target.lastRenderStatus="Word alignment ready · generate / optimize audiobook";target.refresh();target.message(target.lastRenderStatus);});
@@ -1391,7 +1391,7 @@ public class Reader extends Activity {
     }
     void chooseQwen(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
-        new FolioSheet.Builder(this).setTitle("Qwen narration mode").setItems(new String[]{"Single narrator · one voice throughout","Character voices · different speakers"},(d,i)->chooseQwenMode(i==0)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen narration mode")).setItems(new String[]{"Single narrator · one voice throughout","Character voices · different speakers"},(d,i)->chooseQwenMode(i==0)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void chooseQwenMode(boolean single){chooseQwenMode(single,null);}
     void chooseQwenMode(boolean single,Runnable ready){
@@ -1400,8 +1400,8 @@ public class Reader extends Activity {
         if(target.rendering()&&(!target.studio()||target.studioSingle()!=single)){target.message("Stop generation before changing narration modes. Saved audio is kept.");return;}
         if(Studio.installed(this)){target.useStudio(true,single);if(ready!=null)ready.run();else target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}
         if(Studio.bundled(this)){prepareQwenMode(target,book,single,ready);return;}
-        new FolioSheet.Builder(this).setTitle("Qwen3-TTS · 1.57 GB")
-            .setMessage("Offline voices. Allow 1.8 GB free storage. Download once using Wi-Fi if the model is not included.")
+        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen3-TTS · 1.57 GB"))
+            .setMessage(Ui.t("Offline voices. Allow 1.8 GB free storage. Download once using Wi-Fi if the model is not included."))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->prepareQwenMode(target,book,single,ready)).show();
     }
     void prepareQwenMode(Narrator target,String book,boolean single,Runnable ready){
@@ -1440,10 +1440,10 @@ public class Reader extends Activity {
         String title=n.books.getString(book,book.equals(n.id)?n.title:"Book");
         long bytes=castBytes(lang);
         castOfferOpen=true;
-        FolioSheet dialog=new FolioSheet.Builder(this).setTitle("Conversations detected")
-            .setMessage("Would you like different natural voices for the characters in "+title+"? "+(bytes==0?"No additional model download needed.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
+        FolioSheet dialog=new FolioSheet.Builder(this).setTitle(Ui.t("Conversations detected"))
+            .setMessage(Ui.t("Would you like different natural voices for the characters in ")+title+"? "+(bytes==0?"No additional model download needed.":((bytes+999999)/1000000)+" MB additional model downloads (existing files reused).")+" You can change this anytime.")
             .setCancelable(false)
-            .setPositiveButton("Yes · character voices",(d,i)->{
+            .setPositiveButton(Ui.t("Yes · character voices"),(d,i)->{
                 if(n==null)return;
                 if(book.equals(n.id)){n.setCast(true,lang);if(!n.castReady())n.downloadCast(lang);}
                 else{
@@ -1453,7 +1453,7 @@ public class Reader extends Activity {
                 }
                 Ui.notifyUser("Character voices enabled. Check Downloads for any needed models.");
             })
-            .setNegativeButton("No · one narrator",(d,i)->{
+            .setNegativeButton(Ui.t("No · one narrator"),(d,i)->{
                 if(n==null)return;
                 if(book.equals(n.id))n.setCast(false,lang);
                 else n.prefs.edit().putBoolean("cast.on."+book,false).putBoolean("castAsked."+book,true).putString("cast.lang."+book,lang).apply();
@@ -1578,7 +1578,7 @@ public class Reader extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     busy=false;importingBookId=null;screen.dismiss();importProgress=null;show();
-                    new FolioSheet.Builder(this).setTitle("Import could not finish").setMessage(Documents.describe(e)).setPositiveButton("OK",null).show();
+                    new FolioSheet.Builder(this).setTitle(Ui.t("Import could not finish")).setMessage(Documents.describe(e)).setPositiveButton(Ui.t("OK"),null).show();
                 });
             }finally{Imports.active.set(false);}
         },"Folio single book import").start();

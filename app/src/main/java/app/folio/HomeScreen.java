@@ -31,12 +31,12 @@ final class HomeScreen extends LinearLayout {
         r.icon(head,"Add document",36,0,INK,r::add);
         space(content,14);
         search=Controls.input(r);search.setSingleLine();search.setTextSize(14);search.setMinHeight(r.dp(44));r.pad(search,14,8);
-        search.setHint("Search books or authors");MenuArt.attach(r,search,"Search",MUTED);
+        search.setHint(Ui.t("Search books or authors"));MenuArt.attach(r,search,"Search",MUTED);
         content.addView(search,-1,-2);space(content,16);
         filters=strip();String[] labels={"For You","In progress","Favorites","Unread","Finished"};
         for(int i=0;i<labels.length;i++){
             final int index=i;
-            TextView item=r.chip(labels[i],()->{filter=index;populate();});
+            TextView item=r.chip(Ui.t(labels[i]),()->{filter=index;populate();});
             item.setMinHeight(r.dp(35));r.pad(item,14,6);
             LayoutParams lp=new LayoutParams(-2,-2);lp.rightMargin=r.dp(7);filters.addView(item,lp);
         }
@@ -70,10 +70,10 @@ final class HomeScreen extends LinearLayout {
         });
         generation=r.box(true);content.addView(generation,-1,-2);
         renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus);
-        renderStop=r.actionButton("Stop generation",()->r.n.stopQwenRender(),false);generation.addView(renderStop);
+        renderStop=r.actionButton(Ui.t("Stop generation"),()->r.n.stopQwenRender(),false);generation.addView(renderStop);
         space(content,18);
         LinearLayout quick=r.box(false);content.addView(quick,-1,-2);
-        r.flex(quick,r.actionButton("Saved audio",r::audioLibrary,false));
+        r.flex(quick,r.actionButton(Ui.t("Saved audio"),r::audioLibrary,false));
         quick.addView(new Space(r),r.dp(8),1);
 
         space(content,12);
@@ -143,7 +143,7 @@ final class HomeScreen extends LinearLayout {
                     else{DownloadWork.book(r,b);r.downloads();}
                 });
             }
-            if(shelf.getChildCount()>0){shelfTitle.setText("Included with Folio");return;}
+            if(shelf.getChildCount()>0){shelfTitle.setText(Ui.t("Included with Folio"));return;}
         }
         if(ids.isEmpty())shelf.addView(r.actionButton(q.isEmpty()&&filter==0?"Add a book":"No matches · Discover books",q.isEmpty()&&filter==0?r::add:r::catalog,false));
         append(ids,0);
@@ -159,7 +159,7 @@ final class HomeScreen extends LinearLayout {
             tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.openReader();if(!id.equals(r.n.id))r.n.open(id);});
         }
         if(end<ids.size()){
-            TextView more=r.chip("More",()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});
+            TextView more=r.chip(Ui.t("More"),()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});
             shelf.addView(more);
         }
     }

@@ -78,7 +78,7 @@ final class ListeningScreen extends ScrollView {
         actions.addView(item,lp);item.setBackground(GlassUI.ripple(r,GlassUI.themed(r,Themes.current(),false,21)));
         int color=icon.equals("Book")?GlassUI.accent():INK;
         r.icon(item,icon,27,0,color,null).setFocusable(false);
-        TextView label=center(item,11,color);label.setText(name);label.setSingleLine();
+        TextView label=center(item,11,color);label.setText(Ui.t(name));label.setSingleLine();
         label.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         item.setOnClickListener(v->action.run());item.setContentDescription(name);GlassUI.pressMotion(item);return label;
     }
@@ -93,7 +93,7 @@ final class ListeningScreen extends ScrollView {
             author.setText(CoverArt.author(key));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
         title.setText(n.title);chapter.setText(r.chapterName());
-        rate.setText(r.rate(n.speed)+" Speed");Reader.playIcon(play,n.playing);
+        rate.setText(r.rate(n.speed)+" "+Ui.t("Speed"));Reader.playIcon(play,n.playing);
         tick();
     }
     void tick(){

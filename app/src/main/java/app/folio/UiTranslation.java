@@ -55,6 +55,7 @@ final class UiTranslation {
         if(!supported(code))throw new IOException("Interface translation unavailable");
         if(c.getNoBackupFilesDir().getUsableSpace()<100000000L)throw new IOException("Free at least 100 MB for translation");
         LinkedHashSet<String> source=new LinkedHashSet<>(Arrays.asList(COMMON));
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(c.getAssets().open("ui_phrases.json"),StandardCharsets.UTF_8))){StringBuilder json=new StringBuilder();for(String line;(line=in.readLine())!=null;)json.append(line);JSONArray entries=new JSONArray(json.toString());for(int i=0;i<entries.length();i++)source.add(entries.getString(i));}
         Configuration cfg=new Configuration();cfg.setLocale(Locale.ENGLISH);Context en=c.createConfigurationContext(cfg);
         for(java.lang.reflect.Field field:R.string.class.getFields()){
             if(field.getName().equals("folio_revision")||field.getName().equals("app_name"))continue;
