@@ -164,8 +164,10 @@ final class CastLab extends FolioScreen {
     }
     private void play(){
         if(closed||active)return;
-        if(n.making){status.setText(n.jobStatus);return;}
         parts=parse();
+        Recording requested=recording(parts);AudiobookRender job=n.audiobook;
+        boolean growing=job!=null&&job.recording.dir.equals(requested.dir);
+        if(n.making&&!growing){status.setText(n.jobStatus);return;}
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
         if(!models()){
             long bytes=0;
@@ -193,21 +195,23 @@ final class CastLab extends FolioScreen {
         int request=++serial;
         boolean builtIn="es".equals(lang)&&!pocket()&&Cast.ES_TEXT.equals(input.getText().toString());
         demoRecording=recording(parts);
-        n.neural.demo(demoRecording,parts,previous,builtIn,index->{
+        java.util.function.IntConsumer position=index->{
             if(closed||!active||request!=serial)return;
             cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);
             status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
-        },(index,timing,sample)->{
+        };
+        Neural.WordProgress wordProgress=(index,timing,sample)->{
             if(closed||!active||request!=serial)return;
             int word=timing.word(sample);String line=parts.get(index).text;
             android.text.SpannableString s=new android.text.SpannableString(line);
             if(word>=0&&timing.ends[word]<=line.length())s.setSpan(new android.text.style.BackgroundColorSpan(0xffffd5a5),timing.starts[word],timing.ends[word],android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             wordPreview.setText(s);
-        },()->{
-            if(request!=serial||!active)return;
-            stop();showSaved(parts);status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));
-        },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));});
+        };
+        Runnable done=()->{if(request!=serial||!active)return;stop();showSaved(parts);status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));};
+        Runnable failed=()->{if(request==serial&&active)fail(words("Playback reached unavailable audio. Generate or retry.","Audio no disponible. Genera o reintenta."));};
+        if(growing)n.neural.readGrowing(demoRecording,sceneLines,0,()->n.audiobook==job&&!job.canceled,position,wordProgress,done,failed);
+        else n.neural.demo(demoRecording,parts,previous,builtIn,position,wordProgress,done,failed);
     }
     private Recording recording(List<Cast.Part> list){
         List<String> lines=new ArrayList<>(),signature=new ArrayList<>();
@@ -221,7 +225,7 @@ final class CastLab extends FolioScreen {
         if(!models()){for(int id:Cast.packs(lang,pocket()))DownloadWork.voice(r,id);status.setText("Download voices first, then generate.");return;}
         stop();List<Cast.Part> list=parse();if(list.isEmpty())return;
         Recording rec=recording(list);List<List<Cast.Part>> cast=new ArrayList<>();for(Cast.Part part:list)cast.add(Collections.singletonList(part));
-        if(n.startDemoRender(rec,cast)){status.setText("Generating test audio in background");main.post(new Runnable(){public void run(){if(closed)return;if(n.making){status.setText(n.jobStatus);main.postDelayed(this,500);}else{showSaved(list);status.setText("Generation stopped or complete · Play test to listen");}}});}
+        if(n.startDemoRender(rec,cast,previous)){status.setText("Generating test audio in background");main.post(new Runnable(){public void run(){if(closed)return;if(n.making){status.setText(n.jobStatus);main.postDelayed(this,500);}else{showSaved(list);status.setText("Generation stopped or complete · Play test to listen");}}});}
     }
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){
