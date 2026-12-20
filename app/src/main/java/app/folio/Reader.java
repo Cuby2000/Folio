@@ -242,8 +242,15 @@ public class Reader extends Activity {
         qwenListen.setText(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now");
         qwenListen.setEnabled(!n.castDownloading);
     }
+    void requestQwenNotifications(){
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("askedQwenNotifications",false)){
+            getPreferences(0).edit().putBoolean("askedQwenNotifications",true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},73);
+        }
+    }
     void qwenQuick(boolean listen){
         if(n==null||n.loading||n.making||n.archive!=null)return;
+        if(!n.rendering())requestQwenNotifications();
         if(n.studio()&&Studio.installed(this)){
             if(listen){if(n.playing)n.pause();else listenNow();}
             else if(n.rendering()){if(n.renderJob.recording.dir.equals(n.edition().dir))n.stopQwenRender();else n.message("Another audiobook is generating.");}

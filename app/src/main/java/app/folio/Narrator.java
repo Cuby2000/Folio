@@ -204,6 +204,7 @@ public class Narrator extends Service {
             .setOnAudioFocusChangeListener(change->{if(change<0){pause();if(previewFinished!=null)previewFinished.run();}},main).build();
         registerReceiver(noisy,new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("read",Ui.s(R.string.ui_narration),NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("qwen-progress","Audiobook generation",NotificationManager.IMPORTANCE_LOW));
         session=new MediaSession(this,"Folio");
         session.setCallback(new MediaSession.Callback(){
             public void onPlay(){play();}
@@ -357,7 +358,7 @@ public class Narrator extends Service {
         }catch(RuntimeException e){
             renderJob=null;neural.backgroundQwen=false;lastRenderStatus="Could not start background generation";message(lastRenderStatus);refresh();return;
         }
-        refresh();
+        renderProgress(job);
         new Thread(()->{
             String failure=null;
             try{
@@ -373,7 +374,21 @@ public class Narrator extends Service {
     }
     void renderProgress(QwenJob job){
         if(renderJob!=job)return;
-        getSystemService(NotificationManager.class).notify(1,notification());refresh();
+        getSystemService(NotificationManager.class).notify(1,notification());
+        if(playing)getSystemService(NotificationManager.class).notify(2,generationNotification(job));
+        else getSystemService(NotificationManager.class).cancel(2);
+        refresh();
+    }
+    Notification generationNotification(QwenJob job){
+        int percent=(int)(100L*job.completed/Math.max(1,job.recording.total));
+        String detail=job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved";
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio)
+            .setContentTitle((job.canceled?"Stopping":"Generating audiobook")+" · "+percent+"%")
+            .setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(job.recording.title+"\n"+detail))
+            .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
+            .setProgress(job.recording.total,job.completed,false)
+            .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
     }
     void stopQwenRender(){
         if(renderJob==null)return;
@@ -386,6 +401,8 @@ public class Narrator extends Service {
         lastRenderStatus=(job.canceled?"Generation stopped · ":error!=null?"Generation interrupted · ":"Audiobook generated · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences saved";
         if(error!=null&&!job.canceled)lastRenderStatus+=" · "+error;
         if(playing){promoteForeground();}else{sessionStarted=false;session.setActive(false);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+        getSystemService(NotificationManager.class).cancel(2);
+        getSystemService(NotificationManager.class).notify(3,new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio).setContentTitle(job.canceled?"Generation stopped":error!=null?"Generation interrupted":"Audiobook ready").setContentText(lastRenderStatus).setStyle(new Notification.BigTextStyle().bigText(lastRenderStatus)).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE)).build());
         refresh();message(lastRenderStatus);
     }
     @Override public void onTimeout(int startId,int fgsType){
@@ -394,6 +411,7 @@ public class Narrator extends Service {
             if(renderLock.isHeld())renderLock.release();
             lastRenderStatus="Android background time limit reached · audio saved. Open Folio to resume.";
         }
+        getSystemService(NotificationManager.class).cancel(2);
         pause();neural.stop();finishSession();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();refresh();
     }
     void metadata(){
@@ -407,14 +425,7 @@ public class Narrator extends Service {
     Notification notification(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         session.setSessionActivity(open);
-        if(rendering()&&!playing){
-            QwenJob job=renderJob;
-            return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
-                .setContentTitle("Folio · generating audiobook").setContentText(renderStatus())
-                .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
-                .setProgress(job.recording.total,job.completed,false)
-                .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
-        }
+        if(rendering()&&!playing)return generationNotification(renderJob);
         return new Notification.Builder(this,"read").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle(title).setContentText((playing?Ui.s(R.string.ui_reading_278):Ui.s(R.string.ui_paused))+" · "+(archive==null?(studio()?studioLabel():castEnabled()?"Character cast":Ui.voice(speaker)):Ui.s(R.string.ui_saved_audio)))
             .setContentIntent(open).setDeleteIntent(command("stop")).setOnlyAlertOnce(true)
@@ -493,6 +504,7 @@ public class Narrator extends Service {
     }
     public void onTaskRemoved(Intent root){
         if(playing)checkpoint(false);
+        if(rendering()){promoteForeground();renderProgress(renderJob);}
         super.onTaskRemoved(root);
     }
     void finishSession(){
