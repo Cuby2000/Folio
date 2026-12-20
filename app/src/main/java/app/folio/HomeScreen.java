@@ -36,7 +36,7 @@ final class HomeScreen extends LinearLayout {
         filters=strip();String[] labels={"For You","In progress","Favorites","Unread","Finished"};
         for(int i=0;i<labels.length;i++){
             final int index=i;
-            TextView item=r.chip(Ui.t(labels[i]),()->{if(filter!=index){filter=index;populate();FolioMotion.reveal(shelf,0,6);}});
+            TextView item=r.chip(Ui.t(labels[i]),()->{selectFilter(index);});
             item.setMinHeight(r.dp(35));r.pad(item,14,6);
             LayoutParams lp=new LayoutParams(-2,-2);lp.rightMargin=r.dp(7);filters.addView(item,lp);
         }
@@ -111,6 +111,7 @@ final class HomeScreen extends LinearLayout {
     }
     private void rounded(View v){v.setBackground(GlassUI.solid(r,MINT,9));v.setClipToOutline(true);v.setElevation(r.dp(2));}
     private void single(TextView t){t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);}
+    private void selectFilter(int index){if(filter!=index){filter=index;populate();FolioMotion.reveal(shelf,0,6);}}
     private void populate(){
         for(int i=0;i<filters.getChildCount();i++){
             TextView t=(TextView)filters.getChildAt(i);t.setSelected(i==filter);
