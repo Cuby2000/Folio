@@ -65,7 +65,9 @@ final class Recording {
     }
     File pcm(int index){return new File(dir,index+".pcm");}
     File opus(int index){return new File(dir,index+".opus");}
-    File part(int index){File compressed=opus(index);return compressed.isFile()?compressed:pcm(index);}
+    File part(int index){File compressed=opus(index);return compressed.isFile()&&compressed.length()>0?compressed:pcm(index);}
+    boolean hasAudio(int index){File p=part(index);return p.isFile()&&p.length()>0;}
+    void removeInvalid(int index)throws IOException{synchronized(MUTEX){for(File f:new File[]{pcm(index),opus(index)})if(f.isFile()&&f.length()==0)Files.delete(f.toPath());}}
     int[] indices(){
         String[] names=dir.list();
         if(names==null)return new int[0];
@@ -100,7 +102,8 @@ final class Recording {
     static volatile long epoch;
     void save(int index,Clip clip,long ticket)throws IOException{
         synchronized(MUTEX){
-            if(ticket!=epoch || part(index).exists())return;
+            if(ticket!=epoch || hasAudio(index))return;
+            removeInvalid(index);
             if(index<0 || index>=total || clip.pcm.length==0)throw new IOException("Invalid audio");
             init(clip.rate);
             if(dir.getUsableSpace()<32L*1024*1024+clip.pcm.length*2L)throw new IOException("Storage low");
@@ -135,18 +138,21 @@ final class Recording {
         synchronized(MUTEX){
             if(compressor==null||!pcm(index).isFile()||opus(index).isFile())return;
             Clip clip=read(index);if(clip==null)return;
-            if(!timingFile(index).isFile())makeTiming(index,clip.pcm.length).save(timingFile(index));
+            SpeechTiming old=null;try{old=SpeechTiming.read(timingFile(index));}catch(IOException ignored){}
+            if(old==null||(old.starts.length==0&&index<source.size()&&!source.get(index).trim().isEmpty()))makeTiming(index,clip.pcm.length).save(timingFile(index));
             if(writeOpus(index,clip))pcm(index).delete();
         }
     }
     Clip read(int index)throws IOException{
-        if(!part(index).isFile())return null;
+        if(!hasAudio(index))return null;
         if(hz==0)hz=new Recording(dir).hz;
-        if(opus(index).isFile()){
+        if(opus(index).isFile()&&opus(index).length()>0){
             try{if(compressor==null)throw new IOException("Opus decoder unavailable");return compressor.decode(opus(index),hz,SpeechTiming.read(timingFile(index)).samples);}
             catch(IOException e){if(!pcm(index).isFile())throw e;}
         }
-        byte[] raw=Files.readAllBytes(pcm(index).toPath());
+        byte[] raw;
+        try{raw=Files.readAllBytes(pcm(index).toPath());}
+        catch(NoSuchFileException e){if(opus(index).isFile()&&compressor!=null)return compressor.decode(opus(index),hz,SpeechTiming.read(timingFile(index)).samples);throw e;}
         if(raw.length==0 || raw.length%2!=0)throw new IOException("Incomplete audio");
         short[] pcm=new short[raw.length/2];
         ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
