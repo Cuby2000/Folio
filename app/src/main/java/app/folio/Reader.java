@@ -148,7 +148,7 @@ public class Reader extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         Ui.refresh();
-        DownloadWork.firstLanguage(this);
+        LanguagePack.prepareDefaults(this);
         // The previous release inserted the painting automatically. Keep explicitly selected artwork,
         // but clear that inherited default once. The gallery remains available.
         if(!Ui.prefs().getBoolean("neutralBackgroundMigration",false)){
@@ -587,8 +587,8 @@ public class Reader extends Activity {
     }
     void bookCastMenu(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null)return;
-        new FolioSheet.Builder(this).setTitle("Character voices · "+(n.castEnabled()?"On":"Off"))
-            .setItems(new String[]{"One narrator","English character voices","Spanish character voices"},(d,i)->{
+        new FolioSheet.Builder(this).setTitle("Voices for this book")
+            .setSingleChoiceItems(new String[]{"One narrator\nSame voice throughout","English character voices\nDifferent voices for dialogue","Spanish character voices\nDifferent voices for dialogue"},n.castEnabled()?("es".equals(n.castLang())?2:1):0,(d,i)->{
                 if(i==0){n.setCast(false,n.castLang());return;}
                 String lang=i==1?"en":"es";long bytes=castBytes(lang);
                 if(bytes==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}
@@ -926,7 +926,7 @@ public class Reader extends Activity {
         if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word, adjust the selection handles, then tap Dictionary.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
         TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
         pad(notebook,8,8);options.addView(notebook,-1,-2);
-        if(n.archive==null)options.addView(actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),this::castMenu,false),-1,-2);
+        if(n.archive==null)options.addView(actionButton(tr("Character voices","Voces de personajes","Voci de personaje","Voix des personnages"),this::bookCastMenu,false),-1,-2);
         LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
         flex(lookup,actionButton(tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->new ReadingTools(this).find(),false));
         lookup.addView(new Space(this),dp(8),1);
@@ -1027,21 +1027,7 @@ public class Reader extends Activity {
         if(n==null||n.loading||n.making||n.choosing||isFinishing())return;
         castLab=new CastLab(this,n,lang);castLab.show();
     }
-    void castMenu(){
-        if(n==null||n.id==null||n.loading||n.making)return;
-        if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
-        boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz"}:
-            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator"};
-        new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
-            .setItems(items,(d,i)->{
-                if(i==0||i==1)testCast(i==0?"en":"es");
-                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton("Cancel",null).show();}
-                else if(i==4)confirmCastDownload("both");
-                else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
-                else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
-            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-    }
+    void castMenu(){bookCastMenu();}
     boolean castOfferOpen;
     boolean eligibleCast(String book){
         if(book==null||!n.books.contains(book)&&!Cast.demo(book)||n.prefs.getBoolean("castAsked."+book,false)||n.prefs.contains("cast.on."+book))return false;
