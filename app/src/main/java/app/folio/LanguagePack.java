@@ -5,6 +5,7 @@ import java.util.*;
 
 /** The setup list is built from exposed Folio voice IDs, not Android's locale list. */
 final class LanguagePack {
+    static final String ULTRA_NATURAL_LABEL="Ultra Natural Voices";
     static final String[] POPULAR={"en","es","fr","de","ar","pt","it","zh","ja","ko","hi","ru","ro","tr","nl","pl","uk","id","vi"};
     static Map<String,LinkedHashSet<Integer>> voices(){
         Map<String,LinkedHashSet<Integer>> map=new LinkedHashMap<>();
@@ -47,9 +48,21 @@ final class LanguagePack {
         long bytes=0;for(int id:models(code))if(!Neural.assetsReady(c,id))bytes+=VoicePacks.size(id);return bytes;
     }
     static void enqueue(Context c,String code){
+        Ui.prefs().edit().remove("pack.removed."+code).apply();
         for(int id:models(code))DownloadWork.voice(c,id);
         if(dictionary(code)&&!DictionaryPack.installed(c,code))DownloadWork.dictionary(c,code);
         if(translation(code))DownloadWork.language(c,code,"en".equals(code)?"es":"en");
+    }
+    static boolean removed(String code){return Ui.prefs().getBoolean("pack.removed."+code,false);}
+    static boolean shared(int id,String code){int key=VoicePacks.pack(id);for(Map.Entry<String,LinkedHashSet<Integer>> entry:voices().entrySet())if(!code.equals(entry.getKey()))for(int other:entry.getValue())if(VoicePacks.pack(other)==key)return true;return false;}
+    static void prepareDefaults(Context c){
+        if(Ui.prefs().getBoolean("defaultFullPacks.v1",false))return;
+        for(String code:new String[]{"en","es"})if(!removed(code)){
+            for(int id:models(code))DownloadWork.defaultPackVoice(c,id);
+            if(dictionary(code))DownloadWork.defaultPackDictionary(c,code);
+        }
+        if(!removed("en")&&!removed("es"))DownloadWork.defaultPackTranslation(c);
+        Ui.prefs().edit().putBoolean("defaultFullPacks.v1",true).apply();
     }
     static boolean included(String code){return "en".equals(code)||"es".equals(code);}
 }
