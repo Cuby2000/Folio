@@ -1,0 +1,46 @@
+name: Reader Android smoke test
+on:
+  push:
+    branches: [folio-emotional-voice]
+    paths: ['.github/workflows/reader-smoke.yml', 'tests/reader_smoke.py']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot Android 35 and run reader smoke test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir screens
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "$image" >/dev/null
+          echo no | avdmanager create avd -n reader --package "$image" --device pixel_6
+          emulator -avd reader -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect >emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { tail -60 emulator.log; exit 1; }
+          for i in {1..90}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          for i in {1..100}; do
+            run=$(gh run list --workflow folio-preview.yml --branch folio-emotional-voice -L 1 --json databaseId --jq '.[0].databaseId')
+            if gh run download "$run" -n Folio-Reader; then break; fi
+            sleep 5
+          done
+          echo "Testing build $run"
+          adb install Folio-Reader.apk
+          python3 tests/reader_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-reader-screens
+          path: screens
