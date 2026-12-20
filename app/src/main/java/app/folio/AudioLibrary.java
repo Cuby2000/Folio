@@ -62,8 +62,8 @@ final class AudioLibrary extends FolioScreen {
     static final class Item {
         final Recording rec;
         final int[] indices;
-        final long bytes;
-        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);}
+        final long bytes,pcmBytes;
+        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);long size=0;try{size=rec.pcmBytes(indices);}catch(IOException ignored){}pcmBytes=size;}
     }
     void reload(){
         int request=++revision;
@@ -123,7 +123,7 @@ final class AudioLibrary extends FolioScreen {
         LinearLayout card=r.box(true);card.setBackground(r.round(Color.WHITE,18));r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
         TextView name=r.label(rec.voice+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
-        long seconds=item.bytes/(2*rec.hz);
+        long seconds=item.pcmBytes/(2L*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
             item.indices.length+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences)+size(item.bytes),14,MUTED,false);
@@ -138,7 +138,7 @@ final class AudioLibrary extends FolioScreen {
         }
     }
     void export(Item item){
-        if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
+        if(item.pcmBytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
         String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
