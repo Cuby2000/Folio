@@ -229,7 +229,7 @@ final class Neural {
     Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,boolean previous){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording),previous),ticket);
+            if(!recording.hasAudio(index))recording.save(index,renderCast(parts,speed,smoothing(recording),previous),ticket);
             return null;
         });
     }
@@ -341,15 +341,15 @@ final class Neural {
                         while(!boundaries.isEmpty()&&head>=boundaries.peek()){
                             sentenceStart=boundaries.remove();wordTimings.remove(current);
                             if(++current==end){stop();done.run();return;}
-                            position.accept(current);
+                            if(wordTimings.containsKey(current))position.accept(current);
                             if(generation!=request)return;
                             fill();
                         }
-                        SpeechTiming timing=wordTimings.get(current);if(timing!=null)words.update(current,timing,(int)Math.min(Integer.MAX_VALUE,Math.max(0,head-sentenceStart)));
+                        SpeechTiming timing=wordTimings.get(current);if(timing!=null&&!waiting)words.update(current,timing,(int)Math.min(Integer.MAX_VALUE,Math.max(0,head-sentenceStart)));
                     }
                     if(ready.isEmpty()&&boundaries.isEmpty()){
                         if(broken)throw new IllegalStateException();
-                        waiting=true;
+                        if(!waiting){waiting=true;position.accept(current);}
                         return; // Producer wakes us.
                     }
                     while(!ready.isEmpty()){
@@ -376,7 +376,7 @@ final class Neural {
     Future<?> generate(Recording recording,int index,java.util.List<String> lines,int id,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,BreathGroup.narrate(this,recording,lines,index,id,speed,smoothing(recording),ticket,()->{}),ticket);
+            if(!recording.hasAudio(index))recording.save(index,BreathGroup.narrate(this,recording,lines,index,id,speed,smoothing(recording),ticket,()->{}),ticket);
             return null;
         });
     }
