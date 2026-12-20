@@ -24,6 +24,17 @@ public final class DownloadWork extends Worker {
     }
     // Check actual files on every launch, not a flag set before the download finishes.
     static List<Integer> phoneVoices(Locale locale){return Arrays.asList(200,210);}
+    static void defaultPackVoice(Context c,int id){
+        if(id<0||Neural.assetsReady(c,id))return;
+        enqueue(c,voiceKey(id),voiceTitle(id),new Data.Builder().putString("kind","voice").putInt("voice",id).putBoolean("defaultPack",true));
+    }
+    static void defaultPackDictionary(Context c,String code){
+        if(DictionaryPack.installed(c,code))return;
+        enqueue(c,"dictionary:"+code,"Dictionary · "+Languages.label(code),new Data.Builder().putString("kind","dictionary").putString("code",code).putBoolean("defaultPack",true));
+    }
+    static void defaultPackTranslation(Context c){
+        enqueue(c,"language:en:es","English ↔ Spanish translator",new Data.Builder().putString("kind","language").putString("from","en").putString("to","es").putBoolean("defaultPack",true));
+    }
     static String voiceTitle(int id){
         if(VoicePacks.pack(id)==0)return "English · Kokoro natural voices";
         if(VoicePacks.pack(id)==100)return "Spanish · Luna and Sol";
@@ -53,6 +64,7 @@ public final class DownloadWork extends Worker {
                     Ui.prefs().edit().putBoolean("twoDefaultVoicesMigration",true).apply();
                 }
                 for(int id:ids){
+                    if(LanguagePack.removed(PremiumVoice.lang(id)))continue;
                     String key=voiceKey(id);
                     if(Neural.assetsReady(c,id))continue;
                     WorkInfo previous=latest.get(key);
@@ -127,7 +139,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest.Builder builder=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("defaultPack",false)||(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false)))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS);
         if(input.getBoolean("automatic",false))builder.addTag("automaticVoice");
