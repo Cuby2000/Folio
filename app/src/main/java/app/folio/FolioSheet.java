@@ -46,7 +46,7 @@ final class FolioSheet extends Dialog {
         super.onCreate(state);
         Window w=getWindow();
         w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-        if(android.animation.ValueAnimator.areAnimatorsEnabled())w.setWindowAnimations(R.style.FolioSheetMotion);
+        if(FolioMotion.enabled())w.setWindowAnimations(R.style.FolioSheetMotion);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         w.setBackgroundDrawable(new InsetDrawable(GlassUI.menu(r),0,0,0,r.dp(12)));
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
