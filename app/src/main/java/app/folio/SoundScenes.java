@@ -26,6 +26,9 @@ final class SoundScenes {
         new Track("wind","Howling wind","Viento","Howling_wind.ogg","Tvabutzku1234","CC0",false,"howling wind|wind howled|gale|wind whistled|viento aullaba|viento silbaba|vendaval|rafagas"),
         new Track("pond","Night pond","Estanque nocturno","Nature_sounds_ambience_in_a_Dordogne_pond.ogg","Glaneur de sons","CC BY 3.0",false,"crickets|frogs croak(?:ed|ing)?|pond at dusk|grillos|ranas croaban|estanque al anochecer"),
 
+        new Track("stream","Flowing water","Agua corriente","Flowing-water-100019.ogg","Fg2","Public domain",false,"babbling brook|flowing stream|stream burbled|running creek|arroyo murmuraba|agua corriente|riachuelo"),
+        new Track("train","Train ride","Viaje en tren","Complete_train_ride_4_minutes.ogg","stephan / PDSounds","Public domain",false,"aboard the train|inside the train|train carriage|train rattled|train rumbled|vagon del tren|tren traqueteaba|a bordo del tren"),
+        new Track("street","Street sounds","Sonidos de la calle","Sunday_in_the_city_street_noise2.ogg","Cori Samuel / PDSounds","Public domain",false,"street traffic|cars passed|traffic noise|busy city street|city traffic|ruido del trafico|coches pasaban|calle transitada"),
     };
     static String normalized(String s){
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
