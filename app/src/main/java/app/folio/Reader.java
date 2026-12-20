@@ -581,30 +581,31 @@ public class Reader extends Activity {
         return "";
     }
     void allTools(){
-        if(n==null||busy||n.loading||n.making)return;openReader();
-        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
-        if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
-        labels.add("Chapters / sections");actions.add(this::sections);
-        labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
-        labels.add(downloadsLabel());actions.add(this::downloads);
-        labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voice library");actions.add(this::voices);}
-        labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
-        labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
-        if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
-        labels.add("Dictionary");actions.add(()->dictionary(""));
-        labels.add("Vocabulary");actions.add(this::vocabulary);
-        if(n.archive==null){labels.add("Character voices · Demo");actions.add(this::castMenu);
-            labels.add("Translate book");actions.add(this::translate);
-            labels.add("Compare translations");actions.add(this::compareTranslation);
-            labels.add("Other language editions");actions.add(()->Discover.editions(this,n.books.getString(n.family(n.id),n.title)));}
-        labels.add("Study this book");actions.add(()->new StudyScreen(this).show());
-        if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book)){labels.add("Original PDF");actions.add(this::originalPdf);}
-        labels.add("Sleep timer");actions.add(()->new ReadingTools(this).timer());
-        labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
-        labels.add("Focus reading");actions.add(this::focusReading);
-        labels.add("Reading settings");actions.add(this::tools);
-        new FolioSheet.Builder(this).setTitle("Reading tools").setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        if(n==null||n.id==null||busy||n.loading)return;
+        if(n.making){backgroundTask();return;}
+        openReader();new BookToolsMenu(this).open(0);
+    }
+    void bookCastMenu(){
+        if(n==null||n.id==null||n.loading||n.making||n.archive!=null)return;
+        new FolioSheet.Builder(this).setTitle("Character voices · "+(n.castEnabled()?"On":"Off"))
+            .setItems(new String[]{"One narrator","English character voices","Spanish character voices"},(d,i)->{
+                if(i==0){n.setCast(false,n.castLang());return;}
+                String lang=i==1?"en":"es";long bytes=castBytes(lang);
+                if(bytes==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}
+                else new FolioSheet.Builder(this).setTitle("Enable character voices?").setMessage(((bytes+999999)/1000000)+" MB of additional models.").setPositiveButton("Enable & download",(s,k)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+            }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void voiceDemoMenu(){
+        new FolioSheet.Builder(this).setTitle("Voice demo").setItems(new String[]{"Test English voices","Test Spanish voices","Open English demo book","Open Spanish demo book"},(d,i)->{
+            if(i<2)testCast(i==0?"en":"es");
+            else if(n!=null&&!n.loading&&!n.making){openReader();n.open(i==2?Cast.EN:Cast.ES);}
+        }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    void voiceDownloadSettings(){
+        if(n==null)return;
+        LinearLayout panel=box(true);new ReadingTools(this).toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);
+        panel.addView(label(Ui.voiceStatus(),14,MUTED,false));panel.addView(actionButton("Download character voice models",()->confirmCastDownload("both"),false));
+        new FolioSheet.Builder(this).setTitle("Voice downloads").setView(panel).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -784,8 +785,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"All voices","Main reading language","Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::voices,()->startActivity(new Intent(this,WelcomeActivity.class).putExtra("edit_language",true)),this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
+        String[] items={"All voices","Default voice","Voice demo","Voice downloads","Voice test / playback help","Downloads","Offline languages","Main reading language","Vocabulary","Appearance","App language","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::voices,this::defaultVoiceMenu,this::voiceDemoMenu,this::voiceDownloadSettings,this::voiceTestMenu,this::downloads,this::languageResources,()->startActivity(new Intent(this,WelcomeActivity.class).putExtra("edit_language",true)),this::vocabulary,this::interfaceStyle,()->Ui.languages(this),this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(items,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     void defaultVoiceMenu(){
