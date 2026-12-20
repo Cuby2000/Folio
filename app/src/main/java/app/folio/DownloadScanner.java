@@ -25,7 +25,7 @@ final class DownloadScanner extends FolioScreen {
     private LinearLayout rows;
     private TextView status,importButton;
     private EditText search;
-    private volatile boolean closed,importing;
+    private volatile boolean closed,importing,cancelImport;
     private boolean scanned;
     private int known;
     static boolean permitted(Reader r){
@@ -131,20 +131,22 @@ final class DownloadScanner extends FolioScreen {
         if(!permitted(r)){status.setText("Storage access revoked. Reopen Scan downloads.");return;}
         if(!Imports.active.compareAndSet(false,true)){Ui.notifyUser("An import is already running.");return;}
         importing=true;importButton.setEnabled(false);search.setEnabled(false);
-        ArrayList<File> list=new ArrayList<>(selected);
+        ArrayList<File> list=new ArrayList<>(selected);cancelImport=false;
+        ImportScreen progress=new ImportScreen(r,true,()->cancelImport=true);r.importProgress=progress;progress.show();
         new Thread(()->{
             int added=0,skipped=0,failed=0;ArrayList<File> done=new ArrayList<>();
             try{
                 String boundary=root.getCanonicalPath()+File.separator;
                 for(File file:list){
-                    if(closed)break;
+                    if(closed||cancelImport)break;
                     try{
                         if(!permitted(r)||!file.getCanonicalPath().startsWith(boundary)||!file.isFile()||!SetupRules.supported(file.getName())){failed++;continue;}
                         if(known(file)){skipped++;done.add(file);continue;}
                         if(file.length()>100L*1024*1024||r.getFilesDir().getUsableSpace()<file.length()+32000000L){failed++;continue;}
                         final String message="Importing "+(added+skipped+failed+1)+"/"+list.size()+"\n"+file.getName();
-                        main.post(()->{if(!closed)status.setText(message);});
-                        String id=Documents.load(r.getApplicationContext(),Uri.fromFile(file));
+                        final int completed=added+skipped+failed;
+                        main.post(()->{if(!closed){status.setText(message);progress.batchCount(completed,list.size());progress.update(file.getName(),0,"Opening file…",0,0);}});
+                        String id=Documents.load(r.getApplicationContext(),Uri.fromFile(file),(name,stage,detail,done,total)->main.post(()->{if(progress.isShowing())progress.update(name,stage,detail,done,total);}));
                         imported.edit().putString(key(file),id).apply();done.add(file);added++;
                     }catch(Exception e){failed++;}
                 }
@@ -152,6 +154,7 @@ final class DownloadScanner extends FolioScreen {
             finally{
                 Imports.active.set(false);final int a=added,k=skipped,f=failed;
                 main.post(()->{
+                    progress.dismiss();if(r.importProgress==progress)r.importProgress=null;
                     String report=a+" imported · "+k+" already imported · "+f+" failed";
                     if(closed){Ui.notifyUser(report);return;}
                     importing=false;found.removeAll(done);selected.removeAll(done);known+=done.size();search.setEnabled(true);render();status.setText(report+"\n"+found.size()+" documents remain");

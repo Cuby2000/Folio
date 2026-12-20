@@ -558,7 +558,9 @@ public class Reader extends Activity {
         }
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
-    FolioSheet importProgress;
+    ImportScreen importProgress;
+    String importingBookId;
+    void finishSingleImport(){if(importingBookId==null||n==null||n.loading)return;importingBookId=null;busy=false;if(importProgress!=null){importProgress.dismiss();importProgress=null;}}
     protected void onDestroy(){
         navigationRoot.removeCallbacks(ticker);indexWorker.shutdownNow();
         if(pageBook!=null)pageBook.cancelTurn();
@@ -681,6 +683,7 @@ public class Reader extends Activity {
     }
     void show(){
         if(n==null)return;
+        finishSingleImport();
         updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
         playIcon(readPlay,n.playing);
@@ -1523,7 +1526,7 @@ public class Reader extends Activity {
         l.addView(text,-1,-2);
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_new_text)).setView(l).setPositiveButton(Ui.s(R.string.ui_save),(a,b)->{
             String title=name.getText().toString().trim(),s=text.getText().toString();
-            importBook(()->Documents.save(getApplicationContext(),title.isEmpty()?Ui.s(R.string.ui_untitled):title,s));
+            importBook(title.isEmpty()?Ui.s(R.string.ui_untitled):title,p->{p.update(title,2,"Saving text to library…",0,0);return Documents.save(getApplicationContext(),title.isEmpty()?Ui.s(R.string.ui_untitled):title,s);});
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     protected void onActivityResult(int request,int result,Intent data){
@@ -1538,26 +1541,36 @@ public class Reader extends Activity {
         }
         if(request==7 && result==RESULT_OK && data!=null && data.getData()!=null){
             Uri uri=data.getData();
-            importBook(()->Documents.load(getApplicationContext(),uri));
+            importBook("Selected document",p->Documents.load(getApplicationContext(),uri,p));
         }
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
         if(request==DownloadScanner.LEGACY&&DownloadScanner.permitted(this))DownloadScanner.launch(this);
     }
-    void importBook(java.util.concurrent.Callable<String> task){
+    interface ImportTask {String run(Documents.Progress progress)throws Exception;}
+    void importBook(String name,ImportTask task){
+        if(busy||!Imports.active.compareAndSet(false,true)){Ui.notifyUser("An import is already running.");return;}
         busy=true;if(n!=null)n.pause();
+        final ImportScreen screen=new ImportScreen(this,false,null);importProgress=screen;screen.show();screen.update(name,0,"Opening document…",0,0);
         new Thread(()->{
             try{
-                String id=task.call();
-                runOnUiThread(()->{busy=false;if(n!=null){openReader();n.open(id);}else Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));});
-            }catch(Exception e){
+                String id=task.run((file,stage,message,done,total)->runOnUiThread(()->{if(!isDestroyed()&&screen.isShowing())screen.update(file,stage,message,done,total);}));
                 runOnUiThread(()->{
-                    busy=false;show();
-                    Ui.notifyUser(e.getClass()==IOException.class && e.getMessage()!=null?Documents.error(e.getMessage()):
-                        Ui.s(R.string.ui_cannot_read_this_file_try_an_unlocke));
+                    if(isDestroyed()||isFinishing()){Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));return;}
+                    if(n!=null){
+                        screen.update(n.books.getString(id,name),3,"Finding chapters and opening book…",0,0);
+                        openReader();importingBookId=id;n.open(id);
+                        if(!n.loading)finishSingleImport();
+                    }else{busy=false;screen.dismiss();importProgress=null;Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));}
                 });
-            }
-        }).start();
+            }catch(Exception|StackOverflowError|OutOfMemoryError e){
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    busy=false;importingBookId=null;screen.dismiss();importProgress=null;show();
+                    new FolioSheet.Builder(this).setTitle("Import could not finish").setMessage(Documents.describe(e)).setPositiveButton("OK",null).show();
+                });
+            }finally{Imports.active.set(false);}
+        },"Folio single book import").start();
     }
 }

@@ -50,9 +50,8 @@ final class Imports {
     static void start(Reader r,int request,Intent result){
         if(!active.compareAndSet(false,true)){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
         Imports job=new Imports(r);
-        FolioSheet progress=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files))
-            .setMessage(Ui.s(R.string.scan)).setCancelable(false)
-            .setNegativeButton(Ui.s(R.string.ui_stop),(d,i)->job.canceled=true).show();
+        ImportScreen progress=new ImportScreen(r,true,()->job.canceled=true);progress.show();
+        progress.update("Selected documents",0,"Finding books…",0,0);
         r.importProgress=progress;
         new Thread(()->{
             try{
@@ -60,8 +59,10 @@ final class Imports {
                 else{
                     ClipData clips=result.getClipData();
                     if(clips==null)job.single(result.getData(),progress);
-                    else for(int i=0;i<clips.getItemCount() && !job.canceled;i++)
+                    else for(int i=0;i<clips.getItemCount() && !job.canceled;i++){
+                        final int done=i,total=clips.getItemCount();job.main.post(()->progress.batchCount(done,total));
                         job.single(clips.getItemAt(i).getUri(),progress);
+                    }
                 }
             }catch(Exception e){job.errors++;}
             finally{
@@ -78,14 +79,14 @@ final class Imports {
             }
         },"Folio import").start();
     }
-    void single(Uri uri,FolioSheet progress){
+    void single(Uri uri,ImportScreen progress){
         try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
             if(c==null||!c.moveToFirst()){file(uri,"Document",-1,progress);return;}
             String name=c.isNull(0)?"Document":c.getString(0);
             file(uri,name,c.isNull(1)?-1:c.getLong(1),progress);
         }catch(Exception e){failed("Document",e);}
     }
-    void scan(Uri tree,FolioSheet progress){
+    void scan(Uri tree,ImportScreen progress){
         ArrayDeque<String> pending=new ArrayDeque<>();
         Set<String> visited=new HashSet<>();
         pending.add(DocumentsContract.getTreeDocumentId(tree));
@@ -104,7 +105,7 @@ final class Imports {
             }catch(Exception e){errors++;}
         }
     }
-    void file(Uri uri,String name,long size,FolioSheet progress){
+    void file(Uri uri,String name,long size,ImportScreen progress){
         try{
             String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
             String key=path+"#"+size,old=imported.getString(key,null);
@@ -113,9 +114,8 @@ final class Imports {
             if(context.getFilesDir().getUsableSpace()<Math.max(0,size)+32000000){
                 canceled=true;throw new IOException("Not enough free storage");
             }
-            String status=summary()+"\n"+name;
-            main.post(()->{if(progress.isShowing())progress.setMessage(status);});
-            String id=Documents.load(context,uri);
+            main.post(()->{if(progress.isShowing())progress.update(name,0,summary(),0,0);});
+            String id=Documents.load(context,uri,(file,stage,message,done,total)->main.post(()->{if(progress.isShowing())progress.update(file,stage,message,done,total);}));
             imported.edit().putString(key,id).apply();
             added++;
         }catch(Exception | StackOverflowError e){failed(name,e);}
