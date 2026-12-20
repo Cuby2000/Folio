@@ -1,0 +1,125 @@
+// Bundle the curated Wikimedia artwork before packaging, never on the user's phone.
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.security.MessageDigest
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+def visualSources = [
+    paper: 'Texture paper.jpg',
+    vintage: 'Old Paper texture.jpg',
+    linen: 'Fabric002 4K Color.jpg',
+    marble: 'Marble Texture.png',
+    wood: 'Wood Texture Background.jpg',
+    friends: 'L Block Still life with books.jpg',
+    openbook: 'Still Life with an Open Book by Jan Vermeulen.jpg',
+    library: 'Jan van der Heyden - Still Life with a Book and Other Objects.jpg',
+    notman: 'Still Life with Books MET DP139567.jpg'
+]
+def bundledVisuals = layout.buildDirectory.dir('generated/folioVisualAssets')
+def sourceCache = layout.projectDirectory.dir('src/main/assets/visual')
+def prepareVisuals = tasks.register('prepareBundledVisuals') {
+    inputs.property('sources', visualSources)
+    inputs.property('formatVersion', 1)
+    inputs.dir(sourceCache).optional()
+    outputs.dir(bundledVisuals)
+    doLast {
+        File destination = new File(bundledVisuals.get().asFile, 'visual')
+        destination.mkdirs()
+        visualSources.each { id, filename ->
+            File target = new File(destination, id + '.jpg')
+            File cached = new File(sourceCache.asFile, id + '.jpg')
+            if (cached.isFile() && ImageIO.read(cached) != null) {
+                Files.copy(cached.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                return
+            }
+            if (target.isFile() && ImageIO.read(target) != null) return
+            String title = filename.replace(' ', '_')
+            String hash = MessageDigest.getInstance('MD5').digest(title.getBytes('UTF-8')).encodeHex().toString()
+            String encoded = java.net.URLEncoder.encode(title, 'UTF-8').replace('+', '%20')
+            String base = 'https://upload.wikimedia.org/wikipedia/commons/'
+            String suffix = hash.substring(0,1) + '/' + hash.substring(0,2) + '/' + encoded
+            // Common thumbnail widths are preferred, falling back to the original.
+            def urls = ['paper','vintage','linen','marble','wood'].contains(id) ?
+                [base + 'thumb/' + suffix + '/500px-' + encoded, base + suffix] :
+                [base + suffix]
+            BufferedImage original = null
+            Exception last = null
+            for (String url : urls) {
+                for (int attempt=0; attempt<3 && original==null; attempt++) {
+                    HttpURLConnection conn = null
+                    File raw = File.createTempFile('folio-visual-', '.tmp', temporaryDir)
+                    try {
+                        conn = (HttpURLConnection)new URL(url).openConnection()
+                        conn.setRequestProperty('User-Agent','FolioVisualPack/1.0 (https://github.com/Cuby2000/Folio; build-time asset packaging)')
+                        conn.connectTimeout=20000
+                        conn.readTimeout=30000
+                        if (conn.responseCode != 200) throw new IOException('HTTP ' + conn.responseCode)
+                        conn.inputStream.withCloseable { input ->
+                            raw.withOutputStream { output ->
+                                byte[] buf = new byte[32768]
+                                long total=0
+                                int n
+                                while ((n=input.read(buf))!=-1) {
+                                    total+=n
+                                    if (total>60000000) throw new IOException('Image too large')
+                                    output.write(buf,0,n)
+                                }
+                            }
+                        }
+                        ImageIO.createImageInputStream(raw).withCloseable { stream ->
+                            def readers=ImageIO.getImageReaders(stream)
+                            if (!readers.hasNext()) throw new IOException('Invalid image')
+                            def reader=readers.next()
+                            try {
+                                reader.setInput(stream,true,true)
+                                int w=reader.getWidth(0), h=reader.getHeight(0)
+                                if(w<1||h<1||w>16000||h>16000)throw new IOException('Invalid dimensions')
+                                def param=reader.defaultReadParam
+                                int sample=Math.max(1,(int)Math.floor(Math.max(w,h)/960.0))
+                                param.setSourceSubsampling(sample,sample,0,0)
+                                original=reader.read(0,param)
+                            } finally { reader.dispose() }
+                        }
+                    } catch (Exception e) {
+                        last=e
+                        if(attempt<2) Thread.sleep(1500L*(attempt+1))
+                    } finally { conn?.disconnect();raw.delete() }
+                }
+                if(original!=null)break
+            }
+            if(original==null)throw new GradleException('Could not package required visual: '+filename,last)
+            int max = ['paper','vintage','linen','marble','wood'].contains(id)?512:900
+            double scale=Math.min(1.0,max/(double)Math.max(original.width,original.height))
+            BufferedImage resized=new BufferedImage(Math.max(1,(int)Math.round(original.width*scale)),Math.max(1,(int)Math.round(original.height*scale)),BufferedImage.TYPE_INT_RGB)
+            def graphics=resized.createGraphics()
+            try {
+                graphics.setColor(java.awt.Color.WHITE);graphics.fillRect(0,0,resized.width,resized.height)
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                graphics.drawImage(original,0,0,resized.width,resized.height,null)
+            } finally {graphics.dispose();original.flush()}
+            File temp=new File(destination,id+'.tmp')
+            def writer=ImageIO.getImageWritersByFormatName('jpeg').next()
+            try {
+                ImageIO.createImageOutputStream(temp).withCloseable { stream ->
+                    writer.output=stream
+                    def param=writer.defaultWriteParam
+                    param.compressionMode=ImageWriteParam.MODE_EXPLICIT
+                    param.compressionQuality=0.82f
+                    writer.write(null,new javax.imageio.IIOImage(resized,null,null),param)
+                }
+                if(ImageIO.read(temp)==null)throw new IOException('Invalid encoded image')
+                Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING)
+            } finally {writer.dispose();resized.flush();temp.delete()}
+        }
+        visualSources.keySet().each { id ->
+            if(!new File(destination,id+'.jpg').isFile())throw new GradleException('Missing bundled visual '+id)
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir(bundledVisuals)
+tasks.configureEach { task ->
+    if(task.name == 'preBuild' || task.name.matches('merge.*Assets')) task.dependsOn(prepareVisuals)
+}
