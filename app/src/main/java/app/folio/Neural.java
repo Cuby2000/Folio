@@ -5,6 +5,7 @@ import android.media.*;
 import android.os.Handler;
 import com.k2fsa.sherpa.onnx.*;
 import java.io.*;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.zip.*;
 import org.tukaani.xz.XZInputStream;
