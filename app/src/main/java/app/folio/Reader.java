@@ -275,7 +275,7 @@ public class Reader extends Activity {
         }
         Runnable ready=()->{if(listen)listenNow();else n.startQwenRender();};
         if(n.studio()){chooseQwenMode(n.studioSingle(),ready);return;}
-        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen narration mode")).setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton(Ui.t("Cancel"),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural narration mode")).setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton(Ui.t("Cancel"),null).show();
     }
     int playerLevel=0;
     float playerDragY;
@@ -544,12 +544,12 @@ public class Reader extends Activity {
             control.setSingleLine();control.setEllipsize(TextUtils.TruncateAt.END);
             control.setTextSize(13);pad(control,6,6);
         }
-        qwenButton=actionButton(Ui.t("Qwen · Audiobook"),this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
+        qwenButton=actionButton(Ui.t("Ultra Natural · Audiobook"),this::qwenBookMenu,false);panel.addView(qwenButton,-1,-2);
         qwenProgress=label("",13,MUTED,false);pad(qwenProgress,4,4);qwenProgress.setVisibility(View.GONE);panel.addView(qwenProgress,-1,-2);
         qwenGeneration=box(true);pad(qwenGeneration,10,8);GlassUI.raised(this,qwenGeneration,18);panel.addView(qwenGeneration,-1,-2);
         LinearLayout generationHeader=box(false);generationHeader.setGravity(Gravity.CENTER_VERTICAL);qwenGeneration.addView(generationHeader,-1,-2);
         LinearLayout generationTitle=box(true);flex(generationHeader,generationTitle);
-        generationTitle.addView(label(Ui.t("Qwen · Voice generation"),14,INK,true),-1,-2);
+        generationTitle.addView(label(Ui.t("Ultra Natural · Voice generation"),14,INK,true),-1,-2);
         qwenState=label("",12,GlassUI.accent(),true);generationTitle.addView(qwenState,-1,-2);
         qwenPercent=label("0.0%",24,GlassUI.accent(),true);generationHeader.addView(qwenPercent,-2,-2);
         qwenCount=label("",12,MUTED,false);qwenGeneration.addView(qwenCount,-1,-2);
@@ -723,7 +723,7 @@ public class Reader extends Activity {
         if(qwenButton!=null){
             boolean source=n.id!=null&&n.archive==null&&!n.loading;
             qwenButton.setVisibility(source&&(sidePanel||playerLevel==2)?View.VISIBLE:View.GONE);
-            qwenButton.setText(n.studio()?n.studioLabel():"Qwen · Audiobook");
+            qwenButton.setText(n.studio()?n.studioLabel():"Ultra Natural · Audiobook");
             String render=n.renderStatus();qwenProgress.setVisibility(View.GONE);qwenProgress.setText(render);updateQwenGeneration();
         }
 
@@ -1364,9 +1364,9 @@ public class Reader extends Activity {
         String current=n.studio()?n.studioLabel():n.castEnabled()?"Character cast":"Single voice · "+Ui.voice(n.speaker);
         String availability=Studio.installed(this)?"Ready offline":Studio.bundled(this)?"Included · one-time preparation":"Download required";
         String[] choices={
-            "Qwen · Multiple voices"+(n.studio()&&!n.studioSingle()?" ✓":"")+"\nAssign and preview a voice for each character · "+availability,
-            "Qwen · Single narrator"+(n.studioSingle()?" ✓":"")+"\nChoose one voice for the whole book",
-            "Voice library\nBrowse other narrators and device voices",
+            "Ultra Natural · Multiple voices"+(n.studio()&&!n.studioSingle()?" ✓":"")+"\nAssign and preview a voice for each character · "+availability,
+            "Ultra Natural · Single narrator"+(n.studioSingle()?" ✓":"")+"\nChoose one voice for the whole book",
+            "Voice library\nBrowse Ultra Natural, standard and device voices",
             "Voice demo\nTry Spanish or English character voices",
             "Audiobook settings\nGeneration, saved audio and word timing"
         };
@@ -1391,8 +1391,8 @@ public class Reader extends Activity {
     }
     void qwenBookMenu(){
         if(n==null||n.id==null||n.loading||n.archive!=null||n.making)return;
-        String[] items={"Qwen · Single narrator"+(n.studioSingle()?" ✓":""),"Qwen · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model","Character voice assignments\nChoose and preview individual voices"};
-        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen · Audiobook"))
+        String[] items={"Ultra Natural · Single narrator"+(n.studioSingle()?" ✓":""),"Ultra Natural · Character voices"+(n.studio()&&!n.studioSingle()?" ✓":""),"Generate / optimize full audiobook","Listen from saved reading position","Saved audio / export WAV","Stop background generation",QwenAlignment.installed(this)?"Word highlighting · model installed":"Enable word highlighting · 488 MB model","Character voice assignments\nChoose and preview individual voices"};
+        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural · Audiobook"))
             .setMessage(Ui.t("Audio is saved sentence by sentence, without a duration limit. You can pause listening or use other apps while it generates. ")+n.renderStatus())
             .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)chooseQwenMode(i==0);
@@ -1417,7 +1417,7 @@ public class Reader extends Activity {
     }
     void chooseQwen(){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
-        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen narration mode")).setItems(new String[]{"Single narrator · one voice throughout","Character voices · different speakers"},(d,i)->chooseQwenMode(i==0)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural narration mode")).setItems(new String[]{"Single narrator · one voice throughout","Character voices · different speakers"},(d,i)->chooseQwenMode(i==0)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void chooseQwenMode(boolean single){chooseQwenMode(single,null);}
     void chooseQwenMode(boolean single,Runnable ready){
@@ -1426,13 +1426,13 @@ public class Reader extends Activity {
         if(target.rendering()&&(!target.studio()||target.studioSingle()!=single)){target.message("Stop generation before changing narration modes. Saved audio is kept.");return;}
         if(Studio.installed(this)){target.useStudio(true,single);if(ready!=null)ready.run();else target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}
         if(Studio.bundled(this)){prepareQwenMode(target,book,single,ready);return;}
-        new FolioSheet.Builder(this).setTitle(Ui.t("Qwen3-TTS · 1.57 GB"))
+        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural Voices · 1.57 GB"))
             .setMessage(Ui.t("Offline voices. Allow 1.8 GB free storage. Download once using Wi-Fi if the model is not included."))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_download),(dialog,i)->prepareQwenMode(target,book,single,ready)).show();
     }
     void prepareQwenMode(Narrator target,String book,boolean single,Runnable ready){
         if(target.castDownloading)return;
-        final String label=Studio.bundled(this)?"Preparing included Qwen":"Downloading Qwen";
+        final String label=Studio.bundled(this)?"Preparing Ultra Natural Voices":"Downloading Ultra Natural Voices";
         target.castDownloading=true;target.castStatus=label+" · 0%";target.refresh();target.message(target.castStatus);
         new Thread(()->{
             try{
@@ -1440,7 +1440,7 @@ public class Reader extends Activity {
                 target.main.post(()->{
                     target.castDownloading=false;target.castStatus="";
                     if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}
-                    target.refresh();if(ready==null)target.message("Qwen ready offline. Tap Play.");
+                    target.refresh();if(ready==null)target.message("Ultra Natural Voices ready offline. Tap Play.");
                 });
             }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen: "+e.getMessage()+" · Try again.");});}
         },"Qwen model preparation").start();

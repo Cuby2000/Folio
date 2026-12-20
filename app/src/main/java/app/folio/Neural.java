@@ -436,6 +436,9 @@ final class Neural {
         if(track!=null){track.release();track=null;}
     }
     void close(){stop();if(!backgroundQwen)queue.execute(this::unload);}
+    void removeVoice(int id,java.util.function.Consumer<String> result){
+        stop();queue.execute(()->{String error=null;try{unload();if(id==-2)Studio.removePrepared(context);else VoiceStorage.remove(context,id);}catch(Exception e){error=e.getMessage()==null?"Could not remove voice":e.getMessage();}String status=error;main.post(()->result.accept(status));});
+    }
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                Runnable started,Runnable done,Runnable failed,Runnable warning){
         speakInternal(recording,index,archived,text,next,id,speed,null,null,started,done,failed,warning);

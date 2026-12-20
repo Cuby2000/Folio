@@ -20,7 +20,7 @@ final class VoicePicker extends FolioScreen {
     private final boolean resume;
     private boolean phone;
     private boolean installedOnly;
-    private int downloading=-1,percent;
+    private int downloading=-1,percent;private boolean deleting;
     private TextView installed;
 
     private int selected;
@@ -98,10 +98,7 @@ final class VoicePicker extends FolioScreen {
                     }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
         r.pad(expression,8,10);root.addView(expression,-1,-2);
-        if(!global&&n.archive==null){
-            TextView qwen=r.chip(Studio.installed(r)?"Qwen · Narrator and characters":Studio.bundled(r)?"Qwen · Included offline":"Qwen · Download 1.57 GB",()->{dismiss();r.voiceHub();});
-            r.pad(qwen,8,10);root.addView(qwen,-1,-2);
-        }
+
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
         search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
         search.setBackground(r.round(MINT,12));r.pad(search,14,12);
@@ -144,6 +141,8 @@ final class VoicePicker extends FolioScreen {
     private void list(){
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
+            if(!global&&n.archive==null&&matches("Ultra Natural Voices Qwen premium Spanish English narrator characters")&&(!installedOnly||Studio.installed(r)||Studio.bundled(r)))ultraSection();
+            rows.addView(r.label(Ui.t("Standard offline voices"),16,MUTED,true),-1,-2);
             String bookLanguage=n.language(n.id);
             if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · new native Spanish model · included",230,null);
             for(int pass=0;pass<2;pass++){
@@ -206,6 +205,33 @@ final class VoicePicker extends FolioScreen {
         }
         paint();
     }
+    void ultraSection(){
+        LinearLayout card=r.box(true);GlassUI.raised(r,card,20);r.pad(card,12,12);rows.addView(card,-1,-2);
+        card.addView(r.label("ULTRA NATURAL VOICES",12,GlassUI.accent(),true));
+        card.addView(r.label("Expressive narration",21,INK,true));
+        card.addView(r.label("Advanced AI voices · Qwen3-TTS · optimized for Spanish",13,MUTED,false));
+        card.addView(r.label(Studio.installed(r)?"Ready offline · "+Reader.mb(Studio.preparedBytes(r)):Studio.bundled(r)?"Included in app · prepare once":"Model download required · 1.57 GB",12,MUTED,false));
+        LinearLayout modes=r.box(false);card.addView(modes,-1,-2);
+        r.flex(modes,r.actionButton("Single narrator",()->{dismiss();r.chooseQwenMode(true,r::characterVoices);},true));
+        modes.addView(new Space(r),r.dp(6),1);
+        r.flex(modes,r.actionButton("Multiple voices",()->{dismiss();r.chooseQwenMode(false,r::characterVoices);},false));
+        if(Studio.preparedBytes(r)>0)card.addView(r.actionButton("Delete prepared voice model",()->removeVoice(-2,VoiceStorage.NAME),false),-1,-2);
+    }
+    void removeVoice(int id,String name){
+        if(n.rendering()||n.making||n.castDownloading||downloading>=0||deleting){n.message("Stop generation or voice downloads before deleting a model.");return;}
+        long bytes=id==-2?Studio.preparedBytes(r):VoiceStorage.bytes(r,id);
+        String note=id==-2||id==230||PremiumVoice.is(id)?"The included model remains in the APK and can be prepared again offline.":"All voices sharing this downloaded model will need to be downloaded again.";
+        new FolioSheet.Builder(r).setTitle("Delete voice files?").setMessage(name+" · "+Reader.mb(bytes)+"\n"+note+"\nPreviously saved audio and books will not be deleted.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
+                if(n.rendering()||n.making||n.castDownloading||downloading>=0||deleting)return;
+                stop();n.pause();deleting=true;use.setEnabled(false);
+                if(id>=0)Ui.prefs().edit().putBoolean("autoVoiceSkip."+DownloadWork.voiceKey(id),true).apply();
+                n.neural.removeVoice(id,error->{deleting=false;if(error!=null)n.message(error);else{
+                    if(id==-2&&n.studio())n.useStudio(false,false);
+                    n.message("Voice files removed. Saved audio kept.");
+                }if(isShowing())list();});
+            }).show();
+    }
     private void speakers(Catalog pack,int id){
         String[] speakers=new String[pack.count];
         for(int i=0;i<speakers.length;i++)speakers[i]=pack.title(pack.base+i);
@@ -250,6 +276,8 @@ final class VoicePicker extends FolioScreen {
             });
             down.setContentDescription(Ui.s(R.string.ui_download_216)+name);
         }
+        if(v==null&&VoiceStorage.hasCopy(r,id)){TextView remove=r.chip("Delete",()->removeVoice(id,name));r.pad(remove,5,5);line.addView(remove);}
+        else if(v!=null){TextView manage=r.chip("Manage",()->settings.performClick());r.pad(manage,5,5);line.addView(manage);}
         if(!ready && (pack!=null || (id>=0 && id<100 && !legacyPreview(id))))return;
         Icons play=r.icon(line,"Play",48,0,INK,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
@@ -267,7 +295,7 @@ final class VoicePicker extends FolioScreen {
             row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
-        use.setEnabled(enabled && downloading<0);use.setAlpha(enabled?1:.65f);
+        use.setEnabled(enabled && downloading<0&&!deleting);use.setAlpha(enabled?1:.65f);
         boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
@@ -290,6 +318,7 @@ final class VoicePicker extends FolioScreen {
         }
     }
     private void preview(Icons icon,int id,Voice voice){
+        if(deleting)return;
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
         if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
@@ -327,6 +356,7 @@ final class VoicePicker extends FolioScreen {
         active.type="Play";active.setContentDescription(Ui.s(R.string.ui_preview)+selection);active.invalidate();active=null;
     }
     private void apply(){
+        if(deleting)return;
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             int id=selected;

@@ -77,7 +77,7 @@ public class Narrator extends Service {
     boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
     boolean studio(){return castEnabled()&&"es".equals(castLang())&&prefs.getBoolean("qwen."+id,false);}
     boolean studioSingle(){return studio()&&prefs.getBoolean("qwen.single."+id,false);}
-    String studioLabel(){return studioSingle()?"Qwen · Single narrator":"Qwen · Character voices";}
+    String studioLabel(){return studioSingle()?VoiceStorage.NAME+" · Narrator":VoiceStorage.NAME+" · Characters";}
     void useStudio(boolean on){useStudio(on,false);}
     void useStudio(boolean on,boolean single){
         if(id==null||archive!=null||making)return;

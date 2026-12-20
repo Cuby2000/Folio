@@ -27,6 +27,8 @@ final class Studio {
     private static File target(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+SHA+".gguf");}
     private static File legacy(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+LEGACY_SHA+".gguf");}
     private static File file(Context c){return legacy(c).length()==LEGACY_SIZE?legacy(c):target(c);}
+    static synchronized long preparedBytes(Context c){return target(c).length()+legacy(c).length();}
+    static synchronized void removePrepared(Context c)throws IOException{VoiceStorage.erase(target(c));VoiceStorage.erase(legacy(c));VoiceStorage.erase(new File(target(c)+".part"));}
     static boolean installed(Context c){return legacy(c).length()==LEGACY_SIZE||target(c).length()==SIZE;}
     static boolean bundled(Context c){
         Boolean known=bundledModel;if(known!=null)return known;
