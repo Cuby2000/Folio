@@ -784,18 +784,7 @@ public class Reader extends Activity {
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
-    void moreMenu(){
-        String[] labels={"Voices & audio\nVoice library, default voice, demos","Languages & learning\nReading language, dictionaries, vocabulary","Downloads & resources\nManage offline downloads","Appearance & interface\nTheme and app language","Data & support\nBackup and diagnostics"};
-        Runnable[] actions={()->settingsCategory("Voices & audio",new String[]{"All voices","Default voice","Voice demo","Voice downloads","Voice test / playback help"},new Runnable[]{this::voices,this::defaultVoiceMenu,this::voiceDemoMenu,this::voiceDownloadSettings,this::voiceTestMenu}),
-            ()->settingsCategory("Languages & learning",new String[]{"Main reading language","Offline languages","Vocabulary"},new Runnable[]{()->startActivity(new Intent(this,WelcomeActivity.class).putExtra("edit_language",true)),this::languageResources,this::vocabulary}),
-            ()->settingsCategory("Downloads & resources",new String[]{downloadsLabel(),"Offline languages","Voice downloads"},new Runnable[]{this::downloads,this::languageResources,this::voiceDownloadSettings}),
-            ()->settingsCategory("Appearance & interface",new String[]{"Appearance","App language"},new Runnable[]{this::interfaceStyle,()->Ui.languages(this)}),
-            ()->settingsCategory("Data & support",new String[]{"Backup and restore","Diagnostics"},new Runnable[]{this::backup,()->Diagnostics.show(this)})};
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(labels,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
-    }
-    void settingsCategory(String title,String[] labels,Runnable[] actions){
-        new FolioSheet.Builder(this).setTitle(title).setItems(labels,(d,i)->actions[i].run()).setNegativeButton("Back to settings",(d,i)->moreMenu()).show();
-    }
+    void moreMenu(){new SettingsScreen(this).show();}
     void defaultVoiceMenu(){
         if(n==null||n.loading||n.making||n.choosing)return;
         String current=n.defaultSpeaker()<0?"Automatic · phone language":Neural.name(n.defaultSpeaker());
