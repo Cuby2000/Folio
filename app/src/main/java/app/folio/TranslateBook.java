@@ -77,7 +77,7 @@ final class TranslateBook extends FolioScreen {
         close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
-        String target=n.prefs.getString("to",Ui.phone().getLanguage());
+        String target=n.prefs.getString("to",Ui.preferred().getLanguage());
         if(target.equals(start)||!targets.contains(target))target=targets.stream().filter(code->!code.equals(start)).findFirst().orElse("en");
         heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
