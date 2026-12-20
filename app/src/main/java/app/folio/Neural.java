@@ -265,14 +265,16 @@ final class Neural {
             return new Recording.Clip(pcm,44100);
         }
     }
-    void demo(java.util.List<Cast.Part> parts,boolean previous,boolean builtIn,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    void demo(Recording rec,java.util.List<Cast.Part> parts,boolean previous,boolean builtIn,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed){
         int style=smoothing(null);
+        long ticket=Recording.epoch;
         stream(0,parts.size(),i->{
-            if(builtIn&&!previous&&style==9){
-                try{return example(i);}catch(IOException ignored){/* Live synthesis fallback. */}
-            }
-            return renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous);
-        },(i,count)->SpeechTiming.estimate(parts.get(i).text,count,""),position,(i,t,s)->{},done,failed);
+            Recording.Clip clip=rec.read(i);if(clip!=null)return clip;
+            if(builtIn&&!previous&&style==9){try{clip=example(i);}catch(IOException ignored){}}
+            if(clip==null)clip=renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous);
+            rec.save(i,clip,ticket);
+            Recording.Clip saved=rec.read(i);return saved==null?clip:saved;
+        },(i,count)->rec.timing(i,parts.get(i).text,count),position,words,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
