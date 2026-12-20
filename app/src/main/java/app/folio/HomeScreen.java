@@ -72,7 +72,7 @@ final class HomeScreen extends LinearLayout {
     }
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
-        continueButton.setEnabled(ready);listenButton.setEnabled(ready&&!r.n.making);
+        continueButton.setEnabled(ready);listenButton.setEnabled(ready&&(!r.n.making||r.n.growingBook()));
         generateButton.setText(r.generateLabel());generateButton.setEnabled(ready&&(r.n.archive==null||r.n.making));
         if(backgroundButton!=null){boolean active=r.n!=null&&r.n.making;backgroundButton.setVisibility(active?View.VISIBLE:View.GONE);if(active)backgroundButton.setText(r.n.jobTitle+"\n"+r.n.jobStatus);}
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
