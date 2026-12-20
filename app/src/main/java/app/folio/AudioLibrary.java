@@ -197,16 +197,17 @@ final class AudioLibrary extends FolioScreen {
         }
         if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
         new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
-            .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
+            .setMessage(Reader.tr("Playback pauses while audio is generated. You can leave this screen or lock your phone; use the background notification to pause.","Puedes cerrar esta pantalla mientras se genera el audio.","Poți închide ecranul în timpul generării audio.","Vous pouvez fermer cet écran pendant la génération audio."))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
     }
     void generate(){
-        n.pause();n.finishSession();n.making=true;running=true;canceled=false;
+        canceled=false;if(!n.beginJob("Generating audiobook · "+n.title,this::cancelJob))return;
+        running=true;
         int request=++revision;
         Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
         List<List<Cast.Part>> cast=n.castEnabled()?n.castPlan():null;
         make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Screen-independent foreground processing.
         n.worker.execute(()->{
             boolean error=false;
             try{
@@ -217,25 +218,26 @@ final class AudioLibrary extends FolioScreen {
                         else phone(rec,i,text.get(i));
                     }
                     int done=i+1;
-                    if(done%25==0 || done==text.size() || !rec.part(done).exists())
-                        n.main.post(()->{if(isShowing() && request==revision){
-                            bar.setProgress(done);progress.setText(done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready));
-                        }});
+                    n.main.post(()->{String label=done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready);
+                        n.jobProgress(label,(int)(100L*done/Math.max(1,rec.total)));
+                        if(isShowing() && request==revision){bar.setProgress(done);progress.setText(label);}
+                    });
                 }
             }catch(Exception ex){error=true;}
             boolean failed=error;
             n.main.post(()->{
-                n.making=false;running=false;
-                if(isShowing()){
+                running=false;
+                n.endJob(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
+                if(isShowing()&&!r.isDestroyed()){
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     reload();
-                    n.message(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
+
                 }
             });
         });
     }
     void phone(Recording rec,int index,String text)throws Exception{
-        File temp=File.createTempFile("render",".wav",r.getCacheDir());
+        File temp=File.createTempFile("render",".wav",n.getCacheDir());
         PhoneAudio audio=new PhoneAudio("make"+System.nanoTime(),rec,index);
         try{
             n.capture=audio;
@@ -252,10 +254,10 @@ final class AudioLibrary extends FolioScreen {
             n.engine.stop();
             if(pending!=null)pending.done.countDown();
         }
-        make.setText(Ui.s(R.string.ui_finishing_sentence));
+        if(isShowing()&&!r.isDestroyed())make.setText(Ui.s(R.string.ui_finishing_sentence));
     }
     public void dismiss(){
-        if(running)cancelJob();
+        // Dismissing the UI does not cancel the service job.
         super.dismiss();
     }
 }
