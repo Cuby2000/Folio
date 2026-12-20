@@ -22,7 +22,7 @@ android {
             }
         }
     }
-    androidResources { ignoreAssetsPattern 'demo'; noCompress += ['gguf','mp3'] }
+    androidResources { ignoreAssetsPattern 'demo'; noCompress += ['gguf','mp3','dictpack'] }
     packaging { jniLibs.useLegacyPackaging = true; resources.excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA','META-INF/LICENSE*','META-INF/NOTICE*','META-INF/DEPENDENCIES'] }
 }
 dependencies {

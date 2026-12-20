@@ -22,7 +22,7 @@ final class DictionaryPack {
     static boolean bundled(Context c,String code){
         if(!"es".equals(code))return false;
         Boolean cached=includedSpanish;if(cached!=null)return cached;
-        try(InputStream in=c.getAssets().open("dictionary/es.sqlite.gz")){includedSpanish=true;return true;}
+        try(InputStream in=c.getAssets().open("dictionary/es.dictpack")){includedSpanish=true;return true;}
         catch(IOException e){includedSpanish=false;return false;}
     }
     static boolean installed(Context c,String code){return available(code)&&(file(c,code).isFile()||bundled(c,code));}
@@ -31,7 +31,7 @@ final class DictionaryPack {
         File target=file(c,"es");if(target.isFile())return;
         File tmp=File.createTempFile("bundled-es-",".sqlite",c.getFilesDir());
         try{
-            try(InputStream in=new GZIPInputStream(c.getAssets().open("dictionary/es.sqlite.gz"),65536);
+            try(InputStream in=new GZIPInputStream(c.getAssets().open("dictionary/es.dictpack"),65536);
                 FileOutputStream out=new FileOutputStream(tmp)){
                 byte[] buffer=new byte[65536];long total=0;
                 for(int n;(n=in.read(buffer))!=-1;){

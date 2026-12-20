@@ -161,7 +161,7 @@ final class CastLab extends FolioScreen {
         ambienceSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int value,boolean user){ambienceLevel.setText(words("Background volume · ","Volumen del fondo · ")+value+"%");if(user){soundPrefs.edit().putInt(Soundscape.AMBIENCE_VOLUME,value).apply();soundUpdate();}}});
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
-        LinearLayout feedback=r.box(false);feedback.setGravity(Gravity.CENTER_VERTICAL);root.addView(feedback,-1,-2);
+        LinearLayout feedback=r.box(false);feedback.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(feedback,-1,-2);
         pulse=new ActivityPulse(r);feedback.addView(pulse,r.dp(34),r.dp(22));status=r.label("",14,MUTED,true);r.pad(status,4,12);r.flex(feedback,status);
         action=r.chip(words("Play test","Escuchar prueba"),()->{if(active)stop();else if(waitingForModels)stop();else play();});
         action.setTextColor(android.graphics.Color.WHITE);action.setBackground(r.round(ORANGE,14));

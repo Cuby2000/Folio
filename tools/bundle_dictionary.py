@@ -17,7 +17,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGE = "https://kaikki.org/eswiktionary/rawdata.html"
-ASSET = "dictionary/es.sqlite.gz"
+ASSET = "dictionary/es.dictpack"
 NOTICE = "dictionary/es-NOTICE.txt"
 WORDS = ("casa", "agua", "amor", "leer", "hábito")
 MIN_WORDS = 20000
