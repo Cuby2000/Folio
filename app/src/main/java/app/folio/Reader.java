@@ -1560,7 +1560,7 @@ public class Reader extends Activity {
                     if(isDestroyed()||isFinishing()){Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));return;}
                     if(n!=null){
                         screen.update(n.books.getString(id,name),3,"Finding chapters and opening book…",0,0);
-                        openReader();importingBookId=id;n.open(id);
+                        openReader();n.open(id);importingBookId=id;
                         if(!n.loading)finishSingleImport();
                     }else{busy=false;screen.dismiss();importProgress=null;Ui.notifyUser(Ui.s(R.string.ui_saved_to_library));}
                 });
