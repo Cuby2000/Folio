@@ -143,6 +143,7 @@ final class TranslateBook extends FolioScreen {
         if(running || !sourceId.equals(n.id))return;
         String src=source(),dst=target(),existing=versions.get(dst);
         if(src.equals(dst))return;
+        canceled=false;
         int voice=speaker(dst);
         List<String> lines=n.lines;
         if(!n.beginJob("Translating · "+base,()->canceled=true))return;
@@ -192,6 +193,7 @@ final class TranslateBook extends FolioScreen {
             String key=book,problem=error;
             n.main.post(()->{
                 running=false;
+                if(!n.making)return;
                 n.endJob(canceled?"Translation progress saved. Choose the same languages to resume.":problem!=null?problem:"Translation saved in your library.");
                 if(r.isDestroyed()||!isShowing())return;
                 boolean visible=getWindow()!=null&&getWindow().getDecorView().hasWindowFocus();
