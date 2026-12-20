@@ -395,6 +395,7 @@ final class Neural {
         if(track!=null){track.release();track=null;}
     }
     void close(){stop();queue.execute(this::unload);}
+    Future<?> releaseForRemoval(){stop();return queue.submit(this::unload);}
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                Runnable started,WordProgress words,Runnable done,Runnable failed,Runnable warning){
         speakInternal(recording,index,archived,text,next,id,speed,null,null,started,words,done,failed,warning);
