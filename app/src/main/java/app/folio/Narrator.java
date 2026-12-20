@@ -32,7 +32,7 @@ public class Narrator extends Service {
     Voice voice;
     Neural neural;
     Soundscape soundscape;
-    void updateSoundscape(){if(soundscape!=null){String cue=archive!=null&&order!=null&&pos<order.length?archive.scene(order[pos]):null;soundscape.update(lines,pos,playing,cue);}}
+    void updateSoundscape(){if(soundscape!=null){String cue=archive!=null&&order!=null&&pos<order.length?archive.scene(order[pos]):growingBook()?audiobook.recording.scene(pos):null;soundscape.update(lines,pos,playing&&!neural.waiting,cue);}}
     int speaker;
     Runnable previewFinished,voicesUpdated;
     String previewToken;
@@ -64,13 +64,14 @@ public class Narrator extends Service {
     private static final int JOB_NOTIFICATION=7;
     boolean beginJob(String title,Runnable cancel){
         if(making)return false;
-        pause();finishSession();
+        main.removeCallbacks(expire);
         jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;lastJobNotification=0;making=true;
         try{
             getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_processing","Folio background tasks",NotificationManager.IMPORTANCE_LOW));
             startForegroundService(new Intent(this,Narrator.class).setAction("background-job"));
             if(Build.VERSION.SDK_INT>=29)startForeground(JOB_NOTIFICATION,jobNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(JOB_NOTIFICATION,jobNotification());
+            pause();sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);
             jobLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:processing");
             jobLock.setReferenceCounted(false);jobLock.acquire(6*60*60*1000L);
             refresh();return true;
@@ -99,7 +100,7 @@ public class Narrator extends Service {
         jobTitle="";jobStatus="";jobPercent=-1;if(!playing){sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);stopSelf();}refresh();
         if(result!=null&&!result.isEmpty())message(result);
     }
-    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();if(playing)pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
+    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;making=false;if(playing)pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
 
     volatile PhoneAudio capture;
     Recording archive;
@@ -127,6 +128,7 @@ public class Narrator extends Service {
             preferred:SetupRules.narrator(Locale.forLanguageTag(lang));
     }
     void setDefaultSpeaker(int value){
+        if(making){message("Finish or pause generation before changing the default voice.");return;}
         if(value<0)prefs.edit().remove("defaultNaturalVoice").apply();
         else prefs.edit().putInt("defaultNaturalVoice",value).apply();
         if(id!=null&&archive==null&&!prefs.getBoolean("voice.manual."+id,prefs.getBoolean("manualSpeaker."+id,false))){
@@ -480,7 +482,7 @@ public class Narrator extends Service {
         if(playing)speak(); else refresh();
     }
     void speak(){
-        updateSoundscape();
+        if(soundscape!=null)soundscape.stop();
         lock.acquire(300000L);
         if(engine!=null&&!making)engine.setSpeechRate(speed);
         String token="read"+(++revision);
@@ -489,7 +491,7 @@ public class Narrator extends Service {
             AudiobookRender job=audiobook;
             neural.readGrowing(job.recording,lines,pos,()->audiobook==job&&!job.canceled,index->{
                 if(!playing||!("read"+revision).equals(token))return;
-                if(index!=pos){if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){afterSentence=false;timer(0);pause();seek(index);return;}pos=index;start=end=0;checkpoint(false);updateSoundscape();lock.acquire(300000L);}refresh();
+                if(index!=pos){if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){afterSentence=false;timer(0);pause();seek(index);return;}pos=index;start=end=0;checkpoint(false);updateSoundscape();lock.acquire(300000L);}updateSoundscape();refresh();
             },(index,timing,sample)->highlight(token,index,timing,sample),()->listener.onDone(token),()->{if(playing&&("read"+revision).equals(token)){pause();message("Playback reached the end of saved audio. Resume generation to continue.");}});
         }else if(archive==null&&(castEnabled()||speaker>=0)){
             neural.readBook(rec,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
@@ -501,12 +503,12 @@ public class Narrator extends Service {
                     pos=index;start=end=0;checkpoint(false);updateSoundscape();
                     lock.acquire(300000L);
                 }
-                refresh();
+                updateSoundscape();refresh();
             },(index,timing,sample)->highlight(token,index,timing,sample),()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else if(archive!=null || speaker>=0){
             neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
                 archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
-                this::refresh,(index,timing,sample)->highlight(token,pos,timing,sample),()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+                ()->{updateSoundscape();refresh();},(index,timing,sample)->highlight(token,pos,timing,sample),()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else{
             capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
@@ -521,7 +523,7 @@ public class Narrator extends Service {
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
-        public void onStart(String token){}
+        public void onStart(String token){main.post(()->{if(current(token))updateSoundscape();});}
         public void onBeginSynthesis(String token,int hz,int format,int channels){
             PhoneAudio data=capture;
             if(data!=null && data.token.equals(token))data.begin(hz,format,channels);
@@ -571,6 +573,7 @@ public class Narrator extends Service {
         loadCount++;
         update=null;
         if(making)cancelBackgroundJob();
+        audiobook=null;making=false;
         if(jobLock!=null&&jobLock.isHeld())jobLock.release();
         pause();
         finishSession();
