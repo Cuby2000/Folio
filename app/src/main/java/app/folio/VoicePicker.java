@@ -31,6 +31,8 @@ final class VoicePicker extends FolioScreen {
     private TextView previewStatus;
     private int previewSerial;
     private boolean previewLoading;
+    private long previewBegan;
+    private String previewEstimateKey;
 
     private TextView natural,system,use,description,settings;
     private LinearLayout rows;
@@ -328,8 +330,9 @@ final class VoicePicker extends FolioScreen {
         if(deleting)return;
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;int request=++previewSerial;previewLoading=true;icon.type="Pause";icon.invalidate();icon.setContentDescription("Loading preview · tap to cancel");
-        feedback("Preparing voice · "+selection,true);
-        n.main.postDelayed(()->{if(request==previewSerial&&previewLoading&&active!=null)feedback("Still preparing "+selection+" · tap Pause to cancel",true);},12000);
+        previewBegan=android.os.SystemClock.elapsedRealtime();previewEstimateKey="preview.time."+id+"."+(voice==null?"local":"phone");
+        long learned=n.prefs.getLong(previewEstimateKey,-1);feedback("Preparing voice · "+selection+" · "+RemainingTime.format(learned),true);
+        n.main.postDelayed(()->{if(request==previewSerial&&previewLoading&&active!=null)feedback("Still preparing "+selection+" · "+(learned>12000?RemainingTime.format(learned-12000):"Estimating time…")+" · tap Pause to cancel",true);},12000);
         n.previewStarted=()->previewPlaying(request);
         if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
             String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
@@ -360,7 +363,7 @@ final class VoicePicker extends FolioScreen {
         }
     }
     private void feedback(String text,boolean loading){if(previewStatus==null)return;previewStatus.setText(text);previewStatus.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);previewPulse.active(loading);}
-    private void previewPlaying(int request){if(request!=previewSerial||active==null)return;previewLoading=false;active.setContentDescription(Ui.s(R.string.ui_stop_preview));feedback("Playing · "+selection,false);}
+    private void previewPlaying(int request){if(request!=previewSerial||active==null)return;previewLoading=false;long measured=android.os.SystemClock.elapsedRealtime()-previewBegan;long previous=n.prefs.getLong(previewEstimateKey,measured);n.prefs.edit().putLong(previewEstimateKey,(previous*3+measured)/4).apply();active.setContentDescription(Ui.s(R.string.ui_stop_preview));feedback("Playing · "+selection,false);}
     private void previewFailed(String message){stop();feedback(message,false);}
     private void stop(){
         previewSerial++;previewLoading=false;n.previewStarted=null;n.previewError=null;feedback("",false);
@@ -376,11 +379,12 @@ final class VoicePicker extends FolioScreen {
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             int id=selected;
-            downloading=id;percent=0;paint();feedback("Downloading voice · 0%",true);
+            downloading=id;percent=0;paint();feedback("Downloading voice · 0% · Estimating time…",true);
+            RemainingTime eta=new RemainingTime();eta.progress(android.os.SystemClock.elapsedRealtime(),0);
             new Thread(()->{
                 try{
                     VoicePacks.download(r.getNoBackupFilesDir(),id,p->n.main.post(()->{
-                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");feedback("Downloading voice · "+p+"%",true);}
+                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");eta.progress(android.os.SystemClock.elapsedRealtime(),p);feedback("Downloading voice · "+p+"% · "+eta.label(100-p),true);}
                     }));
                     n.main.post(()->{
                         downloading=-1;feedback("",false);

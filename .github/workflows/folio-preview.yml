@@ -78,6 +78,8 @@ jobs:
           java -cp /tmp/folio-sound app.folio.SoundScenesTest
           javac -encoding UTF-8 -cp /tmp/folio-sound -d /tmp/folio-sound app/src/main/java/app/folio/AmbienceTimeline.java tests/AmbienceTimelineTest.java
           java -cp /tmp/folio-sound app.folio.AmbienceTimelineTest
+          javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/RemainingTime.java tests/RemainingTimeTest.java
+          java -cp /tmp/folio-sound app.folio.RemainingTimeTest
       - name: Test Qwen audio buffering
         run: |
           mkdir -p /tmp/folio-qwen-buffer
@@ -86,7 +88,7 @@ jobs:
       - name: Test disk-backed Qwen audiobook job
         run: |
           mkdir -p /tmp/folio-qwen-job
-          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java app/src/main/java/app/folio/GenerationCoverage.java tests/QwenJobTest.java
+          javac -encoding UTF-8 -d /tmp/folio-qwen-job app/src/main/java/app/folio/Recording.java app/src/main/java/app/folio/WordTiming.java app/src/main/java/app/folio/Cast.java app/src/main/java/app/folio/QwenJob.java app/src/main/java/app/folio/RemainingTime.java app/src/main/java/app/folio/GenerationCoverage.java tests/QwenJobTest.java
           java -cp /tmp/folio-qwen-job app.folio.QwenJobTest
       - name: Test playback during slow audio encoding
         run: |

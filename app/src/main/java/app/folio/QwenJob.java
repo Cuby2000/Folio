@@ -12,7 +12,10 @@ final class QwenJob {
     volatile boolean canceled;
     volatile int completed;
     volatile int processing=-1;
-    volatile long bytes;
+    volatile long bytes,storedBytes;
+    final RemainingTime eta=new RemainingTime();
+    volatile int remainingWork=-1;
+    String estimate(){return canceled?"Stopping…":remainingWork==0?"Finishing…":eta.label(remainingWork<0?recording.total-completed:remainingWork);}
     QwenJob(Recording recording,List<List<Cast.Part>> parts,int from){
         this.recording=recording;this.parts=parts;
         this.from=Math.max(0,Math.min(recording.total-1,from));

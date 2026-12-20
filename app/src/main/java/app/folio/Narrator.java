@@ -360,7 +360,7 @@ public class Narrator extends Service {
     String renderStatus(){
         QwenJob job=renderJob;
         if(job==null)return lastRenderStatus;
-        return (job.canceled?"Stopping after this sentence · ":"Generating · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved";
+        return (job.canceled?"Stopping after this sentence · ":"Generating · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved · "+Reader.mb(job.storedBytes)+" · "+job.estimate();
     }
     void promoteForeground(){
         if(Build.VERSION.SDK_INT>=29){
@@ -390,13 +390,19 @@ public class Narrator extends Service {
         new Thread(()->{
             String failure=null;
             try{
-                job.scan();main.post(()->renderProgress(job));
+                job.scan();job.storedBytes=rec.bytes(rec.indices());
+                boolean[] work=new boolean[rec.total];int pending=0;
+                for(int i=0;i<rec.total;i++)if(!rec.part(i).isFile()||rec.compressedFrames(rec.part(i))<0||(QwenAlignment.installed(this)&&!rec.timings(i).isFile())){work[i]=true;pending++;}
+                job.remainingWork=pending;main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
                     if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
                         job.processing=index;main.post(()->{if(renderJob==job)renderProgress(job);});
+                        long before=SystemClock.elapsedRealtime(),oldSize=rec.part(index).length();
                         neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
+                        job.eta.sample(SystemClock.elapsedRealtime()-before,1);job.storedBytes=Math.max(0,job.storedBytes+rec.part(index).length()-oldSize);
                     }
+                    if(work[index])job.remainingWork=Math.max(0,job.remainingWork-1);
                     job.mark(index);job.processing=-1;main.post(()->renderProgress(job));
                 }
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
@@ -426,7 +432,7 @@ public class Narrator extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle((job.canceled?"Stopping":"Generating audiobook")+" · "+percent+"%")
-            .setContentText(detail).setSubText(job.recording.title)
+            .setContentText(detail+" · "+job.estimate()).setSubText(job.recording.title)
             .setStyle(new Notification.DecoratedCustomViewStyle())
             .setCustomBigContentView(GenerationNotification.expanded(this,job,open,sameEdition))
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)

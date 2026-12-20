@@ -20,7 +20,7 @@ final class GenerationNotification {
         view.setProgressBar(R.id.generation_bar,Math.max(1,total),done,false);
         view.setImageViewBitmap(R.id.generation_map,bitmap(c,total,pos,job.processing));
         view.setTextViewText(R.id.generation_times,Ui.t("Audio saved")+"  "+AudioTimeline.clock(c.millis[c.millis.length-1])+(sameEdition?"    ·    "+Ui.t("Ready from here")+"  "+AudioTimeline.clock(ready):""));
-        view.setTextViewText(R.id.generation_activity,job.canceled?Ui.t("Stopping…"):job.processing>=0?Ui.t("Processing sentence")+" "+(job.processing+1)+" / "+total:Ui.t("Checking saved audio…"));
+        view.setTextViewText(R.id.generation_activity,job.canceled?Ui.t("Stopping…"):job.processing>=0?Ui.t("Processing sentence")+" "+(job.processing+1)+" / "+total+" · "+job.estimate():Ui.t("Checking saved audio…")+" · "+job.estimate());
         view.setOnClickPendingIntent(R.id.generation_content,open);
         return view;
     }

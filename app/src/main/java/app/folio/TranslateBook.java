@@ -157,11 +157,12 @@ final class TranslateBook extends FolioScreen {
                     TranslatorOptions settings=new TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build();
                     File log=new File(r.getFilesDir(),"translation-"+sourceId+"-"+src+"-"+dst+"-"+n.layout);
                     String result;
+                    RemainingTime eta=new RemainingTime();
                     try(Translator translator=Translation.getClient(settings)){
                         await(translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()),600);
                         result=TranslationJob.run(log,lines,
-                            text->await(translator.translate(text),90),
-                            ()->canceled,i->update(Ui.s(R.string.ui_translating_sentence)+i+Ui.s(R.string.ui_of)+lines.size(),(int)(i*100L/lines.size())));
+                            text->{long started=SystemClock.elapsedRealtime();String translated=await(translator.translate(text),90);eta.sample(SystemClock.elapsedRealtime()-started,1);return translated;},
+                            ()->canceled,i->update(Ui.s(R.string.ui_translating_sentence)+i+Ui.s(R.string.ui_of)+lines.size()+" · "+eta.label(lines.size()-i),(int)(i*100L/lines.size())));
                     }
                     if(canceled)throw new CancellationException();
                     book=Documents.save(r,base+" · "+language(dst),result);
@@ -173,9 +174,10 @@ final class TranslateBook extends FolioScreen {
                 if(play && !canceled){
                     if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
                         update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
+                        RemainingTime downloadEta=new RemainingTime();downloadEta.progress(SystemClock.elapsedRealtime(),0);
                         VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
                             if(canceled)throw new CancellationException();
-                            update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"%",p);
+                            downloadEta.progress(SystemClock.elapsedRealtime(),p);update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"% · "+downloadEta.label(100-p),p);
                         });
                     }
                     android.content.SharedPreferences.Editor edit=n.prefs.edit().putInt("speaker."+book,voice).putBoolean("voice.manual."+book,true);
