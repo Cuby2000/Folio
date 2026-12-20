@@ -46,7 +46,9 @@ final class HomeScreen extends LinearLayout {
         space(content,12);
         content.addView(r.actionButton(tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),r::voices,true),-1,-2);
         space(content,12);
-        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
+        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::voiceDemoMenu,false),-1,-2);
+        space(content,12);
+        content.addView(r.actionButton(tr("Vocabulary","Vocabulario","Vocabular","Vocabulaire"),r::vocabulary,false),-1,-2);
         space(content,12);
         LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
         downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
