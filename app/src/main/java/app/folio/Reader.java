@@ -1377,6 +1377,7 @@ public class Reader extends Activity {
         if(n==null||n.loading||n.making||n.choosing||isFinishing())return;
         castLab=new CastLab(this,n,lang);castLab.show();
     }
+    void multilingualDemo(){String[] labels=Arrays.stream(Director.LANGUAGES).map(lang->Locale.forLanguageTag(lang).getDisplayLanguage(Locale.forLanguageTag(lang))).toArray(String[]::new);new FolioSheet.Builder(this).setTitle("Ultra Natural Voices · demo language").setItems(labels,(dialog,i)->testCast(Director.LANGUAGES[i])).setNegativeButton("Cancel",null).show();}
     void castMenu(){
         if(n==null||n.id==null||n.loading||n.making)return;
         if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
@@ -1403,7 +1404,7 @@ public class Reader extends Activity {
             "Ultra Natural · Multiple voices"+(n.studio()&&!n.studioSingle()?" ✓":"")+"\nAssign and preview a voice for each character · "+availability,
             "Ultra Natural · Single narrator"+(n.studioSingle()?" ✓":"")+"\nChoose one voice for the whole book",
             "Voice library\nBrowse Ultra Natural, standard and device voices",
-            "Voice demo\nTry Spanish or English character voices",
+            "Voice demo\nTry character voices in ten languages",
             "Audiobook settings\nGeneration, saved audio and word timing"
         };
         new FolioSheet.Builder(this).setTitle(Ui.t("Voices · ")+current)
@@ -1416,7 +1417,7 @@ public class Reader extends Activity {
                     }
                     chooseQwenMode(single,()->{if(!isDestroyed())characterVoices();});
                 }else if(i==2)voices();
-                else if(i==3)castMenu();
+                else if(i==3)multilingualDemo();
                 else qwenBookMenu();
             }).setNegativeButton(Ui.t("Close"),null).show();
     }
@@ -1458,6 +1459,7 @@ public class Reader extends Activity {
     void chooseQwenMode(boolean single){chooseQwenMode(single,null);}
     void chooseQwenMode(boolean single,Runnable ready){
         if(n==null||n.id==null||n.loading||n.making||n.archive!=null||n.castDownloading)return;
+        if(!Director.supports(n.studioLanguage())){n.message("Ultra Natural Voices supports "+Director.languageList()+". Choose a compatible book edition or standard voice.");return;}
         final Narrator target=n;final String book=n.id;
         if(target.rendering()&&(!target.studio()||target.studioSingle()!=single)){target.message("Stop generation before changing narration modes. Saved audio is kept.");return;}
         if(Studio.installed(this)){target.useStudio(true,single);if(ready!=null)ready.run();else target.message(target.studioLabel()+" selected. Play or generate the full audiobook.");return;}

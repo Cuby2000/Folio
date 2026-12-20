@@ -34,7 +34,8 @@ final class CastLab extends FolioScreen {
     private TextView emotion,intensity,download;
     private int mood=0,level=72;
     private boolean installing;
-    private boolean directed(){return "es".equals(lang)&&!previous&&studio.isChecked();}
+    private boolean multilingualOnly(){return !"es".equals(lang)&&!"en".equals(lang);}
+    private boolean directed(){return Director.supports(lang)&&(multilingualOnly()||!previous&&studio.isChecked());}
     private void installStudio(){
         if(installing)return;
         if(Studio.installed(r)){studio.setChecked(!studio.isChecked());return;}
@@ -99,6 +100,7 @@ final class CastLab extends FolioScreen {
         LinearLayout langs=r.box(false);root.addView(langs,-1,-2);
         english=r.chip("English",()->choose("en"));spanish=r.chip("Español",()->choose("es"));
         r.flex(langs,english);r.flex(langs,spanish);
+        r.flex(langs,r.chip("More languages",()->{String[] names=Arrays.stream(Director.LANGUAGES).map(Director::languageName).toArray(String[]::new);new FolioSheet.Builder(r).setTitle("Demo language").setItems(names,(dialog,i)->choose(Director.LANGUAGES[i])).show();}));
         ScrollView scroll=new ScrollView(r);LinearLayout contents=r.box(true);scroll.addView(contents);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         engineLabel=r.label("",13,MUTED,true);r.pad(engineLabel,3,12);contents.addView(engineLabel);
@@ -128,7 +130,7 @@ final class CastLab extends FolioScreen {
             public void onStartTrackingTouch(SeekBar v){stop();}
             public void onStopTrackingTouch(SeekBar v){}
         });
-        studioPanel.addView(r.chip("La puerta está abierta. · Prueba",()->input.setText("La puerta está abierta.")));
+        studioPanel.addView(r.chip("Language sample",()->input.setText(Director.sample(lang))));
         studioPanel.addView(r.chip("Usar en el libro actual",()->{
             if(n.id==null||n.making||n.archive!=null||previous){status.setText("Abre un libro editable y desactiva la comparación.");return;}
             stop();n.useStudio(directed());status.setText(directed()?"Libro · Qwen automático":"Libro · reparto compacto");
@@ -190,7 +192,7 @@ final class CastLab extends FolioScreen {
         if(closed||input==null)return;
         stop();lang=language;
         lola.setVisibility(!previous&&"es".equals(lang)?View.VISIBLE:View.GONE);
-        input.setText("es".equals(lang)?Cast.ES_TEXT:Cast.EN_TEXT);
+        input.setText(Director.sample(lang));
         input.setSelection(0);
         for(TextView t:new TextView[]{english,spanish}){
             boolean on=t==("es".equals(lang)?spanish:english);
@@ -207,19 +209,19 @@ final class CastLab extends FolioScreen {
         if(closed||engineLabel==null)return;
         if(pulse!=null)pulse.active(installing||waitingForModels||active&&n.neural.waiting);
         boolean installed=models();
-        studioPanel.setVisibility("es".equals(lang)?View.VISIBLE:View.GONE);
+        studioPanel.setVisibility(Director.supports(lang)?View.VISIBLE:View.GONE);
         boolean ready=Studio.installed(r);
         studio.setVisibility(ready?View.VISIBLE:View.GONE);
-        studio.setEnabled(!previous);
+        studio.setEnabled(!previous&&!multilingualOnly());
         if(!installing)download.setText(ready?(studio.isChecked()?"Cambiar a voces compactas":"Cambiar a Qwen"):Studio.bundled(r)?words("Use included Qwen · offline","Usar Qwen incluido · sin conexión"):words("Download Qwen · 1.57 GB","Descargar Qwen · 1,57 GB"));
-        download.setEnabled(!previous&&!installing);
+        download.setEnabled((!previous||multilingualOnly())&&!installing&&(!multilingualOnly()||!ready));
         emotion.setText("Emoción · "+Director.LABELS[mood]);
         emotion.setEnabled(directed());
         intensity.setText("Intensidad Qwen · "+level+"%");
         lola.setVisibility(!previous&&!directed()&&"es".equals(lang)?View.VISIBLE:View.GONE);
         engineLabel.setText((previous?words("Previous · ","Anterior · "):words("Contextual · ","Contextual · "))+(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
             words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas")));
-        if(directed())engineLabel.setText("Qwen · español · "+Director.LABELS[mood]+" · "+level+"%");
+        if(directed())engineLabel.setText("Ultra Natural · "+Director.languageName(lang)+" · "+(ready?"Ready":"Prepare model first"));
         if(!active&&action!=null)action.setText(waitingForModels?words("Cancel auto-play","Cancelar reproducción automática"):
             installed?words("Play test","Escuchar prueba"):words("Download natural voices & play","Descargar voces naturales y escuchar"));
     }
@@ -231,7 +233,7 @@ final class CastLab extends FolioScreen {
         // and free-form demo text retain their normal sentence boundaries.
         List<String> lines=text.equals(Cast.ES_TEXT)||text.equals(Cast.EN_TEXT)?
             Arrays.asList(text.split("\\n\\n")):Passages.split(text);
-        List<List<Cast.Part>> plan=Cast.plan(lines,lang,pocket());
+        List<List<Cast.Part>> plan=directed()?Director.multilingualCast(lines,lang,false):Cast.plan(lines,lang,pocket());
         if(directed())Director.plan(plan,mood,level);
         for(List<Cast.Part> line:plan)all.addAll(line);
         return all;
@@ -263,6 +265,7 @@ final class CastLab extends FolioScreen {
     }
     private void playParts(){
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
+        if(directed()&&!Studio.installed(r)){installStudio();return;}
         if(!directed()&&!models()){
             long bytes=0;
             for(int id:Cast.packs(lang,pocket()))if(!VoicePacks.installed(r.getNoBackupFilesDir(),id))bytes+=VoicePacks.size(id);
@@ -288,7 +291,7 @@ final class CastLab extends FolioScreen {
         updateEngine();
         int request=++serial;
         status.setText(words("Preparing voice sample…","Preparando muestra de voz…"));pulse.active(true);action.setText(words("Loading · Stop","Cargando · Detener"));
-        n.neural.demo(parts,previous,index->{
+        n.neural.demo(parts,previous&&!directed(),index->{
             if(closed||!active||request!=serial)return;
             boolean buffering=n.neural.waiting;pulse.active(buffering);action.setText(buffering?words("Loading · Stop","Cargando · Detener"):words("Stop test","Detener prueba"));cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);

@@ -30,6 +30,7 @@ final class Cast {
     static final class Part {
         final String text,character,context;
         String direction;
+        String language="es";
         final int voice;
         final float pace,pitch;
         Part(String text,String character,int voice,float pace,float pitch){

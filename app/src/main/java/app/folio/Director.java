@@ -33,8 +33,51 @@ final class Director {
     private static final String[] VOICES={"serena","vivian","sohee","ono_anna","vivian","eric","ryan","aiden","uncle_fu","dylan"};
     static String speaker(int id){return id==230?"vivian":VOICES[id-210];}
     static final int[] selectable={210,211,212,213,215,216,217,218,219};
+    static final String[] LANGUAGES={"en","es","de","fr","it","pt","ru","zh","ja","ko"};
+    static String code(String language){return language==null?"":Locale.forLanguageTag(language.replace('_','-')).getLanguage();}
+    static boolean supports(String language){return Arrays.asList(LANGUAGES).contains(code(language));}
+    static String languageName(String language){return Locale.forLanguageTag(code(language)).getDisplayLanguage(Locale.ENGLISH);}
+    static String languageList(){List<String> names=new ArrayList<>();for(String lang:LANGUAGES)names.add(languageName(lang));return String.join(" · ",names);}
+    static int narrator(String language){
+        switch(code(language)){case "es":return 210;case "zh":return 211;case "ja":return 213;case "ko":return 212;default:return 216;}
+    }
+    static List<List<Cast.Part>> multilingualCast(List<String> lines,String language,boolean single){
+        String lang=code(language);
+        if(!supports(lang))throw new IllegalArgumentException("Unsupported Ultra Natural language");
+        if(single){
+            List<List<Cast.Part>> result=new ArrayList<>();
+            for(String line:lines){Cast.Part p=new Cast.Part(line,"Narrator",narrator(lang),1f,1f);p.language=lang;result.add(Collections.singletonList(p));}
+            return result;
+        }
+        List<List<Cast.Part>> result=Cast.plan(lines,lang,false);
+        for(int i=0;i<result.size();i++){
+            List<Cast.Part> parts=new ArrayList<>();
+            for(Cast.Part p:result.get(i)){
+                int voice=p.voice>=200&&p.voice<210?p.voice+10:p.voice;
+                if(!"es".equals(lang)&&"Narrator".equals(p.character))voice=narrator(lang);
+                Cast.Part out=withVoice(p,voice);out.language=lang;parts.add(out);
+            }
+            result.set(i,parts);
+        }
+        return result;
+    }
+    static String sample(String language){
+        switch(code(language)){
+            case "es":return Cast.ES_TEXT;
+            case "en":return Cast.EN_TEXT;
+            case "de":return "Der Regen fiel leise auf das Dach. Was für ein schöner Abend!";
+            case "fr":return "La pluie tombait doucement sur le toit. Quelle belle soirée !";
+            case "it":return "La pioggia cadeva dolcemente sul tetto. Che bella serata!";
+            case "pt":return "A chuva caía suavemente no telhado. Que noite bonita!";
+            case "ru":return "Дождь тихо стучал по крыше. Какой прекрасный вечер!";
+            case "zh":return "雨轻轻地落在屋顶上。多么美好的夜晚！";
+            case "ja":return "雨が静かに屋根を打っていた。なんて素敵な夜でしょう。";
+            case "ko":return "비가 지붕 위에 조용히 내리고 있었다. 정말 아름다운 밤이야!";
+            default:return Cast.EN_TEXT;
+        }
+    }
     static String displayVoice(int id){String name=speaker(id);return name.substring(0,1).toUpperCase(Locale.ROOT)+name.substring(1).replace('_',' ');}
-    static Cast.Part withVoice(Cast.Part part,int voice){Cast.Part copy=new Cast.Part(part.text,part.character,voice,part.pace,part.pitch,part.context);copy.direction=part.direction;return copy;}
+    static Cast.Part withVoice(Cast.Part part,int voice){Cast.Part copy=new Cast.Part(part.text,part.character,voice,part.pace,part.pitch,part.context);copy.direction=part.direction;copy.language=part.language;return copy;}
     static void applyVoices(List<List<Cast.Part>> plan,Map<String,Integer> choices){for(int i=0;i<plan.size();i++){List<Cast.Part> row=plan.get(i);ArrayList<Cast.Part> updated=new ArrayList<>(row.size());for(Cast.Part part:row){Integer voice=choices.get(part.character);updated.add(voice==null?part:withVoice(part,voice));}plan.set(i,updated);}}
     static List<List<Cast.Part>> singleNarrator(List<String> lines){
         List<List<Cast.Part>> result=new ArrayList<>();
@@ -80,6 +123,10 @@ final class Director {
                 Matcher focus=FOCUS.matcher(part.text);
                 int level=manual>0?strength:Math.min(100,Math.round(strength*weights[first]*(part.text.contains("!")?1.25f:1)));
                 part.direction=instruction(manual>0?manual:first,manual>0||weights[second]<.3f?0:second,level,personality,focus.find()?focus.group():"");
+                if(!"es".equals(part.language)){
+                    if(manual==0)part.direction="Speak natural "+languageName(part.language)+". Use the meaning of the text to choose appropriate emotion, conversational rhythm, clear pronunciation and natural pauses.";
+                    else part.direction=part.direction.replace("Speak natural Spanish.","Speak natural "+languageName(part.language)+".");
+                }
                 previous=part.text.toLowerCase(Locale.ROOT);
             }
         }

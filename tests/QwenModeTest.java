@@ -12,6 +12,19 @@ public final class QwenModeTest {
             check(part.text.equals(lines.get(i))&&part.character.equals("Narrator")&&part.voice==210&&part.direction!=null);
         }
         check(Director.speaker(single.get(0).get(0).voice).equals(Director.speaker(single.get(1).get(0).voice)));
-        System.out.println("Qwen single narrator mode passed");
+        for(String lang:Director.LANGUAGES){
+            check(Director.supports(lang));
+            for(boolean one:new boolean[]{true,false}){
+                List<List<Cast.Part>> plan=Director.multilingualCast(Arrays.asList(Director.sample(lang)),lang,one);
+                Director.plan(plan,0,72);
+                for(List<Cast.Part> row:plan)for(Cast.Part p:row){
+                    check(p.language.equals(lang)&&p.voice>=210&&p.voice<=219&&p.direction!=null);
+                    check(p.direction.startsWith("Speak natural "+Director.languageName(lang)));
+                    check(Director.withVoice(p,216).language.equals(lang));
+                }
+            }
+        }
+        check(!Director.supports("ar")&&!Director.supports("ro")&&Director.supports("pt-BR"));
+        System.out.println("Qwen multilingual modes passed");
     }
 }

@@ -19,7 +19,7 @@ final class Studio {
     private static long chunkSize(int index){return Math.min(CHUNK,SIZE-(long)index*CHUNK);}
     private static final String URL_MODEL="https://huggingface.co/sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/resolve/main/Qwen3-TTS-12Hz-1.7B-CustomVoice-Q5_K.gguf";
     private static volatile boolean loaded;
-    private static native float[] render(String path,String text,String voice,String style,int seed);
+    private static native float[] render(String path,String text,String voice,String style,String language,int seed);
     private static native void release();
     private static native void cancel();
     static void stop(){if(loaded)cancel();}
@@ -122,9 +122,10 @@ final class Studio {
     static Recording.Clip generate(Context c,Cast.Part p,float speed)throws IOException{
         if(!installed(c))throw new IOException("Download Qwen first");
         if(!loaded){System.loadLibrary("director");loaded=true;}
-        String text=SpanishSpeech.prepare(p.text);
+        if(!Director.supports(p.language))throw new IOException("Unsupported Ultra Natural language: "+p.language);
+        String text="es".equals(p.language)?SpanishSpeech.prepare(p.text):p.text;
         String style=p.direction+(speed<.95f?" Speak slowly.":speed>1.05f?" Speak briskly.":"");
-        float[] raw=render(file(c).getPath(),text,Director.speaker(p.voice),style,Director.seed(text));
+        float[] raw=render(file(c).getPath(),text,Director.speaker(p.voice),style,p.language,Director.seed(text));
         if(raw==null||raw.length==0)throw new IOException("Qwen synthesis failed");
         return new Recording.Clip(SpanishSpeech.transparent(raw),24000);
     }

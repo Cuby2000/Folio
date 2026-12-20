@@ -81,15 +81,18 @@ public class Narrator extends Service {
     private List<String> plannedLines;
     private List<List<Cast.Part>> castParts;
     boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
-    boolean studio(){return castEnabled()&&"es".equals(castLang())&&prefs.getBoolean("qwen."+id,false);}
+    String studioLanguage(){String known=Director.code(language(id));return known.isEmpty()?Director.code(prefs.getString("cast.lang."+id,Ui.preferred().getLanguage())):known;}
+    boolean studio(){return castEnabled()&&Director.supports(studioLanguage())&&prefs.getBoolean("qwen."+id,false);}
     boolean studioSingle(){return studio()&&prefs.getBoolean("qwen.single."+id,false);}
     String studioLabel(){return studioSingle()?VoiceStorage.NAME+" · Narrator":VoiceStorage.NAME+" · Characters";}
     void useStudio(boolean on){useStudio(on,false);}
     void useStudio(boolean on,boolean single){
         if(id==null||archive!=null||making)return;
+        String lang=studioLanguage();
+        if(on&&!Director.supports(lang)){message("Ultra Natural Voices does not support this language.");return;}
         if(on&&studio()&&studioSingle()==single)return;
         pause();
-        prefs.edit().putBoolean("cast.on."+id,true).putString("cast.lang."+id,"es")
+        prefs.edit().putBoolean("cast.on."+id,on||"es".equals(lang)||"en".equals(lang)).putString("cast.lang."+id,on?lang:"es".equals(lang)?"es":"en")
             .putBoolean("qwen."+id,on).putBoolean("qwen.single."+id,on&&single).apply();
         plannedLines=null;refresh();
     }
@@ -104,8 +107,8 @@ public class Narrator extends Service {
         pause();prefs.edit().putString(voiceAssignmentKey(),json.toString()).apply();plannedLines=null;refresh();
     }
     List<List<Cast.Part>> castPlan(){
-        String lang=castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studioSingle()?Director.singleNarrator(lines):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.applyVoices(castParts,assignedVoices());Director.plan(castParts,0,72);}plannedLang=lang;plannedLines=lines;}
+        String lang=studio()?studioLanguage():castLang();
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.applyVoices(castParts,assignedVoices());Director.plan(castParts,0,72);}plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
@@ -153,7 +156,7 @@ public class Narrator extends Service {
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
             name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
-        if(studio()){name=studioSingle()?"Single narrator · Qwen ES v1":"Character cast · Qwen ES v1";Map<String,Integer> choices=assignedVoices();if(!choices.isEmpty())name+=" · custom "+UUID.nameUUIDFromBytes(choices.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        if(studio()){String version="es".equals(studioLanguage())?"Qwen ES v1":"Qwen "+studioLanguage().toUpperCase(java.util.Locale.ROOT)+" v1";name=(studioSingle()?"Single narrator · ":"Character cast · ")+version;Map<String,Integer> choices=assignedVoices();if(!choices.isEmpty())name+=" · custom "+UUID.nameUUIDFromBytes(choices.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){

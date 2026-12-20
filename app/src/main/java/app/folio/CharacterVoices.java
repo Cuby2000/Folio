@@ -97,7 +97,7 @@ final class CharacterVoices extends FolioScreen {
         previewing=true;playingCharacter=part.character;playingVoice=part.voice;int request=++serial;long began=android.os.SystemClock.elapsedRealtime();String estimateKey="preview.ultra."+part.voice;long learned=n.prefs.getLong(estimateKey,-1);sampleFeedback("Preparing sample · "+part.character+" · "+Director.displayVoice(part.voice)+" · "+RemainingTime.format(learned),true);render();
         n.main.postDelayed(()->{if(previewing&&sampleLoading&&request==serial)sampleFeedback("Still preparing voice · tap Stop to cancel",true);},12000);
         String sample=part.text.length()>180?part.text.substring(0,180):part.text;
-        Cast.Part shortPart=new Cast.Part(sample,part.character,part.voice,1f,1f,part.context);shortPart.direction=part.direction;
+        Cast.Part shortPart=new Cast.Part(sample,part.character,part.voice,1f,1f,part.context);shortPart.direction=part.direction;shortPart.language=part.language;
         n.neural.demo(Collections.singletonList(shortPart),false,i->{if(previewing&&request==serial){long measured=android.os.SystemClock.elapsedRealtime()-began;n.prefs.edit().putLong(estimateKey,learned<0?measured:(learned*3+measured)/4).apply();sampleFeedback("Playing · "+part.character,false);render();}},()->{if(request==serial)stopPreview();},()->{if(request==serial){stopPreview();sampleFeedback("Voice preview failed · try again",false);}});
     }
     void stopPreview(){serial++;if(previewing){previewing=false;playingCharacter="";playingVoice=-1;n.neural.stop();n.audio.abandonAudioFocusRequest(n.focus);}if(status!=null&&previewPulse!=null)sampleFeedback("",false);if(!closed&&list!=null)render();}

@@ -24,7 +24,7 @@ extern "C" JNIEXPORT void JNICALL Java_app_folio_Studio_cancel(JNIEnv*,jclass) {
     ++epoch;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_app_folio_Studio_render(
-        JNIEnv *env,jclass,jstring path,jstring text,jstring voice,jstring style,jint seed) {
+        JNIEnv *env,jclass,jstring path,jstring text,jstring voice,jstring style,jstring language,jint seed) {
     Audio audio{epoch.load(),{}};
     if(!model) {
         speech_load_params *params=nullptr;
@@ -41,8 +41,9 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_app_folio_Studio_render(
     const char *words=env->GetStringUTFChars(text,nullptr);
     const char *speaker=env->GetStringUTFChars(voice,nullptr);
     const char *instructions=env->GetStringUTFChars(style,nullptr);
+    const char *lang=env->GetStringUTFChars(language,nullptr);
     bool ok=speech_request_set_text(r,words)==SPEECH_OK &&
-        speech_request_set_string(r,SPEECH_OPT_LANGUAGE,"es")==SPEECH_OK &&
+        speech_request_set_string(r,SPEECH_OPT_LANGUAGE,lang)==SPEECH_OK &&
         speech_request_set_string(r,SPEECH_OPT_VOICE,speaker)==SPEECH_OK &&
         speech_request_set_string(r,SPEECH_OPT_INSTRUCTIONS,instructions)==SPEECH_OK &&
         speech_request_set_int(r,SPEECH_OPT_SEED,seed)==SPEECH_OK &&
@@ -51,6 +52,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_app_folio_Studio_render(
     env->ReleaseStringUTFChars(text,words);
     env->ReleaseStringUTFChars(voice,speaker);
     env->ReleaseStringUTFChars(style,instructions);
+    env->ReleaseStringUTFChars(language,lang);
     if(!ok || audio.samples.empty()) return nullptr;
     auto result=env->NewFloatArray(audio.samples.size());
     if(result) env->SetFloatArrayRegion(result,0,audio.samples.size(),audio.samples.data());
