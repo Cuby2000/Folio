@@ -12,7 +12,11 @@ final class Studio {
     private static final String SHA="c75ace85fa79a897d2b0f6fa05aa9e5ffd6abb869e556f7cf66b35cf87ad12f1";
     private static final long LEGACY_SIZE=1823619584L;
     private static final String LEGACY_SHA="c4f49f4a1d2e15f5649a1e2f6af95e359f97088313a0c832a9d894f9aac44c51";
-    private static final String ASSET="studio/qwen.gguf";
+    private static final int CHUNK=64*1024*1024;
+    private static final int CHUNKS=(int)((SIZE+CHUNK-1)/CHUNK);
+    private static volatile Boolean bundledModel;
+    private static String asset(int index){return String.format(java.util.Locale.ROOT,"studio/qwen-%03d.gguf",index);}
+    private static long chunkSize(int index){return Math.min(CHUNK,SIZE-(long)index*CHUNK);}
     private static final String URL_MODEL="https://huggingface.co/sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/resolve/main/Qwen3-TTS-12Hz-1.7B-CustomVoice-Q5_K.gguf";
     private static volatile boolean loaded;
     private static native float[] render(String path,String text,String voice,String style,int seed);
@@ -25,8 +29,37 @@ final class Studio {
     private static File file(Context c){return legacy(c).length()==LEGACY_SIZE?legacy(c):target(c);}
     static boolean installed(Context c){return legacy(c).length()==LEGACY_SIZE||target(c).length()==SIZE;}
     static boolean bundled(Context c){
-        try(android.content.res.AssetFileDescriptor afd=c.getAssets().openFd(ASSET)){return afd.getLength()==SIZE;}
-        catch(IOException e){return false;}
+        Boolean known=bundledModel;if(known!=null)return known;
+        for(int i=0;i<CHUNKS;i++){
+            try(android.content.res.AssetFileDescriptor afd=c.getAssets().openFd(asset(i))){
+                if(afd.getLength()!=chunkSize(i)){bundledModel=false;return false;}
+            }catch(IOException e){bundledModel=false;return false;}
+        }
+        bundledModel=true;return true;
+    }
+    private static InputStream bundledStream(Context c){
+        return new InputStream(){
+            int index=0;InputStream current;
+            private boolean advance()throws IOException{
+                if(current!=null){current.close();current=null;}
+                if(index>=CHUNKS)return false;
+                current=c.getAssets().open(asset(index++),android.content.res.AssetManager.ACCESS_STREAMING);
+                return true;
+            }
+            @Override public int read(byte[] b,int off,int len)throws IOException{
+                if(len==0)return 0;
+                if(current==null&&!advance())return -1;
+                while(true){
+                    int n=current.read(b,off,len);
+                    if(n>=0)return n;
+                    if(!advance())return -1;
+                }
+            }
+            @Override public int read()throws IOException{
+                byte[] b=new byte[1];return read(b,0,1)<0?-1:b[0]&255;
+            }
+            @Override public void close()throws IOException{index=CHUNKS;if(current!=null){current.close();current=null;}}
+        };
     }
     private static void copyVerified(InputStream in,File tmp,IntConsumer progress)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
@@ -49,7 +82,7 @@ final class Studio {
         if(target.getParentFile().getUsableSpace()<SIZE+150000000L)throw new IOException("Free at least 1.8 GB for Qwen preparation");
         try{
             if(bundled(c)){
-                try(InputStream in=c.getAssets().open(ASSET,android.content.res.AssetManager.ACCESS_STREAMING)){
+                try(InputStream in=bundledStream(c)){
                     copyVerified(in,tmp,progress);
                 }
             }else{

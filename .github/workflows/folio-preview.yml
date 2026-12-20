@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/folio-preview.yml'
       - 'app/**'
+      - 'gradle.properties'
       - 'tools/voices.py'
       - 'tools/bundle_qwen.py'
   workflow_dispatch:
@@ -117,7 +118,10 @@ jobs:
       - name: Bundle verified offline Qwen voice model
         run: python3 tools/bundle_qwen.py
       - name: Compile preview APK
-        run: gradle --no-daemon -PfolioPreview :app:assembleDebug
+        run: |
+          free -h
+          df -h .
+          gradle --no-daemon --max-workers=1 -PfolioPreview :app:assembleDebug --stacktrace
       - name: Verify package and signature
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
