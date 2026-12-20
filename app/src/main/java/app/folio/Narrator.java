@@ -37,6 +37,45 @@ public class Narrator extends Service {
     Runnable previewFinished,voicesUpdated;
     String previewToken;
     boolean choosing,making,warned;
+    String jobTitle="",jobStatus="";
+    int jobPercent=-1;
+    private Runnable jobCancel;
+    private PowerManager.WakeLock jobLock;
+    private long lastJobNotification;
+    private static final int JOB_NOTIFICATION=7;
+    boolean beginJob(String title,Runnable cancel){
+        if(making)return false;
+        pause();finishSession();
+        jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;making=true;
+        try{
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_processing","Folio background tasks",NotificationManager.IMPORTANCE_LOW));
+            startForegroundService(new Intent(this,Narrator.class).setAction("background-job"));
+            if(Build.VERSION.SDK_INT>=29)startForeground(JOB_NOTIFICATION,jobNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(JOB_NOTIFICATION,jobNotification());
+            jobLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:processing");
+            jobLock.setReferenceCounted(false);jobLock.acquire(6*60*60*1000L);
+            refresh();return true;
+        }catch(RuntimeException e){endJob("Could not start background task. Open Folio and retry.");return false;}
+    }
+    private Notification jobNotification(){
+        PendingIntent open=PendingIntent.getActivity(this,7,new Intent(this,Reader.class).setAction("app.folio.PROCESSING").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,"folio_processing").setSmallIcon(R.drawable.notification_folio).setContentTitle(jobTitle).setContentText(jobStatus).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).setProgress(100,Math.max(0,jobPercent),jobPercent<0).addAction(R.drawable.notification_stop,"Pause",command("pause-job")).build();
+    }
+    void jobProgress(String status,int percent){
+        if(!making)return;jobStatus=status;jobPercent=percent;
+        long now=SystemClock.elapsedRealtime();if(now-lastJobNotification>=1000||percent==100){lastJobNotification=now;getSystemService(NotificationManager.class).notify(JOB_NOTIFICATION,jobNotification());refresh();}
+    }
+    void cancelBackgroundJob(){if(jobCancel!=null){jobCancel.run();jobStatus="Pausing · saving progress…";refresh();}}
+    void endJob(String result){
+        making=false;jobCancel=null;
+        if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        getSystemService(NotificationManager.class).cancel(JOB_NOTIFICATION);
+        jobTitle="";jobStatus="";jobPercent=-1;stopSelf();refresh();
+        if(result!=null&&!result.isEmpty())message(result);
+    }
+    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
+
     volatile PhoneAudio capture;
     Recording archive;
     int[] order;
@@ -91,22 +130,25 @@ public class Narrator extends Service {
     }
     void downloadCast(String lang){
         if(castDownloading)return;
-        castDownloading=true;castStatus="Preparing voices…";refresh();
-        new Thread(()->{
-            try{
-                LinkedHashSet<Integer> ids=new LinkedHashSet<>();
-                if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
-                if(!"en".equals(lang))for(int v:Cast.packs("es",pocketCastDemo()))ids.add(v);
-                int i=0,total=ids.size();
-                for(int voice:ids){
-                    final int current=++i;
-                    VoicePacks.download(getNoBackupFilesDir(),voice,p->main.post(()->{
-                        castStatus="Voice pack "+current+"/"+total+" · "+p+"%";refresh();
-                    }));
-                }
-                main.post(()->{castDownloading=false;castStatus="";refresh();message("Character voices ready. Tap Play.");});
-            }catch(Exception ex){main.post(()->{castDownloading=false;castStatus="";refresh();message("Character voices: "+VoicePacks.failure(ex));});}
-        },"Folio cast downloads").start();
+        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
+        if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
+        if(!"en".equals(lang))for(int v:Cast.packs("es",pocketCastDemo()))ids.add(v);
+        for(int voice:ids)DownloadWork.voice(this,voice);
+        castDownloading=true;castStatus="Voice downloads queued";refresh();
+        final androidx.work.WorkManager manager=androidx.work.WorkManager.getInstance(this);
+        final long deadline=SystemClock.elapsedRealtime()+24*60*60*1000L;
+        main.postDelayed(new Runnable(){public void run(){
+            if(!castDownloading)return;
+            int ready=0;for(int voice:ids)if(Neural.assetsReady(Narrator.this,voice))ready++;
+            if(ready==ids.size()){castDownloading=false;castStatus="";refresh();message("Character voices ready. Tap Play.");return;}
+            castStatus="Voice packs "+ready+"/"+ids.size()+" ready · Downloads";refresh();
+            if(SystemClock.elapsedRealtime()>=deadline){castDownloading=false;refresh();return;}
+            com.google.common.util.concurrent.ListenableFuture<java.util.List<androidx.work.WorkInfo>> f=manager.getWorkInfosByTag(DownloadWork.TAG);
+            f.addListener(()->{try{
+                boolean pending=false;for(androidx.work.WorkInfo info:f.get())if(!info.getState().isFinished())for(int voice:ids)if(info.getTags().contains(DownloadWork.ITEM+DownloadWork.voiceKey(voice)))pending=true;
+                if(pending)main.postDelayed(this,1000);else{castDownloading=false;refresh();}
+            }catch(Exception e){castDownloading=false;refresh();}},main::post);
+        }},1000);
     }
     void installCastDemos(){
         String[] keys={Cast.EN,Cast.ES}, texts={Cast.EN_TEXT,Cast.ES_TEXT}, titles={"The Lighthouse · Voice demo","El faro · Demostración de voces"};
@@ -315,17 +357,8 @@ public class Narrator extends Service {
     private boolean narratorDownloading;
     private void downloadNarrator(){
         if(narratorDownloading){message("Preparing natural voice…");return;}
-        final int selected=speaker;
-        narratorDownloading=true;
-        message("Downloading "+Neural.name(selected)+" for offline narration…");
-        new Thread(()->{
-            try{
-                VoicePacks.download(getNoBackupFilesDir(),selected,p->{});
-                main.post(()->{narratorDownloading=false;refresh();message(Neural.name(selected)+" is ready. Tap Play.");});
-            }catch(Exception e){
-                main.post(()->{narratorDownloading=false;refresh();message(VoicePacks.failure(e));});
-            }
-        },"Folio narrator download").start();
+        DownloadWork.voice(this,speaker);
+        message("Voice download queued. Check Downloads for progress.");
     }
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
@@ -359,6 +392,9 @@ public class Narrator extends Service {
         speak();
     }
     public int onStartCommand(Intent i,int flags,int startId){
+        if(i!=null && "background-job".equals(i.getAction())){if(!making&&!sessionStarted)stopSelf(startId);return START_NOT_STICKY;}
+        if(i!=null && "pause-job".equals(i.getAction())){cancelBackgroundJob();return START_NOT_STICKY;}
+        if(making)return START_NOT_STICKY;
         if(i==null && !prefs.getBoolean("active",false)){stopSelf();return START_NOT_STICKY;}
         String action=i==null?"resume":i.getAction();
         if("stop".equals(action)){pause();finishSession();stopSelf();return START_NOT_STICKY;}
@@ -377,7 +413,7 @@ public class Narrator extends Service {
     }
     void finishSession(){
         main.removeCallbacks(expire);
-        if(!sessionStarted)return;
+        if(making||!sessionStarted)return;
         sessionStarted=false;
         session.setActive(false);
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -496,6 +532,8 @@ public class Narrator extends Service {
         main.removeCallbacks(sleep);
         loadCount++;
         update=null;
+        if(making)cancelBackgroundJob();
+        if(jobLock!=null&&jobLock.isHeld())jobLock.release();
         pause();
         finishSession();
         if(soundscape!=null)soundscape.close();
