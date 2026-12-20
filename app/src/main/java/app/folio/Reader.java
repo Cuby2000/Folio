@@ -37,7 +37,7 @@ public class Reader extends Activity {
     String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
     void observeDownloads(){
         downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null){home.refreshDownloads();if(showingHome&&n!=null&&!n.loading)home.refresh();}if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null){home.refreshDownloads();if(showingHome&&n!=null&&!n.loading)home.refresh();}if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);getWindow().getDecorView().post(this::maybeApplyInterface);};
         downloadData.observeForever(downloadObserver);
     }
     boolean openDownloadsOnConnect;
@@ -416,7 +416,7 @@ public class Reader extends Activity {
         INK=dark?0xfffaf3e9:0xff201d1c;
         MUTED=dark?0xffc9beb5:0xff625c56;
         MINT=dark?0xff36312e:0xfff1efec;
-        DownloadWork.firstLanguage(this);
+        if(Ui.prefs().getBoolean("languageSetupComplete",false))DownloadWork.firstLanguage(this);
         // The previous release inserted the painting automatically. Keep explicitly selected artwork,
         // but clear that inherited default once. The gallery remains available.
         if(!Ui.prefs().getBoolean("neutralBackgroundMigration",false)){
@@ -550,6 +550,7 @@ public class Reader extends Activity {
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
+        if(!Ui.prefs().getBoolean("languageSetupComplete",false))navigationRoot.post(()->languageSetup(true));
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -574,6 +575,7 @@ public class Reader extends Activity {
         if(guide!=null&&guide.isShowing())guide.dismiss();
         if(vocabularyScreen!=null&&vocabularyScreen.isShowing())vocabularyScreen.dismiss();
         if(dictionaryScreen!=null&&dictionaryScreen.isShowing())dictionaryScreen.dismiss();
+        if(setupScreen!=null&&setupScreen.isShowing())setupScreen.dismiss();
         if(languageScreen!=null&&languageScreen.isShowing())languageScreen.dismiss();
         if(downloadScreen!=null&&downloadScreen.isShowing())downloadScreen.dismiss();
         if(picker!=null&&picker.isShowing())picker.dismiss();
@@ -771,6 +773,7 @@ public class Reader extends Activity {
         });
     }
     static String tr(String en,String es,String ro,String fr){
+        if(UiTranslation.active())return Ui.t(en);
         switch(Ui.locale().getLanguage()){case "es":return es;case "ro":return ro;case "fr":return fr;default:return en;}
     }
     TextView actionButton(String label,Runnable action,boolean primary){
@@ -828,6 +831,13 @@ public class Reader extends Activity {
         discover("");if(discover!=null&&discover.isShowing()){
             discover.articles=true;discover.updateFilters();discover.submit();
         }
+    }
+    LanguageSetup setupScreen;
+    boolean applyingInterface;
+    void languageSetup(boolean first){if(isDestroyed()||isFinishing()||setupScreen!=null&&setupScreen.isShowing())return;setupScreen=new LanguageSetup(this,first);setupScreen.show();}
+    void maybeApplyInterface(){
+        if(isDestroyed()||isFinishing()||applyingInterface||busy||!hasWindowFocus()||setupScreen!=null&&setupScreen.isShowing()||n!=null&&n.playing)return;
+        String code=Ui.interfaceCode();if(Ui.prefs().getBoolean("machineInterface",false)&&UiTranslation.ready(this,code)&&!code.equals(UiTranslation.loadedCode())){Ui.refresh();if(code.equals(UiTranslation.loadedCode())){applyingInterface=true;recreate();}}
     }
     LanguageResources languageScreen;
     void languageResources(){if(languageScreen!=null&&languageScreen.isShowing())return;languageScreen=new LanguageResources(this);languageScreen.show();}
@@ -1289,7 +1299,7 @@ public class Reader extends Activity {
     }
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::offerBookCast);}
+        if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::offerBookCast);getWindow().getDecorView().post(this::maybeApplyInterface);}
     }
     protected void onResume(){
         super.onResume();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);

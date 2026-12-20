@@ -14,12 +14,18 @@ public final class Ui extends Application {
     private static final String[] codes={"","en","es","ro","fr"};
     private static final ExecutorService downloads=Executors.newSingleThreadExecutor();
     private static volatile int downloading=-1,percent;
-    static String s(int id){return strings.getString(id);}
-    static String format(int id,Object... args){return strings.getString(id,args);}
+    private static volatile Context english;
+    static String t(String text){return UiTranslation.text(text);}
+    static String s(int id){return UiTranslation.active()?t(english.getString(id)):strings.getString(id);}
+    static String format(int id,Object... args){
+        if(UiTranslation.active())try{return String.format(Locale.forLanguageTag(interfaceCode()),t(english.getString(id)),args);}catch(IllegalFormatException ignored){}
+        return strings.getString(id,args);
+    }
     public void onCreate(){super.onCreate();app=this;refresh();Diagnostics.install(this);}
     public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);refresh();}
     static SharedPreferences prefs(){return app.getSharedPreferences("state",0);}
     static String manual(){
+        if(prefs().contains("interfaceLanguage"))return prefs().getString("interfaceLanguage","");
         if(Build.VERSION.SDK_INT>=33){
             LocaleList selected=app.getSystemService(LocaleManager.class).getApplicationLocales();
             return selected.isEmpty()?"":selected.get(0).getLanguage();
@@ -36,12 +42,13 @@ public final class Ui extends Application {
         return Locale.forLanguageTag(code).getDisplayLanguage(locale());
     }
     static Locale preferred(){
-        String code=manual();
+        String code=prefs().getString("mainLanguage",manual());
         return code.isEmpty()?phone():Locale.forLanguageTag(code);
     }
     static Locale locale(){return strings.getResources().getConfiguration().getLocales().get(0);}
+    static String interfaceCode(){String code=manual();return code.isEmpty()?phone().getLanguage():code;}
     static Locale displayLocale(){
-        Locale desired=preferred();
+        Locale desired=Locale.forLanguageTag(interfaceCode());
         return Arrays.asList(codes).contains(desired.getLanguage())?desired:Locale.ENGLISH;
     }
     static Context localized(Context base){
@@ -50,26 +57,8 @@ public final class Ui extends Application {
         c.setLocale(displayLocale());
         return base.createConfigurationContext(c);
     }
-    static void refresh(){strings=localized(app);}
-    static void languages(Reader r){
-        String[] labels={s(R.string.system)+" · "+phone().getDisplayName(locale()),
-            "English","Español","Română","Français"};
-        new FolioSheet.Builder(r).setTitle(s(R.string.language))
-            .setSingleChoiceItems(labels,Arrays.asList(codes).indexOf(manual()),(d,i)->{
-                d.dismiss();
-                if(codes[i].equals(manual()))return;
-                if(Build.VERSION.SDK_INT>=33){
-                    app.getSystemService(LocaleManager.class).setApplicationLocales(LocaleList.forLanguageTags(codes[i]));
-                    // Choosing the current system language may not cause a configuration change.
-                    r.getWindow().getDecorView().postDelayed(()->{
-                        if(!r.isDestroyed() && !r.isFinishing())r.recreate();
-                    },350);
-                }else{
-                    prefs().edit().putString("languageOverride",codes[i]).apply();
-                    refresh();r.recreate();
-                }
-            }).setNegativeButton(s(R.string.ui_cancel),null).show();
-    }
+    static void refresh(){Configuration c=new Configuration();c.setLocale(Locale.ENGLISH);english=app.createConfigurationContext(c);strings=localized(app);UiTranslation.load(app,interfaceCode());}
+    static void languages(Reader r){r.languageSetup(false);}
     static int preferredVoice(){return SetupRules.narrator(preferred());}
     static String voiceStatus(){
         int id=preferredVoice();

@@ -103,6 +103,10 @@ public final class DownloadWork extends Worker {
         enqueue(c,"handwriting:"+tag,Reader.tr("Handwriting: ","Escritura a mano: ","Scriere de mână: ","Écriture manuscrite : ")+Languages.label(tag),
             new Data.Builder().putString("kind","handwriting").putString("tag",tag));
     }
+    static void interfaceTranslation(Context c,String code){
+        if(!UiTranslation.supported(code)||UiTranslation.ready(c,code))return;
+        enqueue(c,"interface:"+code,"Interface · "+Languages.label(code),new Data.Builder().putString("kind","interface").putString("code",code));
+    }
     static void language(Context c,String from,String to){
         if(from.equals(to))return;
         enqueue(c,"language:"+from+":"+to,Reader.tr("Translation languages: ","Idiomas de traducción: ","Limbi pentru traducere: ","Langues de traduction : ")+Ui.language(from)+" → "+Ui.language(to),
@@ -133,6 +137,7 @@ public final class DownloadWork extends Worker {
             if("visual".equals(spec.optString("kind"))){visual(c,spec.getString("id"));return;}
             if("dictionary".equals(spec.optString("kind"))){dictionary(c,spec.getString("code"));return;}
             if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
+            if("interface".equals(spec.optString("kind"))){interfaceTranslation(c,spec.getString("code"));return;}
             if("language".equals(spec.optString("kind"))){language(c,spec.getString("from"),spec.getString("to"));return;}
             if("book".equals(spec.optString("kind")))book(c,new BookSource(spec.getString("id"),spec.getString("title"),spec.optString("author"),spec.optString("lang"),spec.optString("cover")));
         }catch(org.json.JSONException e){Ui.notifyUser("Could not restore download. Search for it again.");}
@@ -193,6 +198,9 @@ public final class DownloadWork extends Worker {
                 String tag=input.getString("tag");if(tag==null||!tag.matches("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*"))return Result.failure();
                 com.google.android.gms.tasks.Tasks.await(com.google.mlkit.common.model.RemoteModelManager.getInstance().download(Handwriting.model(tag),new com.google.mlkit.common.model.DownloadConditions.Builder().build()),10,TimeUnit.MINUTES);
                 result="handwriting";
+            }else if("interface".equals(kind)){
+                String code=input.getString("code");if(!UiTranslation.supported(code))return Result.failure();
+                UiTranslation.install(c,code,this::isStopped,p->progress(title,p));result="interface";
             }else if("language".equals(kind)){
                 String from=input.getString("from"),to=input.getString("to");
                 if(from==null||to==null||from.equals(to))return Result.failure();
