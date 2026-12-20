@@ -17,7 +17,9 @@ final class CastLab extends FolioScreen {
     private final Handler main=new Handler(Looper.getMainLooper());
     private String lang;
     private EditText input;
-    private TextView status, action, english, spanish, engineLabel;
+    private TextView status, action, english, spanish, engineLabel, savedInfo, wordPreview;
+    private Recording demoRecording;
+    private boolean generating;
     private LinearLayout roles;
     private boolean active, focusHeld, closed, waitingForModels;
     private int serial, cursor;
@@ -28,7 +30,7 @@ final class CastLab extends FolioScreen {
     private boolean previous;
     private Switch lola;
     private boolean pocket(){return "es".equals(lang)&&(previous||lola.isChecked());}
-    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
+    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active,demoRecording==null?null:demoRecording.scene(cursor));}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
         toggle.setChecked(soundPrefs.getBoolean(key,false));parent.addView(toggle,-1,-2);
@@ -101,7 +103,9 @@ final class CastLab extends FolioScreen {
         TextView soundHelp=r.label(words("Optional background sound · downloads as needed; demo settings are separate from books.","Sonido de fondo opcional · descarga según el contexto; ajustes separados de los libros."),13,MUTED,false);
         r.pad(soundHelp,3,8);contents.addView(soundHelp);
         soundToggle(contents,words("Contextual ambience","Sonidos del entorno"),Soundscape.AMBIENCE);
-        soundToggle(contents,words("Classical music","Música clásica"),Soundscape.MUSIC);
+        savedInfo=r.label("",13,MUTED,false);contents.addView(savedInfo,-1,-2);
+        contents.addView(r.chip(words("Generate test audio in background","Generar audio de prueba en segundo plano"),this::generateDemo));
+        wordPreview=r.label("",17,INK,false);r.pad(wordPreview,4,12);contents.addView(wordPreview,-1,-2);
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
         status=r.label("",14,MUTED,true);r.pad(status,4,12);root.addView(status);
@@ -155,10 +159,12 @@ final class CastLab extends FolioScreen {
             String style=Neural.name(p.voice);
             TextView row=r.label(who+" · "+style,14,INK,true);r.pad(row,5,6);roles.addView(row);
         }
+        if(savedInfo!=null)showSaved(parse());
         if(found.isEmpty())roles.addView(r.label(words("Enter up to 12,000 characters.","Escribe hasta 12.000 caracteres."),14,MUTED,false));
     }
     private void play(){
         if(closed||active)return;
+        if(n.making){status.setText(n.jobStatus);return;}
         parts=parse();
         if(parts.isEmpty()){status.setText(words("Enter some dialogue first (max 12,000 characters).","Escribe un diálogo primero (máx. 12.000 caracteres)."));return;}
         if(!models()){
@@ -186,15 +192,36 @@ final class CastLab extends FolioScreen {
         updateEngine();
         int request=++serial;
         boolean builtIn="es".equals(lang)&&!pocket()&&Cast.ES_TEXT.equals(input.getText().toString());
-        n.neural.demo(parts,previous,builtIn,index->{
+        demoRecording=recording(parts);
+        n.neural.demo(demoRecording,parts,previous,builtIn,index->{
             if(closed||!active||request!=serial)return;
             cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);
             status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
+        },(index,timing,sample)->{
+            if(closed||!active||request!=serial)return;
+            int word=timing.word(sample);String line=parts.get(index).text;
+            android.text.SpannableString s=new android.text.SpannableString(line);
+            if(word>=0&&timing.ends[word]<=line.length())s.setSpan(new android.text.style.BackgroundColorSpan(0xffffd5a5),timing.starts[word],timing.ends[word],android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            wordPreview.setText(s);
         },()->{
             if(request!=serial||!active)return;
-            stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));
+            stop();showSaved(parts);status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));
         },()->{if(request==serial&&active)fail(words("Neural playback failed. Check the voice download.","Error de voz neuronal. Comprueba la descarga."));});
+    }
+    private Recording recording(List<Cast.Part> list){
+        List<String> lines=new ArrayList<>(),signature=new ArrayList<>();
+        for(Cast.Part part:list){lines.add(part.text);signature.add(part.voice+"|"+part.character+"|"+part.text);}
+        String key=Recording.key("demo",lang,1f,signature);
+        return new Recording(new java.io.File(r.getFilesDir(),"demo-recordings"),"demo-"+lang,"Voice demo","Demo · "+lang+" · "+previous+" · "+Ui.prefs().getInt("spanish.smoothing",1)+" · "+Ui.prefs().getInt("spanish.expression",2),1f,lines.size(),key).withText(lines);
+    }
+    private void showSaved(List<Cast.Part> list){if(savedInfo==null||list.isEmpty())return;Recording rec=recording(list);int[] order=rec.indices();savedInfo.setText(order.length+"/"+list.size()+" saved · "+android.text.format.Formatter.formatFileSize(r,rec.bytes(order))+" · Opus when supported");}
+    private void generateDemo(){
+        if(n.making){status.setText(n.jobStatus);return;}
+        if(!models()){for(int id:Cast.packs(lang,pocket()))DownloadWork.voice(r,id);status.setText("Download voices first, then generate.");return;}
+        stop();List<Cast.Part> list=parse();if(list.isEmpty())return;
+        Recording rec=recording(list);List<List<Cast.Part>> cast=new ArrayList<>();for(Cast.Part part:list)cast.add(Collections.singletonList(part));
+        if(n.startDemoRender(rec,cast)){status.setText("Generating test audio in background");main.post(new Runnable(){public void run(){if(closed)return;if(n.making){status.setText(n.jobStatus);main.postDelayed(this,500);}else{showSaved(list);status.setText("Generation stopped or complete · Play test to listen");}}});}
     }
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){
