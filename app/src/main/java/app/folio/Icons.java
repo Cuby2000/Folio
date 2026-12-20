@@ -42,6 +42,30 @@ class Icons extends View {
         }else if(type.equals("Article")||type.equals("Note")){
             p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-8,-10,8,10,2,2,p);
             for(int y=-5;y<=5;y+=5)c.drawLine(-4,y,4,y,p);
+        }else if(type.equals("Book")){
+            p.setStyle(Paint.Style.STROKE);Path page=new Path();page.moveTo(0,-7);page.quadTo(-5,-11,-11,-7);page.lineTo(-11,8);page.quadTo(-5,4,0,8);page.quadTo(5,4,11,8);page.lineTo(11,-7);page.quadTo(5,-11,0,-7);c.drawPath(page,p);c.drawLine(0,-7,0,8,p);
+        }else if(type.equals("Bookmark")){
+            p.setStyle(Paint.Style.STROKE);Path mark=new Path();mark.moveTo(-6,-10);mark.lineTo(6,-10);mark.lineTo(6,10);mark.lineTo(0,5);mark.lineTo(-6,10);mark.close();c.drawPath(mark,p);
+        }else if(type.equals("Clock")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,10,p);c.drawLine(0,-6,0,0,p);c.drawLine(0,0,5,3,p);
+        }else if(type.equals("Focus")){
+            p.setStyle(Paint.Style.STROKE);for(int x:new int[]{-1,1})for(int y:new int[]{-1,1}){c.drawLine(x*10,y*10,x*5,y*10,p);c.drawLine(x*10,y*10,x*10,y*5,p);}
+        }else if(type.equals("People")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(-4,-5,4,p);c.drawArc(-11,1,3,13,180,180,false,p);c.drawArc(1,-9,9,-1,-90,180,false,p);c.drawArc(4,1,13,13,180,90,false,p);
+        }else if(type.equals("Sound")){
+            p.setStyle(Paint.Style.STROKE);for(int x=-2;x<=2;x++){int h=10-Math.abs(x)*3;c.drawLine(x*4,-h,x*4,h,p);}
+        }else if(type.equals("Draw")){
+            p.setStyle(Paint.Style.STROKE);Path pen=new Path();pen.moveTo(-10,10);pen.lineTo(-7,2);pen.lineTo(6,-11);pen.lineTo(11,-6);pen.lineTo(-2,7);pen.close();c.drawPath(pen,p);c.drawLine(3,-8,8,-3,p);
+        }else if(type.equals("Appearance")){
+            p.setStyle(Paint.Style.STROKE);Path moon=new Path();moon.moveTo(4,-10);moon.cubicTo(-8,-12,-13,1,-6,8);moon.cubicTo(1,15,11,7,10,1);moon.cubicTo(2,5,-3,-1,4,-10);moon.close();c.drawPath(moon,p);
+        }else if(type.equals("Storage")){
+            p.setStyle(Paint.Style.STROKE);c.drawOval(-9,-10,9,-3,p);c.drawLine(-9,-6,-9,7,p);c.drawLine(9,-6,9,7,p);c.drawArc(-9,3,9,10,0,180,false,p);c.drawArc(-9,-3,9,4,0,180,false,p);
+        }else if(type.equals("Motion")){
+            p.setStyle(Paint.Style.STROKE);for(int[] a:new int[][]{{-3,-1,8},{7,-7,4}}){Path s=new Path();s.moveTo(a[0],a[1]-a[2]);s.quadTo(a[0],a[1],a[0]+a[2],a[1]);s.quadTo(a[0],a[1],a[0],a[1]+a[2]);s.quadTo(a[0],a[1],a[0]-a[2],a[1]);s.quadTo(a[0],a[1],a[0],a[1]-a[2]);c.drawPath(s,p);}
+        }else if(type.equals("Backup")){
+            p.setStyle(Paint.Style.STROKE);c.drawArc(-12,-5,0,7,90,180,false,p);c.drawArc(-7,-12,8,3,180,180,false,p);c.drawArc(1,-5,12,7,-90,180,false,p);c.drawLine(-6,7,-4,7,p);c.drawLine(6,7,4,7,p);c.drawLine(0,-2,0,11,p);c.drawLine(-4,7,0,11,p);c.drawLine(4,7,0,11,p);
+        }else if(type.equals("Info")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,10,p);c.drawLine(0,-1,0,5,p);p.setStyle(Paint.Style.FILL);c.drawCircle(0,-5,1.4f,p);
         }else if(type.equals("Voice")){
             p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-4,-10,4,3,4,4,p);c.drawArc(-8,-6,8,8,0,180,false,p);c.drawLine(0,8,0,11,p);c.drawLine(-4,11,4,11,p);
         }else if(type.equals("Translate")){

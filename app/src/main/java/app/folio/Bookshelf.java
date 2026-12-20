@@ -22,6 +22,11 @@ final class Bookshelf extends FolioScreen {
     private Icons playingIcon;
     private TextView playingStatus;
     private View gauge;
+    private TextView listStyle,shelfStyle,libraryOptions,savedAudioButton;
+    private LinearLayout utilities,importActions;
+    private boolean wooden;
+    private int shelfWidth;
+    private static final String STYLE_KEY="library.view.style";
 
     Bookshelf(Reader r,Narrator n){
         super(r);
@@ -29,6 +34,7 @@ final class Bookshelf extends FolioScreen {
     }
     protected void onCreate(Bundle b){
         super.onCreate(b);
+        wooden="bookshelf".equals(n.prefs.getString(STYLE_KEY,"list"));
         Window w=getWindow();
         w.setStatusBarColor(PAPER);w.setNavigationBarColor(PAPER);
         w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -43,18 +49,25 @@ final class Bookshelf extends FolioScreen {
         TextView heading=r.label(Ui.s(R.string.ui_my_library),29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
         TextView close=r.actionButton(Reader.tr("Back","Volver","Înapoi","Retour"),this::dismiss,false);top.addView(close);
-        root.addView(r.actionButton("Online library",r::catalog,true),-1,-2);
-        root.addView(r.actionButton("Scan phone downloads",()->DownloadScanner.launch(r),false),-1,-2);
+        LinearLayout styles=r.box(false);r.pad(styles,0,4);root.addView(styles,-1,-2);
+        listStyle=r.actionButton(tr("List","Lista","Listă","Liste"),()->changeStyle(false),false);r.flex(styles,listStyle);
+        styles.addView(new Space(r),r.dp(6),1);
+        shelfStyle=r.actionButton(tr("Bookshelf","Estantería","Bibliotecă","Bibliothèque"),()->changeStyle(true),false);r.flex(styles,shelfStyle);
+        styles.addView(new Space(r),r.dp(6),1);
+        libraryOptions=r.actionButton(tr("Manage","Gestionar","Gestionare","Gérer"),this::libraryOptions,false);styles.addView(libraryOptions);
+        utilities=r.box(true);root.addView(utilities,-1,-2);
+        utilities.addView(r.actionButton("Online library",r::catalog,true),-1,-2);
+        utilities.addView(r.actionButton("Scan phone downloads",()->DownloadScanner.launch(r),false),-1,-2);
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
         collectionButton=r.actionButton("Collections: All books",this::chooseCollection,false);root.addView(collectionButton,-1,-2);
-        root.addView(r.actionButton("Saved audiobooks",()->{dismiss();r.audioLibrary();},false),-1,-2);
+        savedAudioButton=r.actionButton("Saved audiobooks",()->{dismiss();r.audioLibrary();},false);root.addView(savedAudioButton,-1,-2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
+        LinearLayout actions=r.box(false);importActions=actions;r.pad(actions,0,8);root.addView(actions,-1,-2);
         TextView file=r.chip(Ui.s(R.string.ui_open_file),()->{dismiss();r.pickFile();});
         file.setBackground(r.round(INK,12));file.setTextColor(Color.WHITE);file.setTextSize(15);
         r.pad(file,4,14);r.flex(actions,file);
@@ -67,7 +80,55 @@ final class Bookshelf extends FolioScreen {
             public void onTextChanged(CharSequence s,int a,int b,int c){}
             public void afterTextChanged(Editable e){render();}
         });
-        render();
+        list.addOnLayoutChangeListener((v,l,t,rr,bb,oldL,oldT,oldR,oldB)->{
+            int measured=rr-l;
+            if(wooden&&measured>0&&measured!=shelfWidth){shelfWidth=measured;list.post(()->{if(isShowing()&&wooden)render();});}
+        });
+        applyStyle();render();
+    }
+    private void changeStyle(boolean shelf){
+        if(wooden==shelf)return;
+        wooden=shelf;n.prefs.edit().putString(STYLE_KEY,shelf?"bookshelf":"list").apply();
+        applyStyle();render();
+    }
+    private void applyStyle(){
+        for(TextView t:new TextView[]{listStyle,shelfStyle}){
+            boolean on=t==(wooden?shelfStyle:listStyle);
+            t.setSelected(on);
+            t.setBackground(GlassUI.ripple(r,GlassUI.solid(r,on?0xff654326:0xfff0ece6,12)));
+            t.setTextColor(on?0xffffedc8:0xff493322);
+        }
+        utilities.setVisibility(wooden?View.GONE:View.VISIBLE);
+        importActions.setVisibility(wooden?View.GONE:View.VISIBLE);
+        savedAudioButton.setVisibility(wooden?View.GONE:View.VISIBLE);
+        collectionButton.setVisibility(wooden?View.GONE:View.VISIBLE);
+        libraryOptions.setContentDescription(collection.isEmpty()?"Manage library":"Manage library · Collection: "+collection);
+        list.setGravity(Gravity.TOP);
+        scroll.setFillViewport(wooden);
+        scroll.setBackgroundColor(wooden?LibraryShelf.WOOD:Color.TRANSPARENT);
+    }
+    private void libraryOptions(){
+        String[] names={"Online library","Scan phone downloads","Open file","Paste text","Saved audiobooks","Collections"};
+        Runnable[] actions={r::catalog,()->DownloadScanner.launch(r),()->{dismiss();r.pickFile();},()->{dismiss();r.pasteText();},()->{dismiss();r.audioLibrary();},this::chooseCollection};
+        new FolioSheet.Builder(r).setTitle("Manage library").setItems(names,(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    }
+    private void openSpine(String id,boolean play){
+        if(n.making&&!id.equals(n.id)){Ui.notifyUser("This book is still generating. Pause the task before switching books.");return;}
+        dismiss();r.openReader();
+        if(id.equals(n.id)){if(play)n.play();}
+        else n.open(id,play);
+    }
+    private void spineOptions(String id){
+        ArrayList<String> names=new ArrayList<>();ArrayList<Runnable> ops=new ArrayList<>();
+        names.add("Open book");ops.add(()->openSpine(id,false));
+        names.add("Listen");ops.add(()->openSpine(id,true));
+        names.add(starred(id)?"Remove from favorites":"Add to favorites");ops.add(()->{n.prefs.edit().putBoolean("star."+id,!starred(id)).apply();render();});
+        if(!Narrator.SAMPLE.equals(id)){
+            names.add(Ui.s(R.string.ui_rename));ops.add(()->rename(id));
+            names.add("Collections");ops.add(()->assignCollection(id));
+            names.add(Ui.s(R.string.ui_remove_from_library));ops.add(()->remove(id));
+        }
+        new FolioSheet.Builder(r).setTitle(title(id)).setMessage(progress(id)).setItems(names.toArray(new String[0]),(d,i)->ops.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
     private TextView filter(LinearLayout tabs,String title,int which){
         TextView t=r.chip(title,()->{mode=which;render();});
@@ -90,11 +151,25 @@ final class Bookshelf extends FolioScreen {
         playingIcon=null;playingStatus=null;gauge=null;
         list.removeAllViews();scroll.scrollTo(0,0);
         String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        List<String> ids=new ArrayList<>(n.books.getAll().keySet());ids.add(Narrator.SAMPLE);
+        List<String> ids=new ArrayList<>(n.books.getAll().keySet());if(!ids.contains(Narrator.SAMPLE))ids.add(Narrator.SAMPLE);
         ids.removeIf(key->(mode==1 && !starred(key)) || !title(key).toLowerCase(Locale.ROOT).contains(query)||(!collection.isEmpty()&&!n.prefs.getStringSet("collection."+collection,Collections.emptySet()).contains(key)));
         Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
         if(mode==2)ids.sort(byTitle);
         else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
+        if(wooden){
+            TextView count=r.label(ids.size()+" "+tr(ids.size()==1?"book":"books","libros","cărți","livres")+(collection.isEmpty()?"":" · "+collection),13,LibraryShelf.GOLD,true);r.pad(count,10,9);
+            list.addView(count,-1,-2);
+            if(ids.isEmpty()){
+                TextView empty=r.label(tr("No matching books","No hay libros coincidentes","Nicio carte găsită","Aucun livre trouvé"),16,LibraryShelf.GOLD,false);empty.setGravity(Gravity.CENTER);r.pad(empty,12,30);list.addView(empty,-1,-2);
+            }else{
+                int width=list.getWidth();if(width<=0)width=r.dp(Math.max(1,r.getResources().getConfiguration().screenWidthDp-36));
+                shelfWidth=width;
+                LibraryShelf.fill(r,list,ids,width,this::title,this::starred,n.id,id->openSpine(id,false),this::spineOptions);
+                TextView hint=r.label(tr("Tap a spine to read · Hold for book options","Toca un lomo para leer · Mantén pulsado para opciones","Atinge cotorul pentru lectură · Ține apăsat pentru opțiuni","Touchez un dos pour lire · Maintenez pour les options"),12,LibraryShelf.GOLD,false);
+                r.pad(hint,10,12);hint.setGravity(Gravity.CENTER);list.addView(hint,-1,-2);
+            }
+            return;
+        }
         if(mode==0 && query.isEmpty() && ids.remove(n.id))feature();
         if(!ids.isEmpty()){
             TextView count=r.label(mode==0 && query.isEmpty()?Ui.s(R.string.ui_more_to_read):Ui.s(R.string.ui_books)+ids.size(),11,MUTED,true);
@@ -138,14 +213,14 @@ final class Bookshelf extends FolioScreen {
     }
     private void chooseCollection(){
         List<String> names=collections();names.add(0,"All books");
-        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));applyStyle();render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void newCollection(String book){
         EditText name=Controls.input(r);name.setSingleLine(true);name.setHint("Collection name");
         new FolioSheet.Builder(r).setTitle("New collection").setView(name).setPositiveButton("Create",(d,i)->{
             String value=name.getText().toString().trim();if(value.isEmpty()||value.length()>80)return;
             Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+value,Collections.emptySet()));if(book!=null)ids.add(book);
-            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);render();
+            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);applyStyle();render();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void assignCollection(String key){

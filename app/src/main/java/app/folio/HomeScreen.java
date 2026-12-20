@@ -14,7 +14,7 @@ final class HomeScreen extends LinearLayout {
     final Reader r;
     final LinearLayout content;
     ScrollView scroll;
-    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary;
+    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary,backgroundButton,generateButton;
     FrameLayout cover;
     String coverId="";
     LinearLayout mini;
@@ -39,14 +39,21 @@ final class HomeScreen extends LinearLayout {
         LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
+        space(resume,8);generateButton=r.actionButton(r.generateLabel(),r::generateAudiobook,false);resume.addView(generateButton,-1,-2);
+        resume.addView(r.actionButton(tr("Saved audio","Audio guardado","Audio salvat","Audio enregistré"),r::audioLibrary,false),-1,-2);
         space(content,16);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
-        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
+        content.addView(r.actionButton(tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),r::voices,true),-1,-2);
+        space(content,12);
+        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::voiceDemoMenu,false),-1,-2);
+        space(content,12);
+        content.addView(r.actionButton(tr("Vocabulary","Vocabulario","Vocabular","Vocabulaire"),r::vocabulary,false),-1,-2);
         space(content,12);
         LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
         downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
         downloadSummary=r.label("",14,MUTED,false);r.pad(downloadSummary,6,6);downloads.addView(downloadSummary,-1,-2);refreshDownloads();
+        backgroundButton=r.actionButton("Background task",r::backgroundTask,false);content.addView(backgroundButton,-1,-2);backgroundButton.setVisibility(View.GONE);
         space(content,12);
         // Optional artwork is decorative, never another navigation entry.
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
@@ -67,7 +74,9 @@ final class HomeScreen extends LinearLayout {
     }
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
-        continueButton.setEnabled(ready);listenButton.setEnabled(ready);
+        continueButton.setEnabled(ready);listenButton.setEnabled(ready&&(!r.n.making||r.n.growingBook()));
+        generateButton.setText(r.generateLabel());generateButton.setEnabled(ready&&(r.n.archive==null||r.n.making));
+        if(backgroundButton!=null){boolean active=r.n!=null&&r.n.making;backgroundButton.setVisibility(active?View.VISIBLE:View.GONE);if(active)backgroundButton.setText(r.n.jobTitle+"\n"+r.n.jobStatus);}
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
         if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(CoverArt.saved(r,coverId),new FrameLayout.LayoutParams(-1,-1));}

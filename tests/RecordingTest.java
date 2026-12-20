@@ -27,7 +27,8 @@ public class RecordingTest {
         Recording reopened=new Recording(a.dir);
         check(reopened.title.equals("Noapte bună"));
         check(Arrays.equals(reopened.indices(),new int[]{0,2}) && reopened.read(1)==null);
-        check(reopened.bytes(reopened.indices())==88200);
+        check(reopened.pcmBytes(reopened.indices())==88200);
+        check(reopened.bytes(reopened.indices())>=88200);
         check(Arrays.equals(reopened.read(2).pcm,pcm));
         short[] silence=new short[22050];
         reopened.save(1,new Recording.Clip(silence,22050),ticket);

@@ -24,6 +24,17 @@ public final class DownloadWork extends Worker {
     }
     // Check actual files on every launch, not a flag set before the download finishes.
     static List<Integer> phoneVoices(Locale locale){return Arrays.asList(200,210);}
+    static void defaultPackVoice(Context c,int id){
+        if(id<0||Neural.assetsReady(c,id))return;
+        enqueue(c,voiceKey(id),voiceTitle(id),new Data.Builder().putString("kind","voice").putInt("voice",id).putBoolean("defaultPack",true));
+    }
+    static void defaultPackDictionary(Context c,String code){
+        if(DictionaryPack.installed(c,code))return;
+        enqueue(c,"dictionary:"+code,"Dictionary · "+Languages.label(code),new Data.Builder().putString("kind","dictionary").putString("code",code).putBoolean("defaultPack",true));
+    }
+    static void defaultPackTranslation(Context c){
+        enqueue(c,"language:en:es","English ↔ Spanish translator",new Data.Builder().putString("kind","language").putString("from","en").putString("to","es").putBoolean("defaultPack",true));
+    }
     static String voiceTitle(int id){
         if(VoicePacks.pack(id)==0)return "English · Kokoro natural voices";
         if(VoicePacks.pack(id)==100)return "Spanish · Luna and Sol";
@@ -53,6 +64,7 @@ public final class DownloadWork extends Worker {
                     Ui.prefs().edit().putBoolean("twoDefaultVoicesMigration",true).apply();
                 }
                 for(int id:ids){
+                    if(LanguagePack.removed(PremiumVoice.lang(id)))continue;
                     String key=voiceKey(id);
                     if(Neural.assetsReady(c,id))continue;
                     WorkInfo previous=latest.get(key);
@@ -78,6 +90,33 @@ public final class DownloadWork extends Worker {
     }
     static boolean wifiOnly(WorkInfo w){return w.getConstraints().getRequiredNetworkType()==NetworkType.UNMETERED;}
     static void mobileVoices(Context c){Ui.prefs().edit().putBoolean("autoVoiceWifiOnly",false).apply();firstLanguage(c,true);}
+    static void allowMobileForQueued(Context context){
+        Context c=context.getApplicationContext();WorkManager manager=WorkManager.getInstance(c);
+        com.google.common.util.concurrent.ListenableFuture<List<WorkInfo>> pending=manager.getWorkInfosByTag(TAG);
+        pending.addListener(()->{
+            try{
+                Set<String> seen=new HashSet<>();
+                for(WorkInfo w:pending.get()){
+                    if(w.getState()!=WorkInfo.State.ENQUEUED&&w.getState()!=WorkInfo.State.BLOCKED)continue;
+                    if(!wifiOnly(w)||obsoleteVisual(w))continue;
+                    String key=label(w,ITEM);
+                    if(!seen.add(key))continue;
+                    String raw=c.getSharedPreferences("download_specs",0).getString(key,null);if(raw==null)continue;
+                    org.json.JSONObject spec=new org.json.JSONObject(raw);
+                    Data.Builder data=new Data.Builder();
+                    for(Iterator<String> it=spec.keys();it.hasNext();){
+                        String k=it.next();Object v=spec.get(k);
+                        if(v instanceof Boolean)data.putBoolean(k,(Boolean)v);
+                        else if(v instanceof Integer)data.putInt(k,(Integer)v);
+                        else if(v instanceof String)data.putString(k,(String)v);
+                    }
+                    data.putBoolean("mobileOverride",true);
+                    enqueue(c,key,spec.optString("title",label(w,TITLE)),data,ExistingWorkPolicy.REPLACE);
+                }
+                Ui.notifyUser("Queued downloads can now use mobile data.");
+            }catch(Exception e){Ui.notifyUser("Could not update queued downloads. Try again.");}
+        },command->new android.os.Handler(android.os.Looper.getMainLooper()).post(command));
+    }
     static void cancel(Context c,WorkInfo w){
         String key=label(w,ITEM);
         if(key.startsWith("voice:"))Ui.prefs().edit().putBoolean("autoVoiceSkip."+key,true).apply();
@@ -93,7 +132,17 @@ public final class DownloadWork extends Worker {
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)).putString("cover",limit(b.cover,500)));
     }
-    static void visual(Context c,String id){VisualAssets.Item item=VisualAssets.get(id);if(item==null||VisualAssets.installed(c,item))return;enqueue(c,"visual:"+id,item.name,new Data.Builder().putString("kind","visual").putString("id",id));}
+    static void sound(Context c,SoundScenes.Track track){if(track==null||Soundscape.cached(c,track))return;enqueue(c,"sound:"+track.id,"Ambient sound · "+track.name,new Data.Builder().putString("kind","sound").putString("id",track.id));}
+    static boolean obsoleteVisual(WorkInfo info){return label(info,ITEM).startsWith("visual:");}
+    static void retireVisualDownloads(Context c){
+        WorkManager manager=WorkManager.getInstance(c);
+        android.content.SharedPreferences.Editor specs=c.getSharedPreferences("download_specs",0).edit();
+        for(VisualAssets.Item item:VisualAssets.ITEMS){
+            manager.cancelUniqueWork("visual:"+item.id);specs.remove("visual:"+item.id);
+        }
+        specs.apply();
+    }
+    static void visual(Context c,String id){/* Built into the APK; old calls must not enqueue network jobs. */}
     static void dictionary(Context c,String code){
         if(!DictionaryPack.available(code)||DictionaryPack.installed(c,code))return;
         enqueue(c,"dictionary:"+code,"Dictionary · "+Languages.label(code),new Data.Builder().putString("kind","dictionary").putString("code",code));
@@ -117,7 +166,7 @@ public final class DownloadWork extends Worker {
         spec.edit().putString(key,new org.json.JSONObject(input.getKeyValueMap()).toString()).commit();
         OneTimeWorkRequest.Builder builder=new OneTimeWorkRequest.Builder(DownloadWork.class)
             .setInputData(input).addTag(TAG).addTag(ITEM+key).addTag(TITLE+title).addTag(TIME+System.currentTimeMillis())
-            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(key.equals("book:4507")||key.equals("book:1661")||key.equals("book:23")?NetworkType.NOT_REQUIRED:(!input.getBoolean("mobileOverride",false)&&(input.getBoolean("defaultPack",false)||(input.getBoolean("automatic",false)?autoWifi():Ui.prefs().getBoolean("wifiDownloads",false))))?NetworkType.UNMETERED:NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .keepResultsForAtLeast(7,TimeUnit.DAYS);
         if(input.getBoolean("automatic",false))builder.addTag("automaticVoice");
@@ -130,6 +179,7 @@ public final class DownloadWork extends Worker {
         try{
             org.json.JSONObject spec=new org.json.JSONObject(raw);
             if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("sound".equals(spec.optString("kind"))){sound(c,Soundscape.track(spec.getString("id")));return;}
             if("visual".equals(spec.optString("kind"))){visual(c,spec.getString("id"));return;}
             if("dictionary".equals(spec.optString("kind"))){dictionary(c,spec.getString("code"));return;}
             if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
@@ -174,6 +224,7 @@ public final class DownloadWork extends Worker {
     @Override public Result doWork(){
         Context c=getApplicationContext();Data input=getInputData();String title=input.getString("title"),kind=input.getString("kind");
         if(title==null)return Result.failure();
+        if("visual".equals(kind))return Result.success(new Data.Builder().putString("saved","visual").build());
         try{
             setForegroundAsync(foreground(title,-1)).get(20,TimeUnit.SECONDS);
             if(isStopped())return Result.retry();
@@ -181,14 +232,20 @@ public final class DownloadWork extends Worker {
             if("voice".equals(kind)){
                 int id=input.getInt("voice",-1);
                 if(id<0)return Result.failure();
-                VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
-                progress(title,99);Neural.prepareFiles(c,id);
+                synchronized(VoicePacks.class){
+                    if(isStopped())return Result.retry();
+                    VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
+                    progress(title,99);Neural.prepareFiles(c,id);
+                    if(isStopped())return Result.retry();
+                }
                 result="voice";
+            }else if("sound".equals(kind)){
+                SoundScenes.Track track=Soundscape.track(input.getString("id"));if(track==null)return Result.failure();Soundscape.download(c,track,this::isStopped);result="sound";
             }else if("visual".equals(kind)){
                 VisualAssets.Item item=VisualAssets.get(input.getString("id"));if(item==null)return Result.failure();VisualAssets.download(c,item,this::isStopped);result="visual";
             }else if("dictionary".equals(kind)){
                 String code=input.getString("code");if(!DictionaryPack.available(code))return Result.failure();
-                DictionaryPack.download(c,code,this::isStopped,p->progress(title,p));result="dictionary";
+                synchronized(DictionaryPack.class){if(isStopped())return Result.retry();DictionaryPack.download(c,code,this::isStopped,p->progress(title,p));}result="dictionary";
             }else if("handwriting".equals(kind)){
                 String tag=input.getString("tag");if(tag==null||!tag.matches("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*"))return Result.failure();
                 com.google.android.gms.tasks.Tasks.await(com.google.mlkit.common.model.RemoteModelManager.getInstance().download(Handwriting.model(tag),new com.google.mlkit.common.model.DownloadConditions.Builder().build()),10,TimeUnit.MINUTES);

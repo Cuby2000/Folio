@@ -33,7 +33,7 @@ final class DownloadsScreen extends FolioScreen {
         TextView hint=r.label(tr("You can leave Folio while downloads run. Saved items appear in your library or My voices.","Puedes salir de Folio durante las descargas.","Poți închide Folio în timpul descărcărilor.","Vous pouvez quitter Folio pendant les téléchargements."),16,MUTED,false);
         r.pad(hint,0,12);root.addView(hint,-1,-2);
         root.addView(r.actionButton("Automatic voice downloads",this::voiceSettings,false),-1,-2);
-        mobileButton=r.actionButton("Download queued voices using mobile data",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Voice packs can use hundreds of MB or several GB. Allow queued default narrators to download over mobile data?").setPositiveButton("Download now",(d,i)->DownloadWork.mobileVoices(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
+        mobileButton=r.actionButton("Use mobile data for queued downloads",()->new FolioSheet.Builder(r).setTitle("Use mobile data?").setMessage("Queued resources can use several GB of data. Allow currently queued Wi-Fi-only downloads to use mobile data? Future downloads keep your normal settings.").setPositiveButton("Download now",(d,i)->DownloadWork.allowMobileForQueued(r)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),true);root.addView(mobileButton,-1,-2);mobileButton.setVisibility(View.GONE);
         LinearLayout filters=r.box(false);root.addView(filters,-1,-2);
         summary=r.label("",15,INK,true);r.pad(summary,0,8);root.addView(summary,-1,-2);
         activeTab=r.actionButton("Active",()->{filter=0;render(latest);},false);r.flex(filters,activeTab);
@@ -58,17 +58,17 @@ final class DownloadsScreen extends FolioScreen {
     }
     void render(List<WorkInfo> jobs){
         if(closed||rows==null)return;
-        latest=jobs==null?Collections.emptyList():new ArrayList<>(jobs);
+        latest=new ArrayList<>();if(jobs!=null)for(WorkInfo info:jobs)if(!DownloadWork.obsoleteVisual(info))latest.add(info);
         boolean blockedVoice=false;
-        for(WorkInfo w:latest)if(!w.getState().isFinished()&&w.getState()!=WorkInfo.State.RUNNING&&DownloadWork.label(w,DownloadWork.ITEM).startsWith("voice:")&&DownloadWork.wifiOnly(w))blockedVoice=true;
+        for(WorkInfo w:latest)if(!w.getState().isFinished()&&w.getState()!=WorkInfo.State.RUNNING&&DownloadWork.wifiOnly(w))blockedVoice=true;
         mobileButton.setVisibility(blockedVoice?View.VISIBLE:View.GONE);
         int running=0,queued=0,ready=0,failed=0;
         for(WorkInfo w:latest){if(w.getState()==WorkInfo.State.RUNNING)running++;else if(!w.getState().isFinished())queued++;else if(w.getState()==WorkInfo.State.SUCCEEDED)ready++;else failed++;}
         summary.setText(running+" downloading · "+queued+" queued\n"+ready+" completed · "+failed+" failed or cancelled");
         activeTab.setSelected(filter==0);allTab.setSelected(filter==1);doneTab.setSelected(filter==2);
         int oldScroll=scroll.getScrollY();rows.removeAllViews();
-        if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
-        ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
+        if(latest.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
+        ArrayList<WorkInfo> sorted=new ArrayList<>(latest);
         sorted.sort(Comparator.comparingInt((WorkInfo w)->w.getState()==WorkInfo.State.RUNNING?0:w.getState().isFinished()?2:1).thenComparingLong(w->w.getState().isFinished()?-DownloadWork.submitted(w):DownloadWork.submitted(w)));
         Set<String> seen=new HashSet<>();
         for(WorkInfo w:sorted){
@@ -78,7 +78,7 @@ final class DownloadsScreen extends FolioScreen {
             String title=DownloadWork.label(w,DownloadWork.TITLE);
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
-            String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":"Resource";
+            String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":item.startsWith("sound:")?"Ambient sound":"Resource";
             card.addView(r.label(kind,12,MUTED,true));card.addView(r.label(title,19,INK,true));
             int p=w.getProgress().getInt("percent",-1);
             String state;
@@ -87,7 +87,7 @@ final class DownloadsScreen extends FolioScreen {
                 case SUCCEEDED:state=tr("Ready","Listo","Gata","Prêt");break;
                 case FAILED:state=tr("Failed","Error","Eșuat","Échec");break;
                 case CANCELLED:state=tr("Cancelled","Cancelado","Anulat","Annulé");break;
-                default:state=DownloadWork.wifiOnly(w)?"Queued · requires Wi-Fi / unmetered network":w.getRunAttemptCount()>0?"Queued · retry scheduled":"Queued · waiting to start";
+                default:state=DownloadWork.wifiOnly(w)?"Queued · Wi-Fi-only download":w.getRunAttemptCount()>0?"Queued · retry scheduled":"Queued · waiting to start";
             }
             TextView status=r.label(state,16,MUTED,false);r.pad(status,0,8);card.addView(status);
             if(!w.getState().isFinished()){

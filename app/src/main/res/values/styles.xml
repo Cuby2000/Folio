@@ -12,6 +12,17 @@
         <item name="android:statusBarColor">#FFFFFF</item>
         <item name="android:overScrollMode">never</item>
     </style>
+    <style name="FolioWelcome" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#201D1B</item>
+        <item name="android:colorAccent">#F3CE9A</item>
+        <item name="android:textColorPrimary">#FAF3E9</item>
+        <item name="android:textColorSecondary">#CEC2B5</item>
+        <item name="android:colorControlNormal">#CEC2B5</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:statusBarColor">#201D1B</item>
+        <item name="android:navigationBarColor">#201D1B</item>
+    </style>
     <style name="FolioSheet" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorAccent">#005FC7</item>

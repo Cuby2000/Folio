@@ -77,7 +77,7 @@ final class TranslateBook extends FolioScreen {
         close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
-        String target=n.prefs.getString("to",Ui.phone().getLanguage());
+        String target=n.prefs.getString("to",Ui.preferred().getLanguage());
         if(target.equals(start)||!targets.contains(target))target=targets.stream().filter(code->!code.equals(start)).findFirst().orElse("en");
         heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
@@ -124,8 +124,10 @@ final class TranslateBook extends FolioScreen {
         save.setEnabled(!same);listen.setEnabled(!same&&(voice>=0||localVoices.containsKey(code)));downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
-        r.runOnUiThread(()->{
+        n.main.post(()->{
             if(canceled || !running)return;
+            n.jobProgress(label,percent);
+            if(!isShowing()||r.isDestroyed())return;
             status.setText(label);bar.setIndeterminate(percent<0);if(percent>=0)bar.setProgress(percent);
         });
     }
@@ -141,13 +143,15 @@ final class TranslateBook extends FolioScreen {
         if(running || !sourceId.equals(n.id))return;
         String src=source(),dst=target(),existing=versions.get(dst);
         if(src.equals(dst))return;
+        canceled=false;
         int voice=speaker(dst);
         List<String> lines=n.lines;
-        n.pause();n.finishSession();n.making=true;running=true;
+        if(!n.beginJob("Translating · "+base,()->canceled=true))return;
+        running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
-        from.setEnabled(false);to.setEnabled(false);close.setText(Ui.s(R.string.ui_pause));
+        from.setEnabled(false);to.setEnabled(false);close.setText(Reader.tr("Background","Segundo plano","Fundal","Arrière-plan"));
         listen.setVisibility(View.GONE);save.setVisibility(View.GONE);downloadLanguages.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // The foreground service holds a partial wake lock; the screen may turn off.
         update(Ui.s(R.string.ui_preparing_language_models),-1);
         n.worker.execute(()->{
             String book=existing;
@@ -155,7 +159,7 @@ final class TranslateBook extends FolioScreen {
             try{
                 if(book==null){
                     TranslatorOptions settings=new TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build();
-                    File log=new File(r.getFilesDir(),"translation-"+sourceId+"-"+src+"-"+dst+"-"+n.layout);
+                    File log=new File(n.getFilesDir(),"translation-"+sourceId+"-"+src+"-"+dst+"-"+n.layout);
                     String result;
                     try(Translator translator=Translation.getClient(settings)){
                         await(translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()),600);
@@ -164,16 +168,16 @@ final class TranslateBook extends FolioScreen {
                             ()->canceled,i->update(Ui.s(R.string.ui_translating_sentence)+i+Ui.s(R.string.ui_of)+lines.size(),(int)(i*100L/lines.size())));
                     }
                     if(canceled)throw new CancellationException();
-                    book=Documents.save(r,base+" · "+language(dst),result);
+                    book=Documents.save(n,base+" · "+language(dst),result);
                     n.prefs.edit().putString("family."+book,root).putString("base."+book,base)
                         .putString("lang."+book,dst).putInt("speaker."+book,voice)
                         .putString("phone."+book,localVoices.get(dst)).putFloat("rate."+book,n.speed).commit();
                     log.delete();
                 }
                 if(play && !canceled){
-                    if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
+                    if(!VoicePacks.installed(n.getNoBackupFilesDir(),voice)){
                         update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
-                        VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
+                        VoicePacks.download(n.getNoBackupFilesDir(),voice,p->{
                             if(canceled)throw new CancellationException();
                             update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"%",p);
                         });
@@ -188,16 +192,18 @@ final class TranslateBook extends FolioScreen {
             }
             String key=book,problem=error;
             n.main.post(()->{
-                n.making=false;running=false;
-                if(canceled || r.isDestroyed() || !isShowing())return;
+                running=false;
+                if(!n.making)return;
+                n.endJob(canceled?"Translation progress saved. Choose the same languages to resume.":problem!=null?problem:"Translation saved in your library.");
+                if(r.isDestroyed()||!isShowing())return;
+                boolean visible=getWindow()!=null&&getWindow().getDecorView().hasWindowFocus();
                 dismiss();
-                if(problem!=null)n.message(problem);
-                if(key!=null)n.open(key,play && problem==null);
+                if(!canceled&&visible&&key!=null)n.open(key,play && problem==null);
             });
         });
     }
     public void dismiss(){
-        if(running){canceled=true;n.message(Ui.s(R.string.ui_pausing_choose_the_same_languages_to));}
+        // Closing this screen only detaches its controls. Pause is available in the background notification.
         super.dismiss();
     }
 }

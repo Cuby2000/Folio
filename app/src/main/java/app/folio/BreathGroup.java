@@ -35,7 +35,7 @@ final class BreathGroup {
     static Recording.Clip narrate(Neural engine,Recording rec,List<String> lines,int i,int voice,
                                   float speed,int style,long ticket,Runnable warning)throws java.io.IOException{
         String a=lines.get(i),scene=Cast.scene(lines,i,"","Narrator");
-        if(PremiumVoice.studio(voice)&&i+1<lines.size()&&!rec.part(i+1).exists()){
+        if(PremiumVoice.studio(voice)&&i+1<lines.size()&&!rec.hasAudio(i+1)){
             String b=lines.get(i+1);
             if(eligible(a,b)&&VoiceExpression.delivery(a,scene)==VoiceExpression.Mood.NARRATIVE
                     &&VoiceExpression.delivery(b,Cast.scene(lines,i+1,"","Narrator"))==VoiceExpression.Mood.NARRATIVE){

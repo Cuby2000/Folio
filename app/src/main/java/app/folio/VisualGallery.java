@@ -7,7 +7,7 @@ import android.view.*;
 import android.widget.*;
 import static app.folio.Reader.*;
 
-/** Source credits, optional downloads, previews and application of visual assets. */
+/** Browse and apply the built-in offline visual collection. */
 final class VisualGallery extends FolioScreen {
     final Reader r; LinearLayout content; boolean ready;
     VisualGallery(Reader r){super(r);this.r=r;}
@@ -22,9 +22,7 @@ final class VisualGallery extends FolioScreen {
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&ready)render();}
     void render(){
         content.removeAllViews();
-        content.addView(r.label("Public-domain and CC0 artwork and textures from Wikimedia Commons. The default is Still Life with an Open Book. Saved images work offline.",16,MUTED,false));
-        content.addView(r.actionButton("Download entire visual collection",()->{for(VisualAssets.Item i:VisualAssets.ITEMS)DownloadWork.visual(r,i.id);r.downloads();},false),-1,-2);
-        content.addView(r.actionButton("View download progress",r::downloads,false),-1,-2);
+        TextView intro=r.label("All 9 artworks and textures are included with Folio. Choose any preview below, even offline.",15,MUTED,false);r.pad(intro,0,8);content.addView(intro,-1,-2);
         content.addView(r.actionButton("Reset textures and artwork",()->{Ui.prefs().edit().remove("visualPaper").remove("visualArt").putString("visualBackdrop","").apply();dismiss();r.recreate();},false),-1,-2);
         for(boolean paper:new boolean[]{true,false}){
             TextView heading=r.label(paper?"Reading textures":"Library artwork",22,INK,true);r.pad(heading,0,14);content.addView(heading);
@@ -45,11 +43,10 @@ final class VisualGallery extends FolioScreen {
                 dismiss();r.recreate();
             },true),-1,-2);
             card.addView(r.actionButton("Use as subtle app background",()->{Ui.prefs().edit().putString("visualBackdrop",item.id).putBoolean("visualBackdropChosen",true).apply();dismiss();r.recreate();},false),-1,-2);
-            card.addView(r.actionButton("Remove download",()->new FolioSheet.Builder(r).setTitle("Remove "+item.name+"?").setPositiveButton("Remove",(d,k)->{
-                if(active){Ui.notifyUser("Select another image or reset the visuals first.");return;}if(VisualAssets.file(r,item).delete())render();else Ui.notifyUser("Could not remove image.");
-            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show(),false),-1,-2);
-        }else card.addView(r.actionButton("Download",()->{DownloadWork.visual(r,item.id);r.downloads();},true),-1,-2);
+        }else{
+            TextView missing=r.label("This built-in image is missing from this build. Update Folio to restore it.",14,MUTED,false);r.pad(missing,0,8);card.addView(missing,-1,-2);
+        }
         TextView credit=r.label(item.credit+" · "+item.license,14,MUTED,false);r.pad(credit,0,6);card.addView(credit);
-        card.addView(r.actionButton("View original and license",()->Discover.openExternal(r,item.source()),false),-1,-2);
+        TextView source=r.label("Original & license ›",13,MUTED,true);r.pad(source,4,8);source.setFocusable(true);source.setOnClickListener(v->Discover.openExternal(r,item.source()));card.addView(source,-1,-2);
     }
 }

@@ -38,7 +38,7 @@ final class DictionaryPack {
         }
         throw new IOException("Dictionary archive unavailable");
     }
-    static void download(Context c,String code,BooleanSupplier stopped,IntConsumer progress)throws Exception{
+    static synchronized void download(Context c,String code,BooleanSupplier stopped,IntConsumer progress)throws Exception{
         if(!available(code))throw new IOException("Offline dictionary not offered for this language");
         File target=file(c,code);if(target.isFile())return;
         // Large source archives are explicitly opt-in. Build a compact index without storing the archive.

@@ -20,34 +20,11 @@ final class ReadingTools {
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
         FolioSheet dialog=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.settings)).setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
-        button(panel,Ui.s(R.string.import_files),()->{dialog.dismiss();Imports.prompt(r);});
-        heading(panel,Ui.s(R.string.ui_current_book));
-        if(n.archive==null)button(panel,Ui.locale().getLanguage().equals("es")?"Capítulos":"Chapters",()->{dialog.dismiss();r.chapters();});
-        button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
-        button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
-        if(n.archive==null)button(panel,Ui.s(R.string.ui_translate_listen),()->{dialog.dismiss();r.translate();});
-        button(panel,Ui.s(R.string.ui_find_in_this_book),()->{dialog.dismiss();find();});
-        button(panel,Ui.s(R.string.ui_bookmarks)+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
-        String timer=n.afterSentence?Ui.s(R.string.ui_after_sentence):n.sleepAt==0?Ui.s(R.string.ui_off):Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+Ui.s(R.string.ui_min_left);
-        button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
-        button(panel,Ui.s(R.string.ui_go_to_sentence)+(n.pos+1)+" / "+n.lines.size(),()->{dialog.dismiss();go();});
-        heading(panel,Ui.s(R.string.ui_voice));
-        toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);
-        button(panel,Ui.voiceStatus(),()->{
-            dialog.dismiss();
-            if(Ui.preferredVoice()<0 || VoicePacks.installed(r.getNoBackupFilesDir(),Ui.preferredVoice()))r.voices();
-            else if(p.getBoolean("autoVoice",true))Ui.prepare();else r.voices();
-        });
-        TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
         heading(panel,Ui.s(R.string.ui_playback));
         boolean es=Ui.locale().getLanguage().equals("es");
-        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false)||p.getBoolean(Soundscape.MUSIC,false);
-        button(panel,(es?"Ambiente y música":"Background sound & music")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
         heading(panel,Ui.s(R.string.ui_reading));
-        button(panel,es?"Texto y papel":"Text and paper",()->{dialog.dismiss();r.appearance();});
         TextView size=r.label("",16,INK,true);size.setGravity(Gravity.CENTER);
         LinearLayout font=r.box(false);panel.addView(font,-1,-2);
         font.addView(r.chip("A −",()->resize(-2,size)));r.flex(font,size);font.addView(r.chip("A +",()->resize(2,size)));
@@ -61,12 +38,10 @@ final class ReadingTools {
         boolean es=Ui.locale().getLanguage().equals("es");
         LinearLayout panel=r.box(true);
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
-        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Book text is never sent.",14,MUTED,false);
+        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Saved scene cues are separate from narration; you can turn ambience on or off during playback. Book text is never sent.",14,MUTED,false);
         r.pad(info,12,10);panel.addView(info,-1,-2);
         soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
         soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
-        soundToggle(panel,es?"Música clásica":"Contextual classical music",Soundscape.MUSIC);
-        soundVolume(panel,es?"Volumen de la música":"Music volume",Soundscape.MUSIC_VOLUME);
         TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
         r.pad(note,12,8);panel.addView(note,-1,-2);
         button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
@@ -78,7 +53,7 @@ final class ReadingTools {
             new FolioSheet.Builder(r).setTitle(es?"Créditos":"Recording credits").setView(credits)
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();
         });
-        new FolioSheet.Builder(r).setTitle(es?"Ambiente y música":"Background sound & music").setView(scroll)
+        new FolioSheet.Builder(r).setTitle(es?"Sonidos del entorno":"Background sounds").setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     void soundToggle(LinearLayout panel,String title,String key){

@@ -34,3 +34,5 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.0.21"
     implementation "org.tukaani:xz:1.10"
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0' }
+
+apply from: 'visual-assets.gradle'

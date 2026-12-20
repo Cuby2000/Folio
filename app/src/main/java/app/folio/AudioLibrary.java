@@ -18,7 +18,6 @@ final class AudioLibrary extends FolioScreen {
     final Narrator n;
     LinearLayout list;
     TextView summary,make;
-    volatile boolean canceled;
     boolean running;
     Controls.Meter bar;
     TextView progress;
@@ -63,8 +62,8 @@ final class AudioLibrary extends FolioScreen {
     static final class Item {
         final Recording rec;
         final int[] indices;
-        final long bytes;
-        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);}
+        final long bytes,pcmBytes;
+        Item(Recording rec){this.rec=rec;indices=rec.indices();bytes=rec.bytes(indices);long size=0;try{size=rec.pcmBytes(indices);}catch(IOException ignored){}pcmBytes=size;}
     }
     void reload(){
         int request=++revision;
@@ -124,7 +123,7 @@ final class AudioLibrary extends FolioScreen {
         LinearLayout card=r.box(true);card.setBackground(r.round(Color.WHITE,18));r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
         TextView name=r.label(rec.voice+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
-        long seconds=item.bytes/(2*rec.hz);
+        long seconds=item.pcmBytes/(2L*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
             item.indices.length+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences)+size(item.bytes),14,MUTED,false);
@@ -139,7 +138,7 @@ final class AudioLibrary extends FolioScreen {
         }
     }
     void export(Item item){
-        if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
+        if(item.pcmBytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
         String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
@@ -191,71 +190,12 @@ final class AudioLibrary extends FolioScreen {
             }).show();
     }
     void confirm(){
-        if(n.castEnabled()&&!n.castReady()){dismiss();r.confirmCastDownload(n.castLang());return;}
-        if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
-            dismiss();r.voices();return;
-        }
-        if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
-        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
-            .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
+        if(n.making){dismiss();r.backgroundTask();return;}
+        if(n.startAudiobook()){dismiss();Ui.notifyUser("Generating in the background. You can leave Folio.");}
     }
-    void generate(){
-        n.pause();n.finishSession();n.making=true;running=true;canceled=false;
-        int request=++revision;
-        Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
-        List<List<Cast.Part>> cast=n.castEnabled()?n.castPlan():null;
-        make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        n.worker.execute(()->{
-            boolean error=false;
-            try{
-                for(int i=0;i<text.size() && !canceled;i++){
-                    if(!rec.part(i).isFile()){
-                        if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
-                        else if(speaker>=0)n.neural.generate(rec,i,text,speaker,rec.speed).get();
-                        else phone(rec,i,text.get(i));
-                    }
-                    int done=i+1;
-                    if(done%25==0 || done==text.size() || !rec.part(done).exists())
-                        n.main.post(()->{if(isShowing() && request==revision){
-                            bar.setProgress(done);progress.setText(done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready));
-                        }});
-                }
-            }catch(Exception ex){error=true;}
-            boolean failed=error;
-            n.main.post(()->{
-                n.making=false;running=false;
-                if(isShowing()){
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    reload();
-                    n.message(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
-                }
-            });
-        });
-    }
-    void phone(Recording rec,int index,String text)throws Exception{
-        File temp=File.createTempFile("render",".wav",r.getCacheDir());
-        PhoneAudio audio=new PhoneAudio("make"+System.nanoTime(),rec,index);
-        try{
-            n.capture=audio;
-            n.engine.setSpeechRate(rec.speed);
-            if(canceled || n.engine.synthesizeToFile(text,null,temp,audio.token)!=0
-                || !audio.done.await(120,TimeUnit.SECONDS))throw new IOException();
-            rec.save(index,audio.clip(),audio.ticket);
-        }finally{n.capture=null;temp.delete();}
-    }
-    void cancelJob(){
-        canceled=true;
-        if(!n.castEnabled()&&n.speaker<0){
-            PhoneAudio pending=n.capture;
-            n.engine.stop();
-            if(pending!=null)pending.done.countDown();
-        }
-        make.setText(Ui.s(R.string.ui_finishing_sentence));
-    }
+    void cancelJob(){n.cancelBackgroundJob();}
     public void dismiss(){
-        if(running)cancelJob();
+        // Dismissing the UI does not cancel the service job.
         super.dismiss();
     }
 }

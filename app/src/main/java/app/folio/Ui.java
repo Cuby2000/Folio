@@ -16,7 +16,7 @@ public final class Ui extends Application {
     private static volatile int downloading=-1,percent;
     static String s(int id){return strings.getString(id);}
     static String format(int id,Object... args){return strings.getString(id,args);}
-    public void onCreate(){super.onCreate();app=this;refresh();Diagnostics.install(this);}
+    public void onCreate(){super.onCreate();app=this;OpusStorage.install();refresh();Diagnostics.install(this);DownloadWork.retireVisualDownloads(this);}
     public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);refresh();}
     static SharedPreferences prefs(){return app.getSharedPreferences("state",0);}
     static String manual(){
@@ -36,12 +36,14 @@ public final class Ui extends Application {
         return Locale.forLanguageTag(code).getDisplayLanguage(locale());
     }
     static Locale preferred(){
-        String code=manual();
+        String code=prefs().getString("mainLanguage","");
+        if(code.isEmpty())code=manual();
         return code.isEmpty()?phone():Locale.forLanguageTag(code);
     }
     static Locale locale(){return strings.getResources().getConfiguration().getLocales().get(0);}
     static Locale displayLocale(){
-        Locale desired=preferred();
+        String override=manual();
+        Locale desired=override.isEmpty()?phone():Locale.forLanguageTag(override);
         return Arrays.asList(codes).contains(desired.getLanguage())?desired:Locale.ENGLISH;
     }
     static Context localized(Context base){
@@ -86,17 +88,7 @@ public final class Ui extends Application {
         refresh();
         int id=preferredVoice();
         if(!prefs().getBoolean("autoVoice",true) || !PremiumVoice.is(id) || downloading==id || VoicePacks.installed(app.getNoBackupFilesDir(),id))return;
-        downloading=id;percent=0;
-        notifyUser(s(R.string.ui_downloading)+Neural.name(id)+" · "+(VoicePacks.size(id)+999999)/1000000+" MB");
-        Handler main=new Handler(Looper.getMainLooper());
-        downloads.execute(()->{
-            try{
-                VoicePacks.download(app.getNoBackupFilesDir(),id,p->{if(downloading==id)percent=p;});
-                main.post(()->notifyUser(s(R.string.voice_ready)+" · "+Neural.name(id)));
-            }catch(Exception e){
-                main.post(()->notifyUser(s(R.string.voice_error)+" · "+Neural.name(id)+". "+VoicePacks.failure(e)));
-            }finally{if(downloading==id)downloading=-1;}
-        });
+        DownloadWork.voice(app,id);
     }
     static final int[] shelves={R.string.ui_starter_books,R.string.ui_self_help,R.string.ui_memoirs,R.string.ui_stories,R.string.ui_ideas};
     static String icon(String key){
