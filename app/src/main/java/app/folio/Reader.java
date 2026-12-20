@@ -369,7 +369,7 @@ public class Reader extends Activity {
     void show(){
         if(n==null)return;
         if(shelf!=null && shelf.isShowing())shelf.update();
-        playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
+        playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):n.growingBook()?tr("Listen now","Escuchar ahora","Ascultă acum","Écouter maintenant"):tr("Play","Reproducir","Redă","Lire"));
         if(showingHome&&home!=null)home.refresh();
         translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
         generateAction.setText(generateLabel());generateAction.setEnabled(!busy&&!n.loading&&n.id!=null&&(n.archive==null||n.making));
@@ -392,7 +392,7 @@ public class Reader extends Activity {
         String voiceButton=all+"\n"+(n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):Ui.voice(n.speaker));
         if(!voiceButton.contentEquals(voice.getText()))voice.setText(voiceButton);
         voice.setContentDescription(all+" · "+voiceLabel);
-        if(n.making)counter.setText(n.jobStatus);
+        if(n.making)counter.setText(n.playing&&n.neural.waiting?"Buffering generated audio…":n.jobStatus);
         if(bookPages()){
             scroll.setVisibility(View.GONE);pageBook.setVisibility(View.VISIBLE);
             boolean newBook=!n.id.equals(shown);shown=n.id;page=n.pos/PAGE;
