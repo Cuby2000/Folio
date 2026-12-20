@@ -193,9 +193,10 @@ final class TranslateBook extends FolioScreen {
             n.main.post(()->{
                 running=false;
                 n.endJob(canceled?"Translation progress saved. Choose the same languages to resume.":problem!=null?problem:"Translation saved in your library.");
-                if(canceled || r.isDestroyed() || !isShowing() || !r.hasWindowFocus())return;
+                if(r.isDestroyed()||!isShowing())return;
+                boolean visible=getWindow()!=null&&getWindow().getDecorView().hasWindowFocus();
                 dismiss();
-                if(key!=null)n.open(key,play && problem==null);
+                if(!canceled&&visible&&key!=null)n.open(key,play && problem==null);
             });
         });
     }
