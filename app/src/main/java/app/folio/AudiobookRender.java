@@ -44,6 +44,7 @@ final class AudiobookRender {
             int ready=0,made=0;
             for(int i=0;i<lines.size();i++)if(recording.part(i).isFile()&&recording.part(i).length()>0)ready++;
             progress(ready,0,0);
+            final int initiallyReady=ready;
             long start=SystemClock.elapsedRealtime(),last=0;
             for(int i=0;i<lines.size()&&!canceled;i++){
                 File part=recording.part(i);
@@ -59,9 +60,10 @@ final class AudiobookRender {
                 made++;long now=SystemClock.elapsedRealtime();
                 if(now-last>=750||i==lines.size()-1){
                     ready=0;for(int j=0;j<lines.size();j++)if(recording.part(j).isFile()&&recording.part(j).length()>0)ready++;
-                    progress(ready,made,now-start);last=now;
+                    progress(ready,Math.max(0,ready-initiallyReady),now-start);last=now;
                 }
             }
+            if(!canceled)progress(lines.size(),Math.max(0,lines.size()-initiallyReady),SystemClock.elapsedRealtime()-start);
             outcome=canceled?"Audiobook paused · saved audio is kept. Tap Generate audiobook to resume.":"Audiobook saved · ready to listen offline.";
         }catch(Exception|LinkageError ex){
             outcome=canceled?"Audiobook paused · saved audio is kept.":"Generation stopped · saved audio is kept. Check storage or voice and retry.";
