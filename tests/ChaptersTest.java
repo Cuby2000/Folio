@@ -37,6 +37,11 @@ public final class ChaptersTest {
         messy+="Introduction\n\nOpening prose.\n\n1 First chapter title\n\nSome prose.\n\n3 Richard Moore, Mastermind\n\n2 Second chapter title\n\nMore prose.\n\n3 Third chapter title\n\nClosing prose.\n\nAcknowledgments";
         List<Chapters.Entry> clean=Chapters.scan(messy,Passages.split(messy));
         check(clean.size()==5&&clean.get(0).title.equals("Introduction")&&clean.get(3).title.equals("3 Third chapter title"),"ordered chapters exclude inline citations");
+        String gap="Contents\n\n1 First title\n\n2 Missing title\n\n3 Third title\n\n";
+        for(int i=0;i<50;i++)gap+="Ordinary prose.\n\n";
+        gap+="1 First title\n\nFirst chapter prose.\n\n3 Third title\n\nThird chapter prose.";
+        List<Chapters.Entry> gaps=Chapters.scan(gap,Passages.split(gap));
+        check(gaps.size()==2&&gaps.get(1).title.equals("3 Third title"),"missing chapter must not hide later verified chapters");
         System.out.println("Chapter navigation tests passed");
     }
 }

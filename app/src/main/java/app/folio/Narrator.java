@@ -179,6 +179,19 @@ public class Narrator extends Service {
     PowerManager.WakeLock lock,renderLock;
     QwenJob renderJob;
     String lastRenderStatus="";
+    private static final String RENDER_BOOK="qwen.resume.book",RENDER_EDITION="qwen.resume.edition",RENDER_FROM="qwen.resume.from";
+    boolean recoveringRender;
+    void clearRenderResume(){prefs.edit().remove(RENDER_BOOK).remove(RENDER_EDITION).remove(RENDER_FROM).commit();}
+    void recoverRender(String key){
+        if(!key.equals(prefs.getString(RENDER_BOOK,"")))return;
+        if(!studio()||!Studio.installed(this)||!edition().dir.getName().equals(prefs.getString(RENDER_EDITION,""))){
+            clearRenderResume();recoveringRender=false;
+            lastRenderStatus="Saved audio kept. Voice or book changed; tap Generate Audio to resume.";
+            if(!playing)stopForeground(STOP_FOREGROUND_REMOVE);
+            refresh();return;
+        }
+        startQwenRender(prefs.getInt(RENDER_FROM,pos));
+    }
     final BroadcastReceiver noisy=new BroadcastReceiver(){
         public void onReceive(Context c,Intent i){pause();if(previewFinished!=null)previewFinished.run();}
     };
@@ -226,7 +239,8 @@ public class Narrator extends Service {
             refresh();
         }));
         installCastDemos();
-        open(prefs.getString("last",SAMPLE));
+        String resume=prefs.getString(RENDER_BOOK,"");
+        open(resume.isEmpty()?prefs.getString("last",SAMPLE):resume);
     }
     void scanVoices(){
         if(engine==null || (playing && speaker<0))return;
@@ -321,12 +335,14 @@ public class Narrator extends Service {
                     checkpoint(prefs.getBoolean("done."+key,false));
                     metadata();
                     refresh();
+                    if(key.equals(prefs.getString(RENDER_BOOK,""))&&!rendering())recoverRender(key);
                     if(autoPlay){autoPlay=false;play();}
                 });
             }catch(Exception x){main.post(()->{
                 if(token!=loadCount)return;
                 loading=false;
                 message(Ui.s(R.string.ui_could_not_open_this_document));
+                if(key.equals(prefs.getString(RENDER_BOOK,""))){clearRenderResume();recoveringRender=false;if(!playing)stopForeground(STOP_FOREGROUND_REMOVE);}
                 if(id==null && !SAMPLE.equals(key))open(SAMPLE);
                 else refresh();
             });}
@@ -346,17 +362,20 @@ public class Narrator extends Service {
             startForeground(1,notification(),type);
         }else startForeground(1,notification());
     }
-    void startQwenRender(){
+    void startQwenRender(){startQwenRender(pos);}
+    void startQwenRender(int from){
         if(!studio()||!Studio.installed(this)||loading||making||lines.isEmpty()||archive!=null)return;
         if(rendering()){if(!renderJob.recording.dir.equals(edition().dir))message("Another audiobook is generating. Stop it first or let it finish.");return;}
         Recording rec=edition();
-        QwenJob job=new QwenJob(rec,castPlan(),pos);java.util.List<String> sourceLines=new java.util.ArrayList<>(lines);
+        QwenJob job=new QwenJob(rec,castPlan(),from);java.util.List<String> sourceLines=new java.util.ArrayList<>(lines);
         renderJob=job;lastRenderStatus="";neural.backgroundQwen=true;
         try{
-            startForegroundService(new Intent(this,Narrator.class).setAction("render-started"));
-            promoteForeground();renderLock.acquire();
+            if(!recoveringRender)startForegroundService(new Intent(this,Narrator.class).setAction("render-started"));
+            promoteForeground();renderLock.acquire();recoveringRender=false;
+            prefs.edit().putString(RENDER_BOOK,id).putString(RENDER_EDITION,rec.dir.getName()).putInt(RENDER_FROM,job.from).commit();
+            getSystemService(NotificationManager.class).cancel(3);
         }catch(RuntimeException e){
-            renderJob=null;neural.backgroundQwen=false;lastRenderStatus="Could not start background generation";message(lastRenderStatus);refresh();return;
+            renderJob=null;neural.backgroundQwen=false;recoveringRender=false;clearRenderResume();if(renderLock.isHeld())renderLock.release();if(!playing)stopForeground(STOP_FOREGROUND_REMOVE);lastRenderStatus="Could not start background generation";message(lastRenderStatus);refresh();return;
         }
         renderProgress(job);
         new Thread(()->{
@@ -391,12 +410,13 @@ public class Narrator extends Service {
             .addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build();
     }
     void stopQwenRender(){
-        if(renderJob==null)return;
+        clearRenderResume();
+        if(renderJob==null){if(recoveringRender){recoveringRender=false;if(!playing){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}}return;}
         renderJob.canceled=true;renderProgress(renderJob);
     }
     void finishRender(QwenJob job,String error){
         if(renderJob!=job)return;
-        renderJob=null;neural.backgroundQwen=false;
+        clearRenderResume();renderJob=null;neural.backgroundQwen=false;
         if(renderLock.isHeld())renderLock.release();
         lastRenderStatus=(job.canceled?"Generation stopped · ":error!=null?"Generation interrupted · ":"Audiobook generated · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences saved";
         if(error!=null&&!job.canceled)lastRenderStatus+=" · "+error;
@@ -406,6 +426,7 @@ public class Narrator extends Service {
         refresh();message(lastRenderStatus);
     }
     @Override public void onTimeout(int startId,int fgsType){
+        clearRenderResume();recoveringRender=false;
         if(renderJob!=null){
             QwenJob job=renderJob;job.canceled=true;renderJob=null;neural.backgroundQwen=false;
             if(renderLock.isHeld())renderLock.release();
@@ -488,10 +509,16 @@ public class Narrator extends Service {
         speak();
     }
     public int onStartCommand(Intent i,int flags,int startId){
+        if(i==null&&!rendering()&&!prefs.getString(RENDER_BOOK,"").isEmpty()){
+            recoveringRender=true;
+            if(Build.VERSION.SDK_INT>=29)startForeground(1,new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio).setContentTitle("Restoring audiobook generation").setOngoing(true).addAction(R.drawable.notification_stop,"Stop generation",command("render-stop")).build(),Build.VERSION.SDK_INT>=35?android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING:android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(1,new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio).setContentTitle("Restoring audiobook generation").setOngoing(true).build());
+            return START_STICKY;
+        }
         if(i==null && !prefs.getBoolean("active",false)&&!rendering()){stopSelf();return START_NOT_STICKY;}
         String action=i==null?"resume":i.getAction();
-        if("render-started".equals(action))return START_NOT_STICKY;
-        if("render-stop".equals(action)){stopQwenRender();return START_NOT_STICKY;}
+        if("render-started".equals(action))return rendering()?START_STICKY:START_NOT_STICKY;
+        if("render-stop".equals(action)){stopQwenRender();return playing?START_STICKY:START_NOT_STICKY;}
         if("stop".equals(action)){pause();finishSession();if(!rendering())stopSelf();return START_NOT_STICKY;}
         if("pause".equals(action))pause();
         if("resume".equals(action) || "play".equals(action)){
@@ -500,7 +527,7 @@ public class Narrator extends Service {
         if("previous".equals(action))seek(pos-1);
         if("next".equals(action))seek(pos+1);
         if(!sessionStarted && !autoPlay && !phonePending&&!rendering())stopSelf(startId);
-        return playing||autoPlay?START_STICKY:START_NOT_STICKY;
+        return playing||autoPlay||rendering()||recoveringRender?START_STICKY:START_NOT_STICKY;
     }
     public void onTaskRemoved(Intent root){
         if(playing)checkpoint(false);
@@ -538,7 +565,7 @@ public class Narrator extends Service {
             audio.abandonAudioFocusRequest(focus);
             state();
             checkpoint(false);
-            if(rendering())promoteForeground();
+            if(rendering()){promoteForeground();renderProgress(renderJob);}
             else{
                 stopForeground(STOP_FOREGROUND_DETACH);
                 getSystemService(NotificationManager.class).notify(1,notification());

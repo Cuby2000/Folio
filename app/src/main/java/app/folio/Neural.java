@@ -262,6 +262,9 @@ final class Neural {
                   int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.isQwen();
+        // A pending synthesis must not occupy the disk reader across a seek.
+        final int request=generation+1;
+        final java.util.Map<Integer,Future<Recording.Clip>> pending=new java.util.HashMap<>();
         stream(from,lines.size(),qwen,skipMs,i->{
             if(order!=null){
                 Recording.Clip saved=rec.read(order[i]);
@@ -270,8 +273,18 @@ final class Neural {
             }
             if(cast!=null){
                 if(qwen){
-                    Recording.Clip saved=rec.read(i);if(saved!=null)return saved;
-                    try{return queue.submit(()->{Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return clip;}).get();}
+                    Recording.Clip saved=rec.read(i);if(saved!=null){pending.remove(i);return saved;}
+                    Future<Recording.Clip> task=pending.get(i);
+                    if(task==null){
+                        task=queue.submit(()->{
+                            if(request!=generation)return null;
+                            return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+                        });
+                        pending.put(i,task);
+                    }
+                    if(!task.isDone())return null; // poll without holding playbackIO
+                    pending.remove(i);
+                    try{return task.get();}
                     catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
                     catch(java.util.concurrent.ExecutionException e){throw new IOException(e.getCause());}
                 }
@@ -320,6 +333,11 @@ final class Neural {
                         main.post(()->{
                             if(generation!=request)return;
                             loading=false;
+                            if(clip==null){
+                                next=index;
+                                main.postDelayed(()->{if(generation==request)fill();},150);
+                                return;
+                            }
                             if(index==from&&skipMs>0){
                                 int skip=(int)Math.min(clip.pcm.length-1,skipMs*clip.rate/1000);
                                 sentenceStart=-skip;produced=-skip;offset=skip;
@@ -327,7 +345,7 @@ final class Neural {
                             ready.add(clip);produced+=clip.pcm.length;fill();schedule(0);
                         });
                     }catch(Exception|LinkageError e){
-                        main.post(()->{if(generation==request){broken=true;schedule(0);}});
+                        main.post(()->{if(generation==request){loading=false;broken=true;schedule(0);}});
                     }
                 });
             }

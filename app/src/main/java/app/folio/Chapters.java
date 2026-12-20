@@ -131,7 +131,7 @@ final class Chapters {
         int previous=boundary;
         for(int num=1;num<=999;num++){
             List<Entry> options=numbered.get(num);
-            if(options==null)break;
+            if(options==null)continue;
             Entry best=null;int score=-1;
             for(Entry e:options){
                 if(e.position<=previous)continue;
@@ -143,9 +143,12 @@ final class Chapters {
                     if(!match)continue;
                     quality+=8;
                 }
+                // A gap is allowed only for a heading with strong independent evidence.
+                int expected=sequence.isEmpty()?1:number(sequence.get(sequence.size()-1).title)+1;
+                if(num!=expected&&quality==0)continue;
                 if(quality>score){best=e;score=quality;}
             }
-            if(best==null)break;
+            if(best==null)continue;
             List<Entry> titles=contentsTitles.get(num);
             if(titles!=null)for(Entry title:titles)if(compatible(title.title,best.title)&&title.title.length()>best.title.length())best=new Entry(best.position,title.title);
             sequence.add(best);previous=best.position;
