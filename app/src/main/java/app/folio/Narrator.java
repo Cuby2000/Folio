@@ -32,7 +32,7 @@ public class Narrator extends Service {
     Voice voice;
     Neural neural;
     Soundscape soundscape;
-    void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing);}
+    void updateSoundscape(){if(soundscape!=null){String cue=archive!=null&&order!=null&&pos<order.length?archive.scene(order[pos]):null;soundscape.update(lines,pos,playing,cue);}}
     int speaker;
     Runnable previewFinished,voicesUpdated;
     String previewToken;
@@ -181,7 +181,7 @@ public class Narrator extends Service {
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
             name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",1))+VoiceExpression.suffix(prefs.getInt("spanish.expression",2));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v4";
-        return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
+        return new Recording(recordings(),id,title,name,speed,lines.size(),layout).withText(lines);
     }
     void saveWarning(){
         if(!warned){
@@ -487,16 +487,22 @@ public class Narrator extends Service {
                     lock.acquire(300000L);
                 }
                 refresh();
-            },()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+            },(index,timing,sample)->highlight(token,index,timing,sample),()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else if(archive!=null || speaker>=0){
             neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
                 archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
-                this::refresh,()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+                this::refresh,(index,timing,sample)->highlight(token,pos,timing,sample),()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else{
             capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
         }
         refresh();
+    }
+    void highlight(String token,int index,SpeechTiming timing,int sample){
+        if(!playing||!("read"+revision).equals(token)||index!=pos||index<0||index>=lines.size())return;
+        int word=timing.word(sample);if(word<0)return;
+        int a=timing.starts[word],b=timing.ends[word];if(b>lines.get(index).length())return;
+        if(start!=a||end!=b){start=a;end=b;refresh();}
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
