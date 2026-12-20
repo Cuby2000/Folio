@@ -139,7 +139,7 @@ public final class WelcomeActivity extends Activity {
         LinearLayout panel=vertical();panel.setPadding(dp(16),dp(14),dp(16),dp(16));panel.setBackground(round(CARD,18,LINE));put(body,panel);
         if(included){
             put(panel,text("Ready to read",21,INK,true));
-            detailLine(panel,"Included narrators","English and Spanish have built-in voices. Additional voices and resources can be downloaded later.");
+            detailLine(panel,"English and Spanish packs","Included voices are ready to use. Remaining offline voice models, dictionaries and English–Spanish translation prepare automatically over Wi-Fi after setup. You can remove downloaded resources in Settings.");
         }else{
             boolean dict=LanguagePack.dictionary(selected),trans=LanguagePack.translation(selected);
             put(panel,text(dict&&trans?"Full language pack":"Available language pack",21,INK,true));
