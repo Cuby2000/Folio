@@ -27,3 +27,9 @@ apksigner verify --verbose --print-certs Folio-Reader-signed.apk
 The Reader signing certificate SHA-256 is `86b79fe05d0c6de4143be127c7634a6e704264ebb20d0840391d7f97e7c7fd9f`. Store the signing key and password privately outside the repository. Losing the key prevents in-place updates.
 
 The included shelf uses the three existing offline titles from Folio's Project Gutenberg catalog. Their thumbnail sources are [Frederick Douglass](https://www.gutenberg.org/cache/epub/23/pg23.cover.medium.jpg), [Sherlock Holmes](https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg) and [As a Man Thinketh](https://www.gutenberg.org/cache/epub/4507/pg4507.cover.medium.jpg).
+
+### Publishing the signed 1.18 build
+
+The release workflow uses the CI artifact from the matching source revision as its base. The small Zstandard delta in `releases/reader-1.18` is the difference between that APK and its locally signed copy. It contains no private key or password. Use the full signed APK from GitHub Releases for installation. Reproducing the delta requires the exact original CI artifact and a matching signed file.
+
+For subsequent releases, sign locally, verify the certificate above and use the corresponding new draft. A direct upload of the signed APK is sufficient. If using a delta, create it with `zstd --patch-from=base/Folio-Reader.apk Folio-Reader.apk -o signed-apk.zst` and save `sha256sum Folio-Reader.apk` in the release directory. Update the workflow's release directory, run IDs, source revision, version, draft tag and release notes together. The workflow checks both test conclusions, signed APK hash, certificate and package before publishing.
