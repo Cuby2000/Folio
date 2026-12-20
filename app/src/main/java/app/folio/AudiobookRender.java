@@ -44,24 +44,23 @@ final class AudiobookRender {
         String outcome;
         try{
             int ready=0,made=0;
-            for(int i=0;i<lines.size();i++)if(recording.hasAudio(i))ready++;
+            BitSet available=new BitSet(lines.size());
+            for(int i=0;i<lines.size();i++)if(recording.hasAudio(i)){available.set(i);ready++;}
             progress(ready,0,0);
             final int initiallyReady=ready;
             long start=SystemClock.elapsedRealtime(),last=0;
             for(int i=0;i<lines.size()&&!canceled;i++){
-                File part=recording.part(i);
-                if(recording.hasAudio(i)){recording.compressExisting(i);continue;}
+                if(recording.hasAudio(i)){if(!available.get(i)){available.set(i);ready++;}recording.compressExisting(i);continue;}
                 recording.removeInvalid(i);
                 if(cast!=null)n.neural.generateCast(recording,i,cast.get(i),recording.speed,previous).get();
                 else if(speaker>=0)n.neural.generate(recording,i,lines,speaker,recording.speed).get();
                 else phone(i,lines.get(i));
                 if(canceled)break;
                 if(!recording.hasAudio(i))throw new IOException("Audio was not saved");
-                // Breath-group synthesis may save the following sentence as well. Recount
-                // periodically for an accurate progress number without scanning on every update.
+                // Breath-group synthesis can save the next sentence too.
+                for(int j=i;j<=i+1&&j<lines.size();j++)if(!available.get(j)&&recording.hasAudio(j)){available.set(j);ready++;}
                 made++;long now=SystemClock.elapsedRealtime();
                 if(now-last>=750||i==lines.size()-1){
-                    ready=0;for(int j=0;j<lines.size();j++)if(recording.hasAudio(j))ready++;
                     progress(ready,Math.max(0,ready-initiallyReady),now-start);last=now;
                 }
             }
