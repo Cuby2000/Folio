@@ -990,12 +990,13 @@ public class Reader extends Activity {
     String rate(float f){return (f==1?"1":Float.toString(f))+"×";}
     void speedMenu(){
         if(n==null)return;
+        if(n.making){Ui.notifyUser("Pause or finish generation before changing narration speed.");return;}
         if(n.archive!=null){audioLibrary();return;}
         float[] rates={.6f,.75f,.9f,1,1.1f,1.25f,1.5f,1.75f,2};
         String[] names=new String[rates.length];int sel=0;
         for(int i=0;i<rates.length;i++){names[i]=rate(rates[i]);if(rates[i]==n.speed)sel=i;}
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_reading_speed)).setSingleChoiceItems(names,sel,(d,i)->{
-            n.speed=rates[i];n.saveSettings();n.seek(n.pos);d.dismiss();
+            if(n.making){d.dismiss();return;}n.speed=rates[i];n.saveSettings();n.seek(n.pos);d.dismiss();
         }).show();
     }
     public void onWindowFocusChanged(boolean focused){
