@@ -97,16 +97,16 @@ final class FolioSheet extends Dialog {
             dismiss();
             if(spec.callbacks[index]!=null)spec.callbacks[index].onClick(this,-1-index);
         });
-        b.setSingleLine(false);b.setTextSize(17);b.setMinHeight(r.dp(54));r.pad(b,8,12);
+        b.setSingleLine(false);b.setTextSize(14);b.setMinHeight(r.dp(44));r.pad(b,8,8);
         if(index==0){
             boolean delete=label.equals(Ui.s(R.string.ui_delete_137))||label.equals(Ui.s(R.string.ui_remove_81));
-            b.setBackground(r.round(delete?ORANGE:INK,22));b.setTextColor(Color.WHITE);
+            b.setBackground(GlassUI.solid(r,delete?ORANGE:GlassUI.accent(),16));b.setTextColor(delete?Color.WHITE:GlassUI.onAccent());
         }
         if(index==2)parent.addView(b,-1,-2);else r.flex(parent,b);
     }
     private View choices(){
         ListView list=new ListView(r);
-        list.setDivider(new ColorDrawable(0xffe2e2e5));list.setDividerHeight(r.dp(1));
+        list.setDivider(GlassUI.separator(r));list.setDividerHeight(r.dp(1));
         list.setSelector(r.round(0x16005fc7,10));
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return spec.items.length;}
@@ -114,12 +114,12 @@ final class FolioSheet extends Dialog {
             public long getItemId(int i){return i;}
             public View getView(int i,View recycled,ViewGroup parent){
                 boolean selected=i==spec.checked;
-                LinearLayout row=r.box(false);r.pad(row,10,12);row.setMinimumHeight(r.dp(60));
+                LinearLayout row=r.box(false);r.pad(row,8,8);row.setMinimumHeight(r.dp(48));
                 String[] parts=getItem(i).split("\n",2);
                 String icon=spec.menuArt?MenuArt.type(parts[0]):null;
-                if(icon!=null){Icons art=new Icons(r,icon,selected?GlassUI.deep():INK);art.setFocusable(false);art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);art.setBackground(r.round(GlassUI.tint(),12));row.addView(art,r.dp(40),r.dp(40));row.addView(new Space(r),r.dp(12),1);}
+                if(icon!=null){Icons art=new Icons(r,icon,selected?GlassUI.deep():INK);art.setFocusable(false);art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);art.setBackground(r.round(GlassUI.tint(),12));row.addView(art,r.dp(30),r.dp(30));row.addView(new Space(r),r.dp(12),1);}
                 LinearLayout words=r.box(true);r.flex(row,words);
-                words.addView(r.label(parts[0],18,selected?GlassUI.deep():INK,selected||parts.length>1));
+                words.addView(r.label(parts[0],15,selected?GlassUI.deep():INK,selected||parts.length>1));
                 if(parts.length>1)words.addView(r.label(parts[1],15,MUTED,false));
                 if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,GlassUI.deep(),true));}
                 else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));

@@ -320,7 +320,7 @@ final class Discover extends FolioScreen {
         TextView title=r.label(b.title,25,Color.WHITE,true);title.setTypeface(r.display);
         title.setSingleLine();title.setAutoSizeTextTypeUniformWithConfiguration(14,25,1,2);text.addView(title,-1,r.dp(40));
         TextView desc=r.label(s(R.string.pick_copy),14,0xffe1e7f0,false);r.pad(desc,0,9);text.addView(desc);
-        TextView button=r.chip("",()->get(b));button.setBackground(r.round(0xffffc49b,13));button.setSingleLine(false);text.addView(button);
+        TextView button=r.chip("",()->get(b));button.setTextColor(Color.BLACK);button.setBackground(r.round(0xffffc49b,13));button.setSingleLine(false);text.addView(button);
         card.addView(new Space(r),r.dp(14),1);
         FeaturedCover cover=new FeaturedCover(r);
         int wide=r.getResources().getConfiguration().screenWidthDp>365?94:68;

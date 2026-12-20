@@ -127,9 +127,9 @@ final class Bookshelf extends FolioScreen {
         TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         playingStatus=r.label("",13,0xffe8edf4,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
-        playingIcon=r.icon(core,"Play",54,0xffe4edff,INK,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
-        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff7399c6,4));card.addView(meter,-1,r.dp(5));
-        gauge=new View(r);gauge.setBackground(r.round(0xffe4edff,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
+        playingIcon=r.icon(core,"Play",48,0xfff3cf9d,0xff211c17,()->{if(n.playing)n.pause();else{n.play();dismiss();r.openReader();}});
+        FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff74685e,4));card.addView(meter,-1,r.dp(5));
+        gauge=new View(r);gauge.setBackground(r.round(0xfff3cf9d,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
     }
     private List<String> collections(){
@@ -157,7 +157,7 @@ final class Bookshelf extends FolioScreen {
         }).setNeutralButton("New collection",(d,i)->newCollection(key)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void actions(LinearLayout l,String key,boolean dark){
-        TextView star=r.label(starred(key)?"★":"☆",24,dark?0xffe4edff:INK,false);
+        TextView star=r.label(starred(key)?"★":"☆",24,dark?0xfff3cf9d:INK,false);
         star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));
         l.addView(star,r.dp(48),r.dp(48));
         star.setOnClickListener(v->{
@@ -183,7 +183,7 @@ final class Bookshelf extends FolioScreen {
         View cover=CoverArt.saved(r,key);
         core.addView(cover,r.dp(46),r.dp(62));
         LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
-        TextView name=r.label(title,17,INK,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+        TextView name=r.label(title,18,INK,true);name.setTypeface(r.display);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
         card.setOnClickListener(v->{dismiss();r.openReader();if(!key.equals(n.id))n.open(key);});
         r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.openReader();if(key.equals(n.id))n.play();else n.open(key,true);});

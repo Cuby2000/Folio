@@ -256,11 +256,13 @@ final class Neural {
     }
     interface Source { Recording.Clip read(int i)throws IOException; }
     interface WordListener {void word(int sentence,int start,int end);}
-    void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
+    long elapsedMs;
+    void readBook(Recording rec,int[] order,long skipMs,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
                   int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.isQwen();
-        stream(from,lines.size(),qwen,i->{
+        stream(from,lines.size(),qwen,skipMs,i->{
+            if(order!=null)return rec.read(order[i]);
             if(cast!=null){Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return qwen?align(rec,i,lines.get(i),clip,ticket):clip;}
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;
@@ -272,20 +274,22 @@ final class Neural {
     void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
         boolean qwen=!parts.isEmpty()&&parts.get(0).direction!=null;
-        stream(0,parts.size(),qwen,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed);
+        stream(0,parts.size(),qwen,0,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,boolean qwen,Source source,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed){
+    private void stream(int from,int end,boolean qwen,long skipMs,Source source,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed){
         stop();
         waiting=true;
         int request=generation;
+        elapsedMs=skipMs;
         class Pump implements Runnable {
             final java.util.ArrayDeque<Recording.Clip> ready=new java.util.ArrayDeque<>();
             final java.util.ArrayDeque<Long> boundaries=new java.util.ArrayDeque<>();
             final java.util.ArrayDeque<WordTiming[]> wordQueue=new java.util.ArrayDeque<>();
-            long sentenceStart;int lastWord=-1,lastSentence=-1;
+            long sentenceStart;int lastWord=-1,lastEnd=-1,lastSentence=-1;
             int next=from,current=from,offset,rate;
+            boolean queued;
             long written,head,produced;
             boolean enoughToStart(){
                 return !qwen||QwenBuffer.start(produced-head,ready.size(),next>=end&&!loading,broken);
@@ -302,7 +306,12 @@ final class Neural {
                         Recording.Clip clip=source.read(index);
                         main.post(()->{
                             if(generation!=request)return;
-                            loading=false;ready.add(clip);produced+=clip.pcm.length;fill();schedule(0);
+                            loading=false;
+                            if(index==from&&skipMs>0){
+                                int skip=(int)Math.min(clip.pcm.length-1,skipMs*clip.rate/1000);
+                                sentenceStart=-skip;produced=-skip;offset=skip;
+                            }
+                            ready.add(clip);produced+=clip.pcm.length;fill();schedule(0);
                         });
                     }catch(Exception|LinkageError e){
                         main.post(()->{if(generation==request){broken=true;schedule(0);}});
@@ -331,14 +340,16 @@ final class Neural {
                         while(!boundaries.isEmpty()&&head>=boundaries.peek()){
                             sentenceStart=boundaries.remove();if(!wordQueue.isEmpty())wordQueue.remove();
                             if(++current==end){stop();done.run();return;}
-                            position.accept(current);
+                            elapsedMs=(head-sentenceStart)*1000/rate;position.accept(current);
                             if(generation!=request)return;
                             fill();
                         }
                     }
+                    if(rate>0)elapsedMs=(head-sentenceStart)*1000/rate;
                     if(words!=null&&!wordQueue.isEmpty()){
-                        WordTiming word=WordTiming.at(wordQueue.peek(),head-sentenceStart);int a=word==null?0:word.start,b=word==null?0:word.end;
-                        if(a!=lastWord||current!=lastSentence){lastWord=a;lastSentence=current;words.word(current,a,b);}
+                        WordTiming word=WordTiming.at(wordQueue.peek(),head-sentenceStart);if(word!=null&&Ui.prefs().getBoolean("karaoke",false))word=word.detail(head-sentenceStart);
+                        int a=word==null?0:word.start,b=word==null?0:word.end;
+                        if(a!=lastWord||b!=lastEnd||current!=lastSentence){lastWord=a;lastEnd=b;lastSentence=current;words.word(current,a,b);}
                     }
                     if(ready.isEmpty()&&boundaries.isEmpty()){
                         if(broken)throw new IllegalStateException();
@@ -354,14 +365,14 @@ final class Neural {
                         int n=track.write(clip.pcm,offset,clip.pcm.length-offset,AudioTrack.WRITE_NON_BLOCKING);
                         if(n<0)throw new IllegalStateException();
                         if(n==0)break;
-                        if(offset==0)wordQueue.add(clip.words);
+                        if(!queued){wordQueue.add(clip.words);queued=true;}
                         written+=n;offset+=n;
                         if(waiting){
-                            waiting=false;track.play();position.accept(current);
+                            waiting=false;track.play();elapsedMs=(head-sentenceStart)*1000/rate;position.accept(current);
                             if(generation!=request)return;
                         }
                         if(offset<clip.pcm.length)break;
-                        ready.remove();offset=0;boundaries.add(written);
+                        ready.remove();offset=0;queued=false;boundaries.add(written);
                     }
                     schedule(16);
                 }catch(RuntimeException e){stop();failed.run();}

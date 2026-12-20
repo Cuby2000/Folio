@@ -220,7 +220,7 @@ final class VoicePicker extends FolioScreen {
         Catalog pack=Catalog.of(id);
         LinearLayout line=r.box(false);r.pad(line,8,10);
         rows.addView(line,-1,-2);
-        View rule=new View(r);rule.setBackgroundColor(0xffdfe2e4);rows.addView(rule,-1,r.dp(1));
+        View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
         TextView heading=r.label(name,17,INK,true);words.addView(heading);
@@ -263,7 +263,7 @@ final class VoicePicker extends FolioScreen {
         for(Map.Entry<View,String> item:options.entrySet()){
             LinearLayout row=(LinearLayout)item.getKey();
             boolean picked=item.getValue().equals(key);
-            row.setBackgroundColor(picked?0xffffe7d7:PAPER);
+            row.setBackgroundColor(picked?GlassUI.tint():PAPER);
             row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);

@@ -7,12 +7,13 @@ import android.view.View;
 
 /** Native, contrast-safe themed surfaces shared by screens and preview. */
 final class GlassUI {
+    static int onAccent(){return Themes.dark()?0xff211c17:Color.WHITE;}
     static boolean enabled(){return Themes.current().glass;}
     static boolean shadows(){return Themes.current().shadows;}
     static boolean blur(){return Themes.current().blur&&enabled();}
     static int accent(){return Themes.current().accent;}
-    static int tint(){return Themes.neutral(Themes.current())?0xfff0f0f2:Themes.mix(accent(),Color.WHITE,.91f);}
-    static int deep(){return Themes.neutral(Themes.current())?Reader.INK:Themes.mix(accent(),Color.BLACK,.18f);}
+    static int tint(){return Themes.dark()?0xff493b30: Themes.neutral(Themes.current())?0xfff0f0f2:Themes.mix(accent(),Color.WHITE,.91f);}
+    static int deep(){return Themes.dark()?accent(): Themes.neutral(Themes.current())?Reader.INK:Themes.mix(accent(),Color.BLACK,.18f);}
     static boolean compact(){return Themes.current().compact;}
     static GradientDrawable solid(Reader r,int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(r.dp(Math.min(radius,18)));return d;
@@ -52,6 +53,7 @@ final class GlassUI {
     static GradientDrawable surface(Reader r,int color,int radius){
         if(radius<12)return solid(r,color,radius);
         Themes.Theme t=Themes.current();
+        if(Themes.dark()&&color==Reader.INK)return solid(r,0xff493b30,radius);
         if(color==Reader.INK)return themed(r,t,true,radius);
         if(color==Reader.MINT||color==Reader.PAPER||color==Color.WHITE)return themed(r,t,false,radius);
         return solid(r,color,radius);
@@ -87,7 +89,7 @@ final class GlassUI {
     static GradientDrawable quiet(Reader r){return solid(r,0x00000000,10);}
     static GradientDrawable separator(Reader r){return solid(r,Themes.mix(Themes.current().surface,Reader.INK,.13f),0);}
     static void pressMotion(View v){
-        if(!enabled()||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
         android.animation.StateListAnimator states=new android.animation.StateListAnimator();
         android.animation.AnimatorSet down=new android.animation.AnimatorSet();
         down.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",.97f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",.97f));down.setDuration(105);

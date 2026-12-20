@@ -179,7 +179,7 @@ final class Notebook extends FolioScreen {
             query=search.getText().toString();results.removeAllViews();scroll.scrollTo(0,0);
             for(Entry e:entries){
                 if((!all&&!e.book.equals(source))||!named(e).matches(query))continue;
-                LinearLayout card=r.box(true);r.pad(card,12,12);card.setBackground(r.round(light[e.color],12));
+                LinearLayout card=r.box(true);r.pad(card,12,12);card.setBackground(r.round(Themes.dark()?Themes.mix(PAPER,ink[e.color],.24f):light[e.color],12));
                 LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=r.dp(10);
                 results.addView(card,params);
                 TextView meta=r.label(title(e)+" · "+locator(e),12,INK,true);meta.setMaxLines(2);card.addView(meta);
@@ -303,7 +303,7 @@ final class Notebook extends FolioScreen {
                 TextView go=r.chip(s(R.string.note_jump),()->leave(()->jump(entry)));r.flex(actions,go);
             }
             remove=r.chip(s(R.string.ui_delete_137),this::confirmDelete);
-            remove.setTextColor(0xff992d21);remove.setBackgroundColor(PAPER);r.flex(actions,remove);
+            remove.setTextColor(Themes.dark()?0xffffa792:0xff992d21);remove.setBackgroundColor(PAPER);r.flex(actions,remove);
             for(int i=0;i<actions.getChildCount();i++){
                 TextView action=(TextView)actions.getChildAt(i);action.setSingleLine(false);r.pad(action,3,8);
             }

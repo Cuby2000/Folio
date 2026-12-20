@@ -22,7 +22,7 @@ final class PageBook extends FrameLayout {
     Ref right;
     boolean spread;
     String styleKey="",bookKey="";
-    int shownPos=-1,shownStart=-1;
+    int shownPos=-1,shownStart=-1,shownEnd=-1;boolean shownPlaying;
     boolean draggingPage,settling,eligible,automaticTurn;
     float downX,downY,fraction;
     long downTime;
@@ -93,7 +93,7 @@ final class PageBook extends FrameLayout {
     void configure(TextView t){
         float size=r.n.prefs.getInt("font",20);if(spread&&getWidth()<r.dp(600))size=Math.max(11,Math.min(size*.78f,19));
         t.setTextSize(size);t.setTypeface(r.readingFace(r.readerFont()));
-        t.setTextColor(r.night?0xffe6eee9:0xff333b49);
+        t.setTextColor(r.night?0xfff6eddf:0xff333b49);
         t.setGravity(Gravity.TOP|Gravity.START);t.setIncludeFontPadding(false);
         t.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
         t.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
@@ -160,8 +160,8 @@ final class PageBook extends FrameLayout {
         if(!changed&&!already&&old!=null&&r.n.playing&&!r.showingHome&&isShown()&&r.tracking&&ValueAnimator.areAnimatorsEnabled()&&shownPos>=0&&r.n.pos>=shownPos&&r.n.pos<=shownPos+1){
             if(prepareTarget(l.b,l.p,1)){automaticTurn=true;finishTurn(true);return;}
         }
-        if(!already||shownPos!=r.n.pos||shownStart!=r.n.start||changed){
-            shownPos=r.n.pos;shownStart=r.n.start;display(l);
+        if(!already||shownPos!=r.n.pos||shownStart!=r.n.start||shownEnd!=r.n.end||shownPlaying!=r.n.playing||changed){
+            shownPos=r.n.pos;shownStart=r.n.start;shownEnd=r.n.end;shownPlaying=r.n.playing;display(l);
         }
     }
     CharSequence pageText(Block b,int p,boolean highlight){
@@ -169,8 +169,7 @@ final class PageBook extends FrameLayout {
         SpannableString s=new SpannableString(b.content.substring(start,end));
         if(highlight&&r.n.playing&&r.n.pos>=b.first&&r.n.pos<b.first+b.starts.length-1){
             int local=r.n.pos-b.first;
-            int from=Math.max(start,b.starts[local]+Math.max(0,r.n.start)),to=Math.min(end,b.starts[local]+Math.max(r.n.start+1,r.n.end));
-            if(to>from&&to-start<=s.length())s.setSpan(new BackgroundColorSpan(r.night?0xffa53e28:0xffffd5a5),from-start,to-start,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            r.highlight(s,b.starts[local]-start,r.n.lines.get(r.n.pos).length());
         }
         return s;
     }

@@ -18,44 +18,44 @@ final class VoiceExpression {
     enum Mood {NARRATIVE,QUESTION,WH_QUESTION,EXCITED,REFLECTIVE,SOFT,FEAR,ANGER,JOY,TENDER,IRONY,SURPRISE,HESITANT}
     static Mood mood(String text){
         String s=Normalizer.normalize(text,Normalizer.Form.NFC).toLowerCase(Locale.ROOT).trim();
-        if(s.matches("(?s).*\\b(susurró|murmuró|en voz baja|suavemente|con ternura)\\b.*"))return Mood.SOFT;
+        if(s.matches("(?s).*\\b(susurró|murmuró|en voz baja|suavemente|con ternura)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
         if(s.contains("¿")||s.contains("?")){
-            if(s.matches("(?s).*¿?\\b(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)\\b.*"))return Mood.WH_QUESTION;
+            if(s.matches("(?s).*¿?\\b(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)(?![\\p{L}\\p{N}_]).*"))return Mood.WH_QUESTION;
             return Mood.QUESTION;
         }
-        if(s.matches("(?s).*\\b(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)\\b.*"))return Mood.FEAR;
-        if(s.matches("(?s).*\\b(enfadad[oa]|furios[oa]|rabia|angry|furious)\\b.*"))return Mood.ANGER;
-        if(s.matches("(?s).*\\b(feliz|content[oa]|sonrió|happy|delighted)\\b.*"))return Mood.JOY;
+        if(s.matches("(?s).*\\b(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)(?![\\p{L}\\p{N}_]).*"))return Mood.FEAR;
+        if(s.matches("(?s).*\\b(enfadad[oa]|furios[oa]|rabia|angry|furious)(?![\\p{L}\\p{N}_]).*"))return Mood.ANGER;
+        if(s.matches("(?s).*\\b(feliz|content[oa]|sonrió|happy|delighted)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
         if(s.contains("¡")||s.contains("!"))return Mood.EXCITED;
-        if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)\\b.*"))return Mood.REFLECTIVE;
+        if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
         return Mood.NARRATIVE;
     }
     // Dialogue tags describe delivery but must never be inserted into spoken text.
     private static Mood evidence(String s){
         s=s.replaceAll("\\b(no (?:tenía|tengo|siento) miedo|sin miedo|not afraid|no estaba triste)\\b","");
-        if(s.matches(".*\\b(ironía|sarc[aá]smo|sarcástic[oa]|sarcastically|rolled (his|her) eyes)\\b.*"))return Mood.IRONY;
-        if(s.matches(".*\\b(ternura|acarició|mi amor|cariño|tenderly|darling)\\b.*"))return Mood.TENDER;
-        if(s.matches(".*\\b(sorprendid[oa]|boquiabiert[oa]|no puede ser|astonished|surprised)\\b.*"))return Mood.SURPRISE;
-        if(s.matches(".*\\b(vaciló|titubeó|dudó|no sé si|hesitated|unsure)\\b.*"))return Mood.HESITANT;
-        if(s.matches(".*\\b(sollozó|lloraba|falleció|murió|duelo|lágrimas|echo de menos|died|tears|sobbed|grief|sadly)\\b.*"))return Mood.REFLECTIVE;
-        if(s.matches(".*\\b(peligro|pánico|temblaban|amenaza|danger|trembling)\\b.*"))return Mood.FEAR;
-        if(s.matches(".*\\b(alegría|alivio|celebraron|reía|relieved|laughed)\\b.*"))return Mood.JOY;
+        if(s.matches(".*\\b(ironía|sarc[aá]smo|sarcástic[oa]|sarcastically|rolled (his|her) eyes)(?![\\p{L}\\p{N}_]).*"))return Mood.IRONY;
+        if(s.matches(".*\\b(ternura|acarició|mi amor|cariño|tenderly|darling)(?![\\p{L}\\p{N}_]).*"))return Mood.TENDER;
+        if(s.matches(".*\\b(sorprendid[oa]|boquiabiert[oa]|no puede ser|astonished|surprised)(?![\\p{L}\\p{N}_]).*"))return Mood.SURPRISE;
+        if(s.matches(".*\\b(vaciló|titubeó|dudó|no sé si|hesitated|unsure)(?![\\p{L}\\p{N}_]).*"))return Mood.HESITANT;
+        if(s.matches(".*\\b(sollozó|lloraba|falleció|murió|duelo|lágrimas|echo de menos|died|tears|sobbed|grief|sadly)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        if(s.matches(".*\\b(peligro|pánico|temblaban|amenaza|danger|trembling)(?![\\p{L}\\p{N}_]).*"))return Mood.FEAR;
+        if(s.matches(".*\\b(alegría|alivio|celebraron|reía|relieved|laughed)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
         return mood(s.replaceAll("[¡!¿?…]",""));
     }
     static Mood delivery(String text,String context){
         String[] scene=(context==null?"":context).toLowerCase(Locale.ROOT).split("\u001f",-1);
         String cue=scene[0];
-        if(cue.matches(".*\\b(whispered|murmured|susurró|murmuró|en voz baja)\\b.*"))return Mood.SOFT;
-        if(cue.matches(".*\\b(suspiró|sighed|sobbed|sollozó|lloró|con tristeza)\\b.*"))return Mood.REFLECTIVE;
-        if(cue.matches(".*\\b(se ri[oó]|laughed)\\b.*"))return Mood.JOY;
+        if(cue.matches(".*\\b(whispered|murmured|susurró|murmuró|en voz baja)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
+        if(cue.matches(".*\\b(suspiró|sighed|sobbed|sollozó|lloró|con tristeza)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        if(cue.matches(".*\\b(se ri[oó]|laughed)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
         String line=text.toLowerCase(Locale.ROOT);
         Mood local=evidence(line);
         if(local!=Mood.NARRATIVE)return local;
-        if(cue.matches(".*\\b(gritó|shouted|exclamó|vociferó|exclaimed)\\b.*"))return Mood.EXCITED;
+        if(cue.matches(".*\\b(gritó|shouted|exclamó|vociferó|exclaimed)(?![\\p{L}\\p{N}_]).*"))return Mood.EXCITED;
         if(scene.length==7){
             // A positive reply to a failure can reverse the literal meaning.
-            if(line.matches(".*\\b(genial|estupendo|perfecto|great|perfect)\\b.*")&&
-                scene[2].matches(".*\\b(averió|rompió|falló|perdimos|broke|failed)\\b.*"))return Mood.IRONY;
+            if(line.matches(".*\\b(genial|estupendo|perfecto|great|perfect)(?![\\p{L}\\p{N}_]).*")&&
+                scene[2].matches(".*\\b(averió|rompió|falló|perdimos|broke|failed)(?![\\p{L}\\p{N}_]).*"))return Mood.IRONY;
             int[] votes=new int[Mood.values().length];
             for(int j=2;j<=5;j++){
                 String neighbor=scene[j];

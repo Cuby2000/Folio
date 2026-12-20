@@ -96,6 +96,12 @@ jobs:
           mkdir -p /tmp/folio-page-turn
           javac -encoding UTF-8 -d /tmp/folio-page-turn app/src/main/java/app/folio/PageTurnGeometry.java tests/PageTurnGeometryTest.java
           java -cp /tmp/folio-page-turn app.folio.PageTurnGeometryTest
+      - name: Test listening timeline
+        run: |
+          mkdir -p /tmp/folio-timeline
+          javac -encoding UTF-8 -d /tmp/folio-timeline app/src/main/java/app/folio/{AudioTimeline,Recording,WordTiming}.java tests/AudioTimelineTest.java
+          java -cp /tmp/folio-timeline app.folio.AudioTimelineTest
+          python3 tests/resources.py
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets
@@ -113,7 +119,7 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview.studio'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.folio.preview.studio.reader'"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libdirector.so"
           unzip -l "$APK" | grep -F "assets/speech/supertonic3.zip"
           if unzip -l "$APK" | grep -F "assets/speech/supertonic3-es-studio.zip"; then
@@ -121,14 +127,14 @@ jobs:
           fi
           echo "Compact APK bytes: $(stat -c%s "$APK")"
           unzip -l "$APK" | grep -F "assets/speech/pocket-es.zip"
-          cp "$APK" Folio-Character-Preview.apk
+          cp "$APK" Folio-Reader.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Folio-Character-Preview
-          path: Folio-Character-Preview.apk
+          name: Folio-Reader
+          path: Folio-Reader.apk
       - name: Publish separate prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Studio 1.17 · Chapter fixes, sliding player and live Qwen progress" --notes "Qwen book controls, disk-backed full audiobook generation independent of playback, background progress notification, home library shortcuts, and resume from saved audio. Android device testing is still required. Update the existing Folio Studio preview only if Android accepts the signature; do not uninstall to force an update."
+          TAG="reader-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" Folio-Reader.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Studio 1.18 · Audiobooks and Read Along" --notes "Android 8+, ARM64. Installs alongside Studio 1.17 as Folio Reader. Keep your old app installed. Its debug signing key was not retained and data is separate. Use Settings → Backup and restore for books, progress and notes. The 1.17 backup excludes generated audio and models. Includes the Nocturne theme, library search, playlists, a dedicated audio player, timed highlights and Qwen progress. Skipping uses generated audio. Letter highlighting requires individual character timestamps. Device testing is pending."

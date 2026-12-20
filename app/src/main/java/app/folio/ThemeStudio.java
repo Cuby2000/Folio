@@ -20,15 +20,15 @@ final class ThemeStudio extends FolioScreen {
     }
     void space(LinearLayout p,int h){p.addView(new Space(r),1,r.dp(h));}
     LinearLayout preview(Themes.Theme t){
-        LinearLayout card=r.box(true);r.pad(card,12,12);card.setBackground(GlassUI.gradient(r,20,t.start,t.end));
+        int foreground=t.id.equals("nocturne")?Color.WHITE:Color.BLACK;LinearLayout card=r.box(true);r.pad(card,12,12);card.setBackground(GlassUI.gradient(r,20,t.start,t.end));
         TextView brand=r.label("Folio",25,Themes.mix(t.accent,Color.BLACK,.15f),true);brand.setTypeface(r.display);card.addView(brand);
-        TextView subtitle=r.label("Read · Listen · Discover",13,INK,false);card.addView(subtitle);space(card,8);
+        TextView subtitle=r.label("Read · Listen · Discover",13,foreground,false);card.addView(subtitle);space(card,8);
         LinearLayout pair=r.box(false);card.addView(pair,-1,-2);
         for(String word:new String[]{"My library","Find books"}){
-            TextView tile=r.label(word,14,INK,true);tile.setGravity(Gravity.CENTER);tile.setBackground(GlassUI.themed(r,t,false,24));r.pad(tile,5,t.compact?7:13);tile.setElevation(t.shadows?r.dp(2):0);r.flex(pair,tile);if(word.equals("My library"))pair.addView(new Space(r),r.dp(7),1);
+            TextView tile=r.label(word,14,foreground,true);tile.setGravity(Gravity.CENTER);tile.setBackground(GlassUI.themed(r,t,false,24));r.pad(tile,5,t.compact?7:13);tile.setElevation(t.shadows?r.dp(2):0);r.flex(pair,tile);if(word.equals("My library"))pair.addView(new Space(r),r.dp(7),1);
         }
-        space(card,7);TextView button=r.label("Continue reading",15,Color.WHITE,true);button.setGravity(Gravity.CENTER);button.setBackground(GlassUI.themed(r,t,true,22));r.pad(button,6,12);button.setElevation(t.shadows?r.dp(2):0);card.addView(button,-1,-2);
-        space(card,7);TextView nav=r.label("Home   Library   Discover   Notes",12,INK,true);nav.setGravity(Gravity.CENTER);nav.setBackground(GlassUI.themed(r,t,false,30));r.pad(nav,4,10);card.addView(nav,-1,-2);
+        space(card,7);TextView button=r.label("Continue reading",15,t.id.equals("nocturne")?Color.BLACK:Color.WHITE,true);button.setGravity(Gravity.CENTER);button.setBackground(GlassUI.themed(r,t,true,22));r.pad(button,6,12);button.setElevation(t.shadows?r.dp(2):0);card.addView(button,-1,-2);
+        space(card,7);TextView nav=r.label("Home   Library   Discover   Notes",12,foreground,true);nav.setGravity(Gravity.CENTER);nav.setBackground(GlassUI.themed(r,t,false,30));r.pad(nav,4,10);card.addView(nav,-1,-2);
         return card;
     }
     void gallery(){

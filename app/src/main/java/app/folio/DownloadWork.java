@@ -219,7 +219,7 @@ public final class DownloadWork extends Worker {
                     result=Documents.save(c,title,text);
                     }
                     prefs.edit().putLong("acquired."+id,System.currentTimeMillis()).putString("catalog."+id,result)
-                        .putString("lang."+result,b.lang.split(",")[0]).putString("cover."+result,b.coverUrl()).commit();
+                        .putString("lang."+result,b.lang.split(",")[0]).putString("author."+result,b.author).putString("cover."+result,b.coverUrl()).commit();
                 }
             }else return Result.failure();
             if(isStopped())return Result.retry();

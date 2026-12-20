@@ -257,8 +257,15 @@ public class Narrator extends Service {
         prefs.edit().putString("last",id).putInt(id,pos).putInt("count."+id,lines.size())
             .putBoolean("done."+id,finished).putLong("recent."+id,System.currentTimeMillis()).apply();
     }
+    final ArrayDeque<String> playlist=new ArrayDeque<>();
+    void playList(List<String> ids){
+        if(ids.isEmpty()||making)return;
+        open(ids.get(0),true);
+        playlist.addAll(ids.subList(1,ids.size()));
+    }
     void open(String key){open(key,false);}
     void open(String key,boolean startPlaying){
+        playlist.clear();
         if(making)return;
         pause();
         finishSession();
@@ -278,18 +285,22 @@ public class Narrator extends Service {
                     if(!detected.isEmpty())prefs.edit().putString("lang."+source,detected).apply();
                 }
                 List<String> all=Passages.split(text);
-                List<Chapters.Entry> index=rec==null?Chapters.scan(text,all):Collections.emptyList();
+                List<Chapters.Entry> index=new ArrayList<>();
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
-                if(rec==null)parts.addAll(all);
+                if(rec==null){parts.addAll(all);index.addAll(Chapters.scan(text,all));}
                 else{
                     boolean match=new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
+                    if(match)for(Chapters.Entry chapter:Chapters.scan(text,all)){
+                        int at=Arrays.binarySearch(saved,chapter.position);
+                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title));
+                    }
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }
                 if(parts.isEmpty()) throw new IOException();
                 main.post(()->{
                     if(token!=loadCount)return;
-                    loading=false;
+                    loading=false;offsetMs=0;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
@@ -506,6 +517,7 @@ public class Narrator extends Service {
         revision++;
         start=end=0;
         if(playing){
+            if(archive!=null||castEnabled()||speaker>=0)offsetMs=neural.elapsedMs;
             playing=false;
             prefs.edit().putBoolean("active",false).apply();
             neural.stop();
@@ -523,9 +535,12 @@ public class Narrator extends Service {
         }
         refresh();
     }
-    void seek(int index){
+    long offsetMs;
+    long elapsedMs(){return playing?neural.elapsedMs:offsetMs;}
+    void seek(int index){seek(index,0);}
+    void seek(int index,long offset){
         if(lines.isEmpty()||loading||making)return;
-        pos=Math.max(0,Math.min(index,lines.size()-1));
+        offsetMs=offset;pos=Math.max(0,Math.min(index,lines.size()-1));
         start=end=0;
         checkpoint(false);
         if(playing)speak(); else refresh();
@@ -536,22 +551,18 @@ public class Narrator extends Service {
         if(engine!=null)engine.setSpeechRate(speed);
         String token="read"+(++revision);
         Recording rec=archive==null?edition():archive;
-        if(archive==null&&(castEnabled()||speaker>=0)){
-            neural.readBook(rec,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
+        if(archive!=null||castEnabled()||speaker>=0){
+            neural.readBook(rec,archive==null?null:order,offsetMs,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
                 if(!playing||!("read"+revision).equals(token))return;
                 if(index!=pos){
                     if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){
                         afterSentence=false;timer(0);pause();seek(index);return;
                     }
-                    pos=index;start=end=0;checkpoint(false);updateSoundscape();
+                    pos=index;offsetMs=0;start=end=0;checkpoint(false);updateSoundscape();
                     lock.acquire(300000L);
                 }
                 refresh();
             },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
-        }else if(archive!=null || speaker>=0){
-            neural.speak(rec,archive==null?pos:order[pos],archive!=null,lines.get(pos),
-                archive==null && pos+1<lines.size()?lines.get(pos+1):null,speaker,speed,
-                this::refresh,()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else{
             capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
@@ -594,7 +605,10 @@ public class Narrator extends Service {
                 }
                 if(pos+1<lines.size())seek(pos+1);
                 else if(prefs.getBoolean("repeat",false))seek(0);
-                else {timer(0);pause();finishSession();pos=0;checkpoint(true);refresh();message(Ui.s(R.string.ui_finished_reading));}
+                else {timer(0);pause();finishSession();offsetMs=0;pos=0;checkpoint(true);refresh();
+                    playlist.removeIf(key->!books.contains(key));
+                    if(!playlist.isEmpty())playList(new ArrayList<>(playlist));
+                    else message(Ui.s(R.string.ui_finished_reading));}
             });
         }
         public void onError(String token){

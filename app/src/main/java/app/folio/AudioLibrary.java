@@ -54,7 +54,7 @@ final class AudioLibrary extends FolioScreen {
             if(n.studio()){dismiss();n.startQwenRender();return;}
             confirm();
         });
-        make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
+        make.setTextColor(Color.BLACK);make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
         ScrollView scroll=new ScrollView(r);list=r.box(true);scroll.addView(list,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         reload();

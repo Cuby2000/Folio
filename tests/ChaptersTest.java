@@ -27,6 +27,11 @@ public final class ChaptersTest {
         check(chapters.get(1).position<70,"second chapter is not a back index");
         String plain="Chapter 1: Start\n\nThe story starts.\n\nChapter 2: End\n\nThe story ends.\n\nChapter 1: Start\n\nA repeated reference.";
         check(Chapters.scan(plain,Passages.split(plain)).get(0).position==0,"later reference must not replace chapter");
+        String shortBook="Contents\n\nChapter 1\n\nChapter 2\n\nChapter 1: Home\n\nIt begins.\n\nChapter 2: Away\n\nThe end.";
+        List<Chapters.Entry> shortIndex=Chapters.scan(shortBook,Passages.split(shortBook));
+        check(shortIndex.size()==2&&shortIndex.get(0).position==3&&shortIndex.get(1).position==5,"compact TOC");
+        String notes="Chapter 1: Opening\n\nOnce upon a time.\n\n3 See chapter one\n\n4 Smith, J. Research\n\nBibliography\n\n5 Some Book\n\n6 A Different Work";
+        check(Chapters.scan(notes,Passages.split(notes)).size()==1,"citations and bibliography");
         System.out.println("Chapter navigation tests passed");
     }
 }

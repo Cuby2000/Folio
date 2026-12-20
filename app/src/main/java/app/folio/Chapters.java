@@ -15,11 +15,12 @@ final class Chapters {
     private static final Pattern FRONT=Pattern.compile("(?iu)^(?:introduction|introducci[oó]n|prologue|pr[oó]logo|preface|prefacio|epilogue|ep[ií]logo|conclusion|conclusi[oó]n|afterword|acknowledgments|agradecimientos)(?:\\s*[:—–-]\\s*.*)?$");
     private static final Pattern CONTENTS=Pattern.compile("(?iu)^(?:table of contents|contents|contenido|[ií]ndice|sommaire|cuprins)\\s*$");
     private static final Pattern BACK=Pattern.compile("(?iu)^(?:notes|notas(?: al final)?|endnotes|footnotes|references|referencias(?: bibliogr[aá]ficas)?|bibliograf[ií]a|bibliography|[ií]ndice anal[ií]tico|index|works cited)\\s*[:.]?$");
-    private static final Pattern CITATION=Pattern.compile("(?iu)^(?:este p[aá]rrafo|esta l[ií]nea|esta frase|esta cita|this paragraph|this line|this quote|see also|v[eé]ase|consultado|retrieved|adaptado|adapted)\\b.*");
+    private static final Pattern CITATION=Pattern.compile("(?iu)^(?:este p[aá]rrafo|esta l[ií]nea|esta frase|esta cita|this paragraph|this line|this quote|see(?: also)?|cf|ibid|op[.] cit|ibíd|cited in|quoted in|footnote|nota al pie|citado en|v[eé]ase|consultado|retrieved|adaptado|adapted)\\b.*");
+    private static final Pattern SOURCE=Pattern.compile("(?iu).*(?:\\b(?:pp?|vol|ed|fig)\\.\\s*\\d|\\bet al\\b|\\b(?:doi|isbn)\\b|https?://|\\.{3,}\\s*\\d+\\s*$|\\b\\p{L}+,\\s*\\p{L}\\.).*");
     private static String tidy(String s){return s.replaceAll("\\s+"," ").trim();}
     private static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
     static boolean heading(String s){
-        if(s.length()<2||s.length()>170)return false;
+        if(s.length()<2||s.length()>170||SOURCE.matcher(s).matches())return false;
         if(EXPLICIT.matcher(s).matches()||FRONT.matcher(s).matches())return true;
         Matcher number=NUMBER.matcher(s);
         if(!number.matches())return false;
@@ -67,7 +68,7 @@ final class Chapters {
                     if(match.equals(needle)||match.startsWith(needle+" ")||(" "+match+" ").contains(" "+needle+" ")){
                         int index=offset+k;
                         if(contents&&toc<0&&index<Math.max(80,passages.size()/5))toc=index;
-                        else if(end&&back<0&&index>passages.size()/2)back=index;
+                        else if(end&&back<0&&(index>passages.size()/2||line.matches("(?iu)(bibliography|works cited|bibliograf[ií]a|references|referencias)[:.]?")&&!candidates.isEmpty()))back=index;
                         else if(!contents&&!end)add(candidates,line,index,passages);
                         next=k;break;
                     }
@@ -101,11 +102,19 @@ final class Chapters {
                 if(count>=3)boundary=last;
             }
         }
+        // A short book can fit entirely inside the TOC window. A repeated first
+        // heading after prose marks the start of the body, even with a changed subtitle.
+        if(toc>=0){
+            Set<String> seen=new HashSet<>();
+            for(Entry e:candidates)if(e.position>toc&&e.position<=boundary){
+                if(!seen.add(key(e.title))){boundary=e.position-1;break;}
+            }
+        }
         Map<String,Entry> found=new LinkedHashMap<>();
         for(Entry e:candidates){
             if(e.position<=boundary){
                 boolean later=false;
-                for(Entry other:candidates)if(other.position>boundary&&norm(other.title).equals(norm(e.title))){later=true;break;}
+                for(Entry other:candidates)if(other.position>boundary&&key(other.title).equals(key(e.title))){later=true;break;}
                 if(later)continue;
             }
             // Never replace a real chapter with a later endnote of the same number.

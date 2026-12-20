@@ -1,54 +1,69 @@
 package app.folio;
 
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
-import android.os.Build;
 import android.view.*;
 import android.widget.*;
+import android.text.*;
+import java.util.*;
 import static app.folio.Reader.*;
 
-/** Full-size, scrollable home destination. No nested pop-up is needed to find common tasks. */
 final class HomeScreen extends LinearLayout {
     final Reader r;
-    final LinearLayout content;
-    ScrollView scroll;
-    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary;
-    FrameLayout cover;
-    String coverId="";
-    LinearLayout mini,recentBooks;
-    TextView renderStatus,renderStop;
-    String recentSignature="";
-    TextView miniTitle,miniPlay;
-    private String previousTitle="",previousProgress="";
+    final LinearLayout content, shelf, generation, filters;
+    final TextView book,author,position,renderStatus,renderStop;
+    final FrameLayout cover;
+    final Controls.Meter progress;
+    final EditText search;
+    final Icons play;
+    TextView downloadButton,downloadSummary;
+    String coverId="",signature;
+    int filter;
     HomeScreen(Reader r){
         super(r);this.r=r;setOrientation(VERTICAL);setBackground(GlassUI.backdrop(r));
-        LinearLayout header=r.box(false);r.pad(header,20,12);addView(header,-1,-2);
-        TextView brand=r.label("Folio",38,INK,true);brand.setTypeface(r.display);r.flex(header,brand);
-        TextView settings=r.actionButton(tr("Settings","Ajustes","Setări","Réglages"),r::moreMenu,false);header.addView(settings);
-        scroll=new ScrollView(r);scroll.setFillViewport(true);addView(scroll,new LayoutParams(-1,0,1));
-        content=r.box(true);content.setGravity(Gravity.TOP);r.pad(content,20,4);scroll.addView(content,-1,-2);
-        space(content,12);
-        LinearLayout resume=r.box(true);GlassUI.raised(r,resume,30);r.pad(resume,16,16);content.addView(resume,-1,-2);
-        TextView recent=r.label(tr("CONTINUE READING","SEGUIR LEYENDO","CONTINUĂ LECTURA","CONTINUER LA LECTURE"),12,GlassUI.deep(),true);recent.setLetterSpacing(.09f);resume.addView(recent);
-        space(resume,12);LinearLayout hero=r.box(false);resume.addView(hero,-1,-2);
-        cover=new FrameLayout(r);cover.setBackground(GlassUI.solid(r,GlassUI.tint(),12));cover.setClipToOutline(true);hero.addView(cover,r.dp(74),r.dp(104));hero.addView(new Space(r),r.dp(14),1);
-        LinearLayout info=r.box(true);r.flex(hero,info);book=r.label("",23,INK,true);book.setTypeface(r.display);r.pad(book,0,4);info.addView(book,-1,-2);
-        position=r.label("",15,MUTED,false);info.addView(position,-1,-2);
-        space(resume,12);
-        continueButton=r.actionButton(tr("Continue reading","Seguir leyendo","Continuă lectura","Continuer la lecture"),r::openReader,true);
-        LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
-        continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
-        listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
-        space(content,16);
-        LinearLayout generation=r.box(true);GlassUI.raised(r,generation,18);r.pad(generation,12,10);content.addView(generation,-1,-2);
-        generation.addView(r.label("Audiobook generation",18,INK,true));
-        renderStatus=r.label("No active generation",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus,-1,-2);
-        renderStop=r.actionButton("Stop generation",()->{if(r.n!=null)r.n.stopQwenRender();},false);generation.addView(renderStop,-1,-2);renderStop.setVisibility(View.GONE);
-        space(content,16);
-        content.addView(r.actionButton("My library",r::library,true),-1,-2);
-        recentBooks=r.box(true);content.addView(recentBooks,-1,-2);
+        ScrollView scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);
+        addView(scroll,new LayoutParams(-1,0,1));
+        content=r.box(true);r.pad(content,18,12);scroll.addView(content,-1,-2);
+        LinearLayout head=r.box(false);content.addView(head,-1,-2);
+        r.icon(head,"Book",39,0,INK,r::library);
+        r.flex(head,title(tr("Audiobooks","Audiolibros","Audiocărți","Livres audio"),26));
+        r.icon(head,"Download",36,0,INK,r::downloads);
+        r.icon(head,"Add document",36,0,INK,r::add);
+        space(content,14);
+        search=Controls.input(r);search.setSingleLine();search.setTextSize(14);search.setMinHeight(r.dp(44));r.pad(search,14,8);
+        search.setHint("Search books or authors");MenuArt.attach(r,search,"Search",MUTED);
+        content.addView(search,-1,-2);space(content,16);
+        filters=strip();String[] labels={"For You","In progress","Favorites","Unread","Finished"};
+        for(int i=0;i<labels.length;i++){
+            final int index=i;
+            TextView item=r.chip(labels[i],()->{filter=index;populate();});
+            item.setMinHeight(r.dp(35));r.pad(item,14,6);
+            LayoutParams lp=new LayoutParams(-2,-2);lp.rightMargin=r.dp(7);filters.addView(item,lp);
+        }
+        space(content,22);
+        heading(tr("Continue Listening","Seguir escuchando","Continuă audiția","Reprendre l’écoute"),r::audioMode);
+        LinearLayout card=r.box(false);GlassUI.raised(r,card,20);r.pad(card,10,10);
+        content.addView(card,-1,-2);card.setOnClickListener(v->r.openReader());
+        cover=new FrameLayout(r);rounded(cover);card.addView(cover,r.dp(72),r.dp(88));
+        LinearLayout info=r.box(true);r.pad(info,12,0);r.flex(card,info);
+        book=title("",18);book.setMaxLines(2);info.addView(book,-1,-2);
+        author=r.label("",13,MUTED,false);single(author);info.addView(author);
+        space(info,7);LinearLayout stats=r.box(false);info.addView(stats,-1,-2);
+        progress=new Controls.Meter(r,Themes.dark());stats.addView(progress,new LayoutParams(0,r.dp(5),1));
+        position=r.label("",12,MUTED,false);stats.addView(position);
+        play=r.icon(card,"Play",40,0,GlassUI.onAccent(),()->{
+            r.audioMode();if(r.n!=null&&!r.n.playing)r.listenNow();else if(r.n!=null)r.n.pause();
+        });
+        play.setBackground(GlassUI.ripple(r,r.round(GlassUI.accent(),40)));
+        space(content,22);heading(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"),r::library);
+        shelf=strip();
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable s){populate();}
+        });
+        generation=r.box(true);content.addView(generation,-1,-2);
+        renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus);
+        renderStop=r.actionButton("Stop generation",()->r.n.stopQwenRender(),false);generation.addView(renderStop);
+        space(content,18);
         content.addView(r.actionButton("Saved audiobooks",r::audioLibrary,false),-1,-2);
         content.addView(r.actionButton("Discover books",r::catalog,false),-1,-2);
         space(content,12);
@@ -64,49 +79,80 @@ final class HomeScreen extends LinearLayout {
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
         if(decoration!=null&&!decoration.paper){
             android.graphics.Bitmap image=VisualAssets.bitmap(r,decoration);
-            if(image!=null){ImageView art=new ImageView(r);art.setImageBitmap(image);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setBackground(GlassUI.solid(r,Color.WHITE,20));art.setClipToOutline(true);art.setContentDescription(decoration.name+" · "+decoration.credit);content.addView(art,-1,r.dp(108));content.addView(r.label(decoration.credit+" · "+decoration.license,12,MUTED,false));}
+            if(image!=null){ImageView art=new ImageView(r);art.setImageBitmap(image);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setBackground(GlassUI.solid(r,MINT,20));art.setClipToOutline(true);art.setContentDescription(decoration.name+" · "+decoration.credit);content.addView(art,-1,r.dp(108));content.addView(r.label(decoration.credit+" · "+decoration.license,12,MUTED,false));}
         }
         space(content,16);
-        footer();refresh();
+
+        addView(r.mainNavigation(0,()->scroll.smoothScrollTo(0,0)),-1,-2);
+        refresh();
     }
-    void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText((r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued")+"\n"+DownloadWork.startupVoiceStatus(r));}
-    void footer(){
-        LinearLayout footer=r.box(true);addView(footer,-1,-2);
-        mini=r.box(false);r.pad(mini,8,4);GlassUI.floatBar(r,mini);footer.addView(mini,-1,-2);
-        miniTitle=r.label("",15,INK,true);miniTitle.setMaxLines(2);r.flex(mini,miniTitle);miniTitle.setOnClickListener(v->r.openReader());
-        miniPlay=r.actionButton("Pause",()->{if(r.n!=null){if(r.n.playing)r.n.pause();else r.listenNow();}},false);mini.addView(miniPlay);mini.setVisibility(View.GONE);
-        footer.addView(r.mainNavigation(0,()->{}),-1,-2);LiquidSurface.mount(r,this,scroll,footer);
+    private TextView title(String value,int size){
+        TextView t=r.label(value,size,INK,false);t.setTypeface(r.display);
+        t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);return t;
     }
-    void refresh(){
-        boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
-        continueButton.setEnabled(ready);listenButton.setEnabled(ready);
-        if(r.n!=null){String status=r.n.renderStatus();renderStatus.setText(status.isEmpty()?"No active generation":status);renderStop.setVisibility(r.n.rendering()?View.VISIBLE:View.GONE);if(ready)refreshRecent();}
-        if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
-        if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
-        if(cover!=null&&!r.n.id.equals(coverId)){coverId=r.n.id;cover.removeAllViews();cover.addView(CoverArt.saved(r,coverId),new FrameLayout.LayoutParams(-1,-1));}
-        String title=r.n.title==null?"":r.n.title;
-        int total=r.n.lines.size(),pct=total<=1?0:Math.round(100f*r.n.pos/(total-1));
-        String progress=tr("Progress: ","Progreso: ","Progres: ","Progression : ")+pct+"%";
-        if(r.n.playing)progress+=" · "+tr("Playing","Reproduciendo","Redare","Lecture en cours");
-        if(!title.equals(previousTitle)){book.setText(title);previousTitle=title;}
-        if(!progress.equals(previousProgress)){position.setText(progress);previousProgress=progress;}
+    private void heading(String text,Runnable action){
+        LinearLayout row=r.box(false);content.addView(row,-1,-2);
+        r.flex(row,title(text,21));r.icon(row,"Right",29,0,INK,action);
+        row.setOnClickListener(v->action.run());space(content,10);
     }
-    private void refreshRecent(){
-        java.util.ArrayList<String> ids=new java.util.ArrayList<>(r.n.books.getAll().keySet());
-        ids.removeIf(id->Cast.demo(id)||r.n.prefs.getLong("recent."+id,0)==0);
-        ids.sort(java.util.Comparator.comparingLong((String id)->r.n.prefs.getLong("recent."+id,0)).reversed());
-        if(ids.size()>6)ids.subList(6,ids.size()).clear();
-        StringBuilder signature=new StringBuilder();
-        for(String id:ids)signature.append(id).append(r.n.books.getString(id,"")).append(r.n.prefs.getInt(id,0)).append(r.n.prefs.getInt("count."+id,0)).append('|');
-        if(signature.toString().equals(recentSignature))return;recentSignature=signature.toString();recentBooks.removeAllViews();
-        if(ids.isEmpty())return;
-        TextView heading=r.label("Recent books",17,INK,true);r.pad(heading,2,12);recentBooks.addView(heading);
-        for(String id:ids){
-            int count=r.n.prefs.getInt("count."+id,0),pos=r.n.prefs.getInt(id,0);
-            String progress=count>1?Math.round(100f*pos/(count-1))+"% · sentence "+(pos+1):"Not started";
-            recentBooks.addView(r.actionButton(r.n.books.getString(id,"Book")+"\n"+progress,()->{r.openReader();r.n.open(id);},false),-1,-2);
-            space(recentBooks,6);
+    private LinearLayout strip(){
+        HorizontalScrollView h=new HorizontalScrollView(r);h.setHorizontalScrollBarEnabled(false);
+        content.addView(h,-1,-2);LinearLayout row=r.box(false);row.setGravity(Gravity.TOP);h.addView(row);return row;
+    }
+    private void rounded(View v){v.setBackground(GlassUI.solid(r,MINT,9));v.setClipToOutline(true);v.setElevation(r.dp(2));}
+    private void single(TextView t){t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);}
+    private void populate(){
+        for(int i=0;i<filters.getChildCount();i++){
+            TextView t=(TextView)filters.getChildAt(i);t.setSelected(i==filter);
+            t.setBackground(GlassUI.ripple(r,r.round(i==filter?GlassUI.accent():MINT,20)));
+            t.setTextColor(i==filter?GlassUI.onAccent():INK);
+        }
+        if(r.n==null)return;
+        String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        Narrator n=r.n;ArrayList<String> ids=new ArrayList<>(n.books.getAll().keySet());
+        ids.removeIf(id->{
+            boolean done=n.prefs.getBoolean("done."+id,false),started=n.prefs.getInt(id,0)>0;
+            String text=n.books.getString(id,"")+" "+CoverArt.author(id);
+            return Cast.demo(id)||!text.toLowerCase(Locale.ROOT).contains(q)
+                ||filter==1&&(!started||done)||filter==2&&!n.prefs.getBoolean("star."+id,false)
+                ||filter==3&&(started||done)||filter==4&&!done;
+        });
+        ids.sort(Comparator.comparingLong((String id)->n.prefs.getLong("recent."+id,0)).reversed());
+        shelf.removeAllViews();((HorizontalScrollView)shelf.getParent()).scrollTo(0,0);
+        if(ids.isEmpty())shelf.addView(r.actionButton(q.isEmpty()&&filter==0?"Add a book":"No matches · Discover books",q.isEmpty()&&filter==0?r::add:r::catalog,false));
+        append(ids,0);
+    }
+    private void append(List<String> ids,int start){
+        int end=Math.min(ids.size(),start+16);
+        for(String id:ids.subList(start,end)){
+            LinearLayout tile=r.box(true);LayoutParams lp=new LayoutParams(r.dp(110),-2);lp.rightMargin=r.dp(14);shelf.addView(tile,lp);
+            View art=CoverArt.saved(r,id);rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
+            tile.addView(title(r.n.books.getString(id,""),15),-1,-2);
+            String by=CoverArt.author(id);
+            if(!by.isEmpty()){TextView t=r.label(by,12,MUTED,false);single(t);tile.addView(t,-1,-2);}
+            tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.openReader();if(!id.equals(r.n.id))r.n.open(id);});
+        }
+        if(end<ids.size()){
+            TextView more=r.chip("More",()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});
+            shelf.addView(more);
         }
     }
+    void refresh(){
+        Narrator n=r.n;
+        if(n==null||n.id==null||n.loading){book.setText(Ui.s(R.string.ui_opening));return;}
+        String id=n.archive==null?n.id:n.archive.book;
+        if(!coverId.equals(id)){
+            coverId=id;cover.removeAllViews();cover.addView(CoverArt.saved(r,id),-1,-1);
+            author.setText(CoverArt.author(id));author.setVisibility(author.length()==0?GONE:VISIBLE);
+        }
+        book.setText(n.title);play.type=n.playing?"Pause":"Play";play.setContentDescription(Ui.icon(play.type));play.invalidate();
+        int pct=Math.round(100f*n.pos/Math.max(1,n.lines.size()-1));
+        progress.setProgress(pct);position.setText("   "+pct+"%");
+        generation.setVisibility(n.renderStatus().isEmpty()?GONE:VISIBLE);
+        renderStatus.setText(n.renderStatus());renderStop.setVisibility(n.rendering()?VISIBLE:GONE);
+        String key=n.id+"|"+n.books.getAll().hashCode();
+        if(!key.equals(signature)){signature=key;populate();}
+    }
+    void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText((r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued")+"\n"+DownloadWork.startupVoiceStatus(r));}
     private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
 }

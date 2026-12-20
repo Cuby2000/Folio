@@ -13,6 +13,11 @@ class FolioScreen extends Dialog {
     private final Reader owner;
     FolioScreen(Reader reader){
         super(reader,R.style.Folio);owner=reader;
+        if(Themes.dark()){
+            getWindow().setStatusBarColor(Reader.PAPER);
+            getWindow().setNavigationBarColor(Reader.PAPER);
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
         if(android.animation.ValueAnimator.areAnimatorsEnabled()&&getWindow()!=null)getWindow().setWindowAnimations(R.style.FolioScreenMotion);
     }
     @Override public void setContentView(View view){GlassUI.screen(owner,view);super.setContentView(view);}

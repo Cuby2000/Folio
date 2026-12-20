@@ -16,7 +16,7 @@ import java.io.*;
 import java.util.*;
 
 public class Reader extends Activity {
-    static final int PAPER=0xffffffff,INK=0xff171717,MUTED=0xff626262,MINT=0xfff1f1f3,ORANGE=0xffb42318;
+    static int PAPER=0xffffffff,INK=0xff171717,MUTED=0xff626262,MINT=0xfff1f1f3,ORANGE=0xffb42318;
     static final int PAGE=30;
     Narrator n;
     AudioLibrary recordings;
@@ -44,50 +44,195 @@ public class Reader extends Activity {
     FrameLayout navigationRoot;
     LinearLayout readerScreen;
     boolean showingHome;
-    TextView playLabel,returnPosition;
+    TextView returnPosition;
+    LinearLayout highlights;
     LinearLayout readerTop,readerShortcuts,readerPanel,readingViewport;
     ScrollView sideControls;
     View playerHandle,playerInfo,playerSound;
     LinearLayout qwenGeneration;
     TextView qwenGenerate,qwenListen,qwenCount;
     ProgressBar qwenGenerationBar;
-    String qwenCountKey="";
-    long qwenCountAt;
-    int qwenSavedCount;
-    boolean qwenWasRendering;
+    ListeningScreen listening;
+    boolean audio;
+    Icons readPlay;
+    TextView chapterLabel;
+    AudioTimeline timeline;
+    File editionDir;
+    boolean indexing;
+    long nextScan;
+    final java.util.concurrent.ExecutorService indexWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    final Runnable ticker=new Runnable(){
+        public void run(){
+            if(n!=null&&!n.loading&&n.id!=null&&!showingHome){
+                updateIndex();
+                if(audio)listening.tick();
+            }
+            navigationRoot.postDelayed(this,audio?350:1200);
+        }
+    };
+    void updateIndex(){
+        if(isDestroyed())return;
+        if(n==null||n.loading||n.id==null||n.lines.isEmpty())return;
+        Recording rec=n.archive==null?n.edition():n.archive;
+        if(!rec.dir.equals(editionDir)){
+            editionDir=rec.dir;timeline=null;nextScan=0;
+        }
+        long now=SystemClock.elapsedRealtime();
+        if(indexing||now<nextScan)return;
+        nextScan=now+(n.playing||n.rendering()?2400:12000);
+        indexing=true;
+        int[] order=n.archive==null?null:n.order;
+        AudioTimeline old=timeline;
+        indexWorker.execute(()->{
+            AudioTimeline result=null;
+            try{if(rec.dir.isDirectory())result=new AudioTimeline(rec,order,old);}
+            catch(IOException|RuntimeException ignored){}
+            AudioTimeline ready=result;
+            runOnUiThread(()->{
+                indexing=false;
+                if(isDestroyed()||n==null||n.loading||!rec.dir.equals(editionDir))return;
+                timeline=ready;updateQwenGeneration();
+                if(audio)listening.tick();
+            });
+        });
+    }
+    long playhead(){
+        if(timeline==null||n.pos+1>=timeline.millis.length)return n.elapsedMs();
+        return timeline.millis[n.pos]+n.elapsedMs();
+    }
+    void seekTime(long ms){
+        if(timeline==null||timeline.total()==0)return;
+        long target=Math.max(0,Math.min(ms,timeline.total()-1));
+        int i=timeline.locate(target);
+        jump(i,target-timeline.millis[i]);
+    }
+    void skip(int seconds){
+        if(n==null||n.loading)return;
+        if(timeline==null||timeline.count==0||n.archive==null&&!n.castEnabled()&&n.speaker<0){
+            Ui.notifyUser("15-second skipping needs saved audio");return;
+        }
+        long target=playhead()+seconds*1000L;
+        if(target>=timeline.total()&&seconds>0&&timeline.count<n.lines.size()){
+            Ui.notifyUser("End of generated audio");return;
+        }
+        seekTime(target);
+    }
+    String chapterName(){
+        for(int i=n.chapters.size()-1;i>=0;i--){
+            Chapters.Entry e=n.chapters.get(i);if(e.position<=n.pos)return e.title;
+        }
+        return n.chapters.isEmpty()?"Section "+(1+n.pos/PAGE):"Opening";
+    }
+    void chapterStep(int dir){
+        if(n.chapters.isEmpty()){jump((n.pos/PAGE+dir)*PAGE);return;}
+        int target=0;
+        for(Chapters.Entry e:n.chapters){
+            if(dir>0&&e.position>n.pos){jump(e.position);return;}
+            if(e.position<n.pos)target=e.position;
+        }
+        if(dir<0)jump(target);else Ui.notifyUser("Last chapter");
+    }
+    void audioMode(){
+        if(n==null||n.loading||n.id==null||audio)return;
+        saveVisibleReading();track();focusedReading=false;
+        showingHome=false;audio=true;
+        if(home!=null)home.setVisibility(View.GONE);
+        readerScreen.setVisibility(View.GONE);
+        if(listening==null){
+            listening=new ListeningScreen(this);navigationRoot.addView(listening,-1,-1);
+        }
+        ((ViewGroup)qwenGeneration.getParent()).removeView(qwenGeneration);
+        listening.details.addView(qwenGeneration,-1,-2);
+        listening.setVisibility(View.VISIBLE);updateReadingBars();show();
+        FolioMotion.enter(listening,0,dp(12));
+    }
+    void leaveAudio(){
+        if(!audio)return;
+        audio=false;listening.setVisibility(View.GONE);listening.details.removeView(qwenGeneration);
+        readerPanel.addView(qwenGeneration,-1,-2);readerScreen.setVisibility(View.VISIBLE);
+    }
+    void readAlong(){
+        leaveAudio();track();updateReadingBars();shown=null;show();center();
+        FolioMotion.enter(readerScreen,0,dp(10));
+    }
+    static void playIcon(Icons button,boolean playing){
+        button.type=playing?"Pause":"Play";button.setContentDescription(Ui.icon(button.type));button.invalidate();
+    }
+    void gap(LinearLayout row){flex(row,new Space(this));}
+    Icons transport(LinearLayout row,int size){
+        boolean full=size>52;
+        icon(row,full?"Previous sentence":"Chapters",34,0,INK,()->{if(full)jump(n.pos-1);else sections();});
+        gap(row);
+        Icons back=icon(row,"Back 15 seconds",42,0,INK,()->skip(-15));
+        back.setOnLongClickListener(v->{jump(n.pos-1);return true;});
+        gap(row);
+        Icons button=icon(row,"Play",size,0,GlassUI.onAccent(),()->{
+            if(n==null||n.loading)return;
+            if(n.playing)n.pause();
+            else{saveVisibleReading();track();listenNow();if(!audio)center();}
+        });
+        GradientDrawable gold=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Themes.dark()?0xffffe6c3:GlassUI.accent(),GlassUI.accent()});
+        gold.setShape(GradientDrawable.OVAL);button.setBackground(GlassUI.ripple(this,gold));
+        button.setElevation(dp(4));GlassUI.pressMotion(button);
+        gap(row);
+        Icons forward=icon(row,"Forward 15 seconds",42,0,INK,()->skip(15));
+        forward.setOnLongClickListener(v->{jump(n.pos+1);return true;});
+        gap(row);
+        icon(row,full?"Next sentence":"Focus",34,0,INK,()->{if(full)jump(n.pos+1);else focusReading();});
+        return button;
+    }
+    int highlightMode(){return Ui.prefs().getInt("highlightMode",1);}
+    void highlight(SpannableString text,int base,int sentenceLength){
+        int mode=highlightMode();
+        if(mode==0||!n.playing)return;
+        int a=mode==2?0:n.start,b=mode==2?sentenceLength:n.end;
+        if(b<=a||a<0||b>sentenceLength)return;
+        int from=Math.max(0,base+a),to=Math.min(text.length(),base+b);
+        if(from>=to)return;
+        int color=mode==2?(night?0xff59452e:0xffffe5b9):0xffffd293;
+        text.setSpan(new BackgroundColorSpan(color),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if(mode==1)text.setSpan(new android.text.style.ForegroundColorSpan(0xff25190c),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    void highlightControls(LinearLayout parent){
+        LinearLayout row=box(false);parent.addView(row,-1,-2);
+        String[] labels={"Off","Words","Sentences"};
+        for(int i=0;i<3;i++){
+            int mode=i;
+            TextView t=chip(labels[i],()->{
+                Ui.prefs().edit().putInt("highlightMode",mode).apply();
+                parent.removeAllViews();highlightControls(parent);pageBook.resetAnchor();show();
+            });
+            pad(t,3,4);t.setMinHeight(dp(34));t.setTextSize(12);
+            if(mode==highlightMode()){t.setBackground(round(GlassUI.accent(),18));t.setTextColor(GlassUI.onAccent());}
+            flex(row,t);
+        }
+        LinearLayout karaoke=box(false);parent.addView(karaoke,-1,-2);
+        flex(karaoke,label("Follow letters when timed",13,MUTED,false));
+        Switch sw=Controls.toggle(this);sw.setContentDescription("Karaoke");sw.setChecked(Ui.prefs().getBoolean("karaoke",false));
+        sw.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean("karaoke",on).apply());
+        karaoke.addView(sw);karaoke.setMinimumHeight(dp(40));
+    }
     void updateQwenGeneration(){
         if(qwenGeneration==null)return;
         boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading&&!n.making;
-        boolean visible=source&&(sidePanel||playerLevel>=1);
+        boolean visible=source&&(audio||sidePanel||playerLevel==2);
         qwenGeneration.setVisibility(visible?View.VISIBLE:View.GONE);
         if(!source||!visible)return;
         QwenJob job=n.renderJob;
         Recording rec=n.studio()?n.edition():null;
         boolean active=job!=null&&rec!=null&&job.recording.dir.equals(rec.dir);
         boolean other=job!=null&&!active;
-        int total=n.lines.size(),saved=0;
-        if(rec!=null){
-            String key=rec.dir.getAbsolutePath();
-            long now=android.os.SystemClock.elapsedRealtime();
-            if(active){saved=job.completed;qwenSavedCount=saved;qwenCountKey=key;qwenCountAt=now;}
-            else{
-                if(!key.equals(qwenCountKey)||qwenWasRendering||now-qwenCountAt>=2500){
-                    qwenSavedCount=0;
-                    for(int idx:rec.indices())if(idx>=0&&idx<total)qwenSavedCount++;
-                    qwenCountKey=key;qwenCountAt=now;
-                }
-                saved=qwenSavedCount;
-            }
-        }
-        qwenWasRendering=active;
-        saved=Math.min(saved,total);
+        int total=n.lines.size();
+        int saved=active?job.completed:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.count:0;
+        long duration=active?job.bytes/48:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.total():0;
         qwenGenerationBar.setMax(Math.max(1,total));qwenGenerationBar.setProgress(saved);
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
-        qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Audio saved · ")+saved+"/"+total+" · "+pct+
-            (active?" · "+QwenJob.duration(job.bytes):""));
-        qwenGenerate.setText(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate audio");
+        qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Audio saved · ")+saved+"/"+total+" sentences · "+pct+
+            " · "+AudioTimeline.clock(duration)+" saved");
+        qwenGenerate.setText(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio");
         qwenGenerate.setEnabled(!other&&(!active||!job.canceled));
-        qwenListen.setText(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen now");
+        qwenListen.setText(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now");
         qwenListen.setEnabled(!n.castDownloading);
     }
     void qwenQuick(boolean listen){
@@ -112,6 +257,7 @@ public class Reader extends Activity {
         playerHandle.setContentDescription(playerLevel==2?"Collapse audio player":"Expand audio player");
         playerInfo.setVisibility(details?View.VISIBLE:View.GONE);
         bar.setVisibility(details?View.VISIBLE:View.GONE);
+        highlights.setVisibility(expanded?View.VISIBLE:View.GONE);
         playerSound.setVisibility(expanded?View.VISIBLE:View.GONE);
         boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading;
         qwenButton.setVisibility(expanded&&source?View.VISIBLE:View.GONE);
@@ -121,6 +267,7 @@ public class Reader extends Activity {
     void setPlayerLevel(int value){
         int next=Math.max(0,Math.min(2,value));
         if(next==playerLevel)return;
+        android.transition.TransitionManager.beginDelayedTransition(readerScreen,new android.transition.AutoTransition().setDuration(170));
         playerLevel=next;getPreferences(MODE_PRIVATE).edit().putInt("playerLevel",next).apply();
         refreshPlayerPanel();
         if(bookPages())pageBook.post(pageBook::sync);
@@ -129,7 +276,7 @@ public class Reader extends Activity {
     boolean sidePanel,landscapeRequested;
     void updateBookOrientation(){
         if(n==null||n.loading)return;
-        boolean landscape=!showingHome&&twoPages();
+        boolean landscape=!audio&&!showingHome&&twoPages();
         if(landscape!=landscapeRequested){landscapeRequested=landscape;
             setRequestedOrientation(landscape?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
@@ -137,24 +284,24 @@ public class Reader extends Activity {
     }
     void updateBookControls(){
         if(readerPanel==null||readingViewport==null)return;
-        boolean side=!showingHome&&twoPages()&&getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        boolean side=!audio&&!showingHome&&getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         if(side!=sidePanel){
             sidePanel=side;ViewGroup parent=(ViewGroup)readerPanel.getParent();if(parent!=null)parent.removeView(readerPanel);
             if(side){
                 sideControls=new ScrollView(this);sideControls.setFillViewport(false);sideControls.setVerticalScrollBarEnabled(false);
                 sideControls.addView(readerPanel,new FrameLayout.LayoutParams(-1,-2));
-                LinearLayout.LayoutParams sideParams=new LinearLayout.LayoutParams(dp(218),-1);sideParams.setMargins(dp(4),0,dp(6),0);
+                LinearLayout.LayoutParams sideParams=new LinearLayout.LayoutParams(dp(236),-1);sideParams.setMargins(dp(4),0,dp(6),0);
                 readingViewport.addView(sideControls,sideParams);
                 pad(readerPanel,8,6);
             }else{
                 if(sideControls!=null){readingViewport.removeView(sideControls);sideControls=null;}
-                LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));readerScreen.addView(readerPanel,floating);pad(readerPanel,20,10);
+                LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));readerScreen.addView(readerPanel,floating);pad(readerPanel,12,6);
             }
         }
         refreshPlayerPanel();updateReaderChrome();
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config){
-        super.onConfigurationChanged(config);
+        super.onConfigurationChanged(config);if(listening!=null)listening.resize();
         if(pageBook!=null){pageBook.cancelTurn();pageBook.resetAnchor();}
         updateBookControls();updateReadingBars();if(n!=null&&!n.loading){show();if(pageBook!=null)pageBook.post(pageBook::sync);}
     }
@@ -165,7 +312,7 @@ public class Reader extends Activity {
     boolean gestureReading,gestureMultitouch,gestureTop,gestureBottom;
     FeatureGuide guide;
     VocabularyScreen vocabularyScreen;
-    TextView translateAction;
+
     Bitmap paperTile;
     int paperKey=-1;
     void audioLibrary(){
@@ -174,7 +321,7 @@ public class Reader extends Activity {
         recordings.show();
     }
     void chapters(){
-        if(n==null||n.loading||n.making||n.archive!=null)return;
+        if(n==null||n.loading||n.making)return;
         boolean es=Ui.locale().getLanguage().equals("es");
         List<Chapters.Entry> entries=n.chapters;
         if(entries.isEmpty()){
@@ -185,7 +332,7 @@ public class Reader extends Activity {
         String[] labels=new String[entries.size()];
         for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title+" · "+Math.min(99,(int)(100L*e.position/Math.max(1,n.lines.size())))+"%";}
         final String book=n.id;
-        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size())jump(at);}})
+        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setItems(labels,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}})
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void tools(){
@@ -244,6 +391,11 @@ public class Reader extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         Ui.refresh();
+        boolean dark=Themes.dark();
+        PAPER=dark?0xff201d1c:0xffffffff;
+        INK=dark?0xfffaf3e9:0xff201d1c;
+        MUTED=dark?0xffc9beb5:0xff625c56;
+        MINT=dark?0xff36312e:0xfff1efec;
         DownloadWork.firstLanguage(this);
         // The previous release inserted the painting automatically. Keep explicitly selected artwork,
         // but clear that inherited default once. The gallery remains available.
@@ -252,11 +404,11 @@ public class Reader extends Activity {
             if(!Ui.prefs().getBoolean("visualBackdropChosen",false)&&"openbook".equals(Ui.prefs().getString("visualBackdrop","")))edit.putString("visualBackdrop","");
             edit.apply();
         }
-        display=face("serif",650);prose=face("serif",400);
+        display=face("serif",500);prose=face("serif",400);
         regular=face("sans",400);strong=face("sans",650);
         if(b!=null)exportDir=b.getString("export");
         getWindow().setStatusBarColor(Themes.current().start);getWindow().setNavigationBarColor(Themes.current().end);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(Themes.dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         navigationRoot=new FrameLayout(this);navigationRoot.setBackground(GlassUI.backdrop(this));
         LinearLayout root=box(true);root.setBackground(GlassUI.backdrop(this));readerScreen=root;
         if(Build.VERSION.SDK_INT>=35)navigationRoot.setOnApplyWindowInsetsListener((v,in)->{
@@ -265,19 +417,20 @@ public class Reader extends Activity {
         });
         navigationRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(navigationRoot);
         LinearLayout top=box(false);readerTop=top;pad(top,15,8);root.addView(top,-1,-2);
-        TextView menu=actionButton(tr("Home","Inicio","Acasă","Accueil"),this::homeMenu,false);top.addView(menu);
-        top.addView(new Space(this),dp(8),1);
-        TextView name=label("Folio",26,INK,true);name.setTypeface(display);name.setGravity(Gravity.CENTER);flex(top,name);
-        TextView focusButton=actionButton(tr("Focus","Enfoque","Focalizare","Lecture"),this::focusReading,false);
-        focusButton.setContentDescription("Full-screen reading. Tap the page or press Back to restore controls.");
-        top.addView(focusButton);top.addView(new Space(this),dp(4),1);
-        top.addView(actionButton(tr("Tools","Herramientas","Instrumente","Outils"),this::allTools,false));
-        LinearLayout shortcuts=box(false);readerShortcuts=shortcuts;pad(shortcuts,15,3);root.addView(shortcuts,-1,-2);
-        translateAction=actionButton(tr("Translate","Traducir","Tradu","Traduire"),this::translate,false);flex(shortcuts,translateAction);
-        shortcuts.addView(new Space(this),dp(8),1);
-        flex(shortcuts,actionButton(tr("Notes","Notas","Notițe","Notes"),()->notes.open(Notebook.LIST),false));
-        shortcuts.addView(new Space(this),dp(8),1);
-        flex(shortcuts,actionButton("Aa",this::appearance,false));
+        icon(top,"Left",36,0,INK,this::homeMenu).setContentDescription("Home");
+        gap(top);
+        TextView toggle=chip("Audio",this::audioMode);MenuArt.attach(this,toggle,"Saved audio",INK);
+        toggle.setMinHeight(dp(36));pad(toggle,10,5);top.addView(toggle);
+        TextView along=chip("Read Along",()->setPlayerLevel(playerLevel==2?0:2));
+        along.setMinHeight(dp(36));pad(along,10,5);
+        along.setBackground(round(GlassUI.accent(),20));along.setTextColor(GlassUI.onAccent());
+        MenuArt.attach(this,along,"Book",GlassUI.onAccent());top.addView(along);
+        gap(top);icon(top,"More",36,0,INK,this::allTools);
+        LinearLayout shortcuts=box(false);readerShortcuts=shortcuts;pad(shortcuts,12,1);root.addView(shortcuts,-1,-2);
+        chapterLabel=label("",16,GlassUI.accent(),false);chapterLabel.setTypeface(prose);chapterLabel.setGravity(Gravity.CENTER);
+        chapterLabel.setSingleLine();chapterLabel.setEllipsize(TextUtils.TruncateAt.END);
+        chapterLabel.setOnClickListener(v->sections());flex(shortcuts,chapterLabel);
+        icon(shortcuts,"Text",32,0,INK,this::appearance);
         ink=new InkTools(this,()->{if(n!=null)n.pause();tracking=false;});
         ink.onMode=on->{if(on&&bookPages()){n.prefs.edit().putInt("readingMode."+n.id,0).putBoolean("bookPages."+n.id,false).apply();shown=null;show();}ink.bar.setVisibility(on?View.VISIBLE:View.GONE);updateReaderChrome();};root.addView(ink.bar,-1,-2);ink.bar.setVisibility(View.GONE);
         readingViewport=box(false);root.addView(readingViewport,new LinearLayout.LayoutParams(-1,0,1));
@@ -296,13 +449,13 @@ public class Reader extends Activity {
         scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
             if(y!=oldY&&!adjustingScroll){if(manualReadingScroll)queueReadingCheckpoint();extendScrollWindow();}
         });
-        LinearLayout panel=box(true);readerPanel=panel;GlassUI.floatBar(this,panel);pad(panel,20,10);
+        LinearLayout panel=box(true);readerPanel=panel;GlassUI.floatBar(this,panel);pad(panel,12,6);
         LinearLayout.LayoutParams floating=new LinearLayout.LayoutParams(-1,-2);floating.setMargins(dp(8),dp(4),dp(8),dp(8));root.addView(panel,floating);
         playerLevel=Math.max(0,Math.min(2,getPreferences(MODE_PRIVATE).getInt("playerLevel",0)));
         FrameLayout handle=new FrameLayout(this);playerHandle=handle;
         View grip=new View(this);grip.setBackground(round(0xff929292,3));
         FrameLayout.LayoutParams gripParams=new FrameLayout.LayoutParams(dp(42),dp(5),Gravity.CENTER);
-        handle.addView(grip,gripParams);panel.addView(handle,-1,dp(36));
+        handle.addView(grip,gripParams);panel.addView(handle,-1,dp(24));
         handle.setFocusable(true);handle.setOnClickListener(v->setPlayerLevel(playerLevel==2?0:playerLevel+1));
         handle.setOnTouchListener((v,e)->{
             switch(e.getActionMasked()){
@@ -328,7 +481,7 @@ public class Reader extends Activity {
         follow.setOnClickListener(v->{track();center();});info.addView(follow);
         percent=label("",13,INK,true);info.addView(percent);
         bar=new SeekBar(this);Controls.slider(this,bar);
-        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(48));
+        bar.setContentDescription(Ui.s(R.string.ui_reading_position));panel.addView(bar,-1,dp(30));
         returnPosition=actionButton("↶ Return to previous place",this::undoReadingJump,false);
         returnPosition.setMinHeight(dp(38));pad(returnPosition,8,5);returnPosition.setTextSize(14);panel.addView(returnPosition,-1,-2);returnPosition.setVisibility(View.GONE);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -339,17 +492,8 @@ public class Reader extends Activity {
             }
         });
         LinearLayout controls=box(false);controls.setGravity(Gravity.CENTER);panel.addView(controls,-1,-2);
-        flex(controls,actionButton(tr("Previous","Anterior","Anterior","Précédent"),()->{if(n!=null)jump(n.pos-1);},false));
-        controls.addView(new Space(this),dp(8),1);
-        playLabel=actionButton(tr("Play","Reproducir","Redă","Lire"),()->{
-            if(n==null)return;
-            if(n.playing)n.pause();
-            else if(n.castEnabled()&&!n.castReady())prepareCastForReading();
-            else if(!n.castEnabled()&&n.speaker>=0&&!Neural.assetsReady(this,n.speaker)){DownloadWork.voice(this,n.speaker);downloads();}
-            else{saveVisibleReading();track();n.play();center();}
-        },true);flex(controls,playLabel);
-        controls.addView(new Space(this),dp(8),1);
-        flex(controls,actionButton(tr("Next","Siguiente","Următor","Suivant"),()->{if(n!=null)jump(n.pos+1);},false));
+        readPlay=transport(controls,48);
+        highlights=box(true);panel.addView(highlights,-1,-2);highlightControls(highlights);
         LinearLayout sound=box(false);playerSound=sound;pad(sound,0,6);panel.addView(sound,-1,-2);
         voice=actionButton(Ui.s(R.string.ui_voice),()->{if(n!=null&&n.castEnabled())castMenu();else voices();},false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
@@ -359,18 +503,18 @@ public class Reader extends Activity {
         qwenGeneration=box(true);pad(qwenGeneration,0,4);panel.addView(qwenGeneration,-1,-2);
         qwenCount=label("Audio saved",12,MUTED,true);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(0xff0064c8));
+        qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));
         qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(12));
         LinearLayout qwenActions=box(false);qwenGeneration.addView(qwenActions,-1,-2);
-        qwenGenerate=actionButton("Generate audio",()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
+        qwenGenerate=actionButton("Generate Audio",()->qwenQuick(false),false);qwenGenerate.setTextSize(13);flex(qwenActions,qwenGenerate);
         qwenActions.addView(new Space(this),dp(6),1);
-        qwenListen=actionButton("Listen now",()->qwenQuick(true),true);qwenListen.setTextSize(13);flex(qwenActions,qwenListen);
+        qwenListen=actionButton("Listen Now",()->qwenQuick(true),true);qwenListen.setTextSize(13);flex(qwenActions,qwenListen);
         refreshPlayerPanel();
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
-        observeDownloads();
+        navigationRoot.post(ticker);observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -381,6 +525,7 @@ public class Reader extends Activity {
     };
     FolioSheet importProgress;
     protected void onDestroy(){
+        navigationRoot.removeCallbacks(ticker);indexWorker.shutdownNow();
         if(pageBook!=null)pageBook.cancelTurn();
         if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
@@ -438,13 +583,14 @@ public class Reader extends Activity {
         returnPosition.setVisibility(available&&(sidePanel||playerLevel>0)?View.VISIBLE:View.GONE);
         if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
     }
-    void jump(int i){
+    void jump(int i){jump(i,0);}
+    void jump(int i,long offset){
         if(n==null||n.loading||n.making||n.lines.isEmpty())return;
         saveVisibleReading();
         int next=Math.max(0,Math.min(i,n.lines.size()-1));
         if(next!=n.pos)n.prefs.edit().putString(historyKey(),PositionHistory.push(readingHistory(),n.pos)).apply();
         if(bookPages()){n.prefs.edit().remove("pageAnchor."+n.id).apply();pageBook.cancelTurn();pageBook.resetAnchor();}
-        track();n.seek(next);center();updateReturnPosition();
+        track();n.seek(next,offset);center();updateReturnPosition();
     }
     void undoReadingJump(){
         List<Integer> history=readingHistory();if(!history.isEmpty())restoreHistory(history.get(0));
@@ -501,7 +647,12 @@ public class Reader extends Activity {
         if(n==null)return;
         updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
-        playLabel.setText(n.playing?tr("Pause","Pausa","Pauză","Pause"):tr("Play","Reproducir","Redă","Lire"));
+        playIcon(readPlay,n.playing);
+        if(!n.loading&&n.id!=null){
+            if(!showingHome)updateIndex();
+            chapterLabel.setText(chapterName());
+            if(audio)listening.refresh();
+        }
         if(showingHome&&home!=null)home.refresh();
         if(qwenButton!=null){
             boolean source=n.id!=null&&n.archive==null&&!n.loading;
@@ -509,7 +660,7 @@ public class Reader extends Activity {
             qwenButton.setText(n.studio()?n.studioLabel()+" · Audiobook":"Qwen · Use or generate audiobook");
             String render=n.renderStatus();qwenProgress.setVisibility(View.GONE);qwenProgress.setText(render);updateQwenGeneration();
         }
-        translateAction.setEnabled(n.archive==null&&!n.loading&&!busy&&!n.making);
+
         if(n.playing && n.prefs.getBoolean("awake",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speed.setText(n.archive==null?tr("Speed","Velocidad","Viteză","Vitesse")+" · "+rate(n.speed):Ui.s(R.string.ui_saved_audio));
@@ -527,6 +678,7 @@ public class Reader extends Activity {
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         if(!voiceLabel.contentEquals(voice.getText()))voice.setText(voiceLabel);
         voice.setContentDescription(voiceLabel);
+        if(audio)return;
         if(bookPages()){
             scroll.setVisibility(View.GONE);pageBook.setVisibility(View.VISIBLE);
             boolean newBook=!n.id.equals(shown);shown=n.id;page=n.pos/PAGE;
@@ -542,16 +694,15 @@ public class Reader extends Activity {
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0&&selected<n.lines.size()&&current!=null){
-                notes.shade(current,selected);current.setTextColor(night?0xffe6eee9:0xff222222);current.setText(n.lines.get(selected));
+                notes.shade(current,selected);current.setTextColor(night?0xfff6eddf:0xff222222);current.setText(n.lines.get(selected));
             }
             int row=n.pos-page*PAGE;
             if(row<0||row>=rows.size()){shown=null;return;}
             selected=n.pos;current=rows.get(row);
-            current.setBackground(focusedReading?null:round(night?0xff33445b:0xffe8f0fc,9));current.setTextColor(focusedReading?(night?0xffe6eee9:0xff222222):(night?Color.WHITE:INK));
+            notes.shade(current,selected);
         }
         SpannableString s=new SpannableString(n.lines.get(selected));
-        if(!focusedReading && n.end>n.start && n.start>=0 && n.end<=s.length())
-            s.setSpan(new BackgroundColorSpan(night?0xffa53e28:0xffbad5fb),n.start,n.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        highlight(s,0,s.length());
         if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
         if((reopening||!manualReadingScroll&&changed&&n.pos==page*PAGE)&&!n.playing&&n.archive==null)restoreReadingPosition();
         else if(tracking && (changed || n.end>0))center();
@@ -583,24 +734,24 @@ public class Reader extends Activity {
         switch(Ui.locale().getLanguage()){case "es":return es;case "ro":return ro;case "fr":return fr;default:return en;}
     }
     TextView actionButton(String label,Runnable action,boolean primary){
-        TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(16);
-        t.setMinHeight(dp(54));pad(t,10,10);
-        t.setBackground(GlassUI.ripple(this,round(primary?INK:MINT,22)));t.setTextColor(primary?Color.WHITE:INK);
-        t.setFocusable(true);GlassUI.pressMotion(t);MenuArt.attach(this,t,MenuArt.type(label),primary?Color.WHITE:INK);return t;
+        TextView t=chip(label,action);t.setSingleLine(false);t.setEllipsize(null);t.setTextSize(14);
+        t.setMinHeight(dp(44));pad(t,9,7);
+        t.setBackground(GlassUI.ripple(this,GlassUI.themed(this,Themes.current(),primary,19)));t.setTextColor(primary?GlassUI.onAccent():INK);
+        t.setFocusable(true);GlassUI.pressMotion(t);MenuArt.attach(this,t,MenuArt.type(label),primary?GlassUI.onAccent():INK);return t;
     }
     void homeMenu(){
         if(n==null||n.loading||busy||n.making||n.id==null)return;
         showHomeNow();
     }
     private void showHomeNow(){
-        saveVisibleReading();manualReadingScroll=false;
+        leaveAudio();saveVisibleReading();manualReadingScroll=false;
         if(pageBook!=null)pageBook.cancelTurn();
         boolean wasReader=!showingHome;
         focusedReading=false;updateReaderChrome();
         if(home==null){home=new HomeScreen(this);navigationRoot.addView(home,new FrameLayout.LayoutParams(-1,-1));}
         if(wordSelection!=null)wordSelection.finish();
         if(ink!=null&&ink.drawing)ink.setDrawing(false);
-        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.refresh();updateReadingBars();if(wasReader)FolioMotion.enter(home,0,dp(10));
+        showingHome=true;readerScreen.setVisibility(View.GONE);home.setVisibility(View.VISIBLE);home.signature=null;home.refresh();updateReadingBars();if(wasReader)FolioMotion.enter(home,0,dp(10));
         updateBookOrientation();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
@@ -613,6 +764,7 @@ public class Reader extends Activity {
         readerScreen.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
     @Override public void onBackPressed(){
+        if(audio){homeMenu();return;}
         if(!showingHome&&ink!=null&&ink.drawing){ink.setDrawing(false);return;}
         if(focusedReading&&!showingHome){focusReading();return;}
         if(showingHome){super.onBackPressed();return;}
@@ -712,12 +864,13 @@ public class Reader extends Activity {
         return "";
     }
     void allTools(){
-        if(n==null||busy||n.loading||n.making)return;openReader();
+        if(n==null||busy||n.loading||n.making)return;if(audio)readAlong();openReader();
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
         labels.add("Chapters / sections");actions.add(this::sections);
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
+        if(n.archive==null&&!n.family(n.id).equals(n.id)){labels.add("Original text");actions.add(()->n.open(n.family(n.id)));}
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
         if(n.archive==null){labels.add("Voice library");actions.add(this::voices);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);if(n.studio()){labels.add("Character voice assignments");actions.add(this::characterVoices);}}
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
@@ -762,7 +915,7 @@ public class Reader extends Activity {
         }else{
             w.getDecorView().setSystemUiVisibility(full?
                 View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                Themes.dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         if(navigationRoot!=null)navigationRoot.requestApplyInsets();
     }
@@ -804,7 +957,7 @@ public class Reader extends Activity {
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             gestureReading=false;gestureMultitouch=false;
-            if(!bookPages()&&!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
+            if(!audio&&!bookPages()&&!showingHome&&scroll!=null&&n!=null&&!n.loading&&ink!=null&&!ink.drawing){
                 int[] loc=new int[2];scroll.getLocationInWindow(loc);
                 float x=e.getX(),y=e.getY();
                 gestureReading=x>=loc[0]&&x<loc[0]+scroll.getWidth()&&y>=loc[1]&&y<loc[1]+scroll.getHeight();
@@ -836,12 +989,10 @@ public class Reader extends Activity {
         return super.dispatchTouchEvent(e);
     }
     void sections(){
-        if(n.archive==null&&!n.chapters.isEmpty()){chapters();return;}
-        if(n==null||n.loading)return;openReader();
+        if(n==null||n.loading)return;
+        if(!n.chapters.isEmpty()){chapters();return;}
+        openReader();
         ArrayList<String> titles=new ArrayList<>();ArrayList<Integer> positions=new ArrayList<>();
-        for(int i=0;i<n.lines.size();i++){String text=n.lines.get(i).trim();
-            if(text.length()<100&&text.matches("(?iu)^(chapter|capítulo|chapitre|capitolul|kapitel|parte|part|book|libro|livre)\\s+[\\p{L}\\p{N}].*")){titles.add(text);positions.add(i);}
-        }
         if(titles.size()<2){titles.clear();positions.clear();int step=Math.max(PAGE,((n.lines.size()+99)/100+PAGE-1)/PAGE*PAGE);
             for(int i=0;i<n.lines.size();i+=step){titles.add("Section "+(i/PAGE+1)+" · "+n.lines.get(i).substring(0,Math.min(65,n.lines.get(i).length())));positions.add(i);}}
         new FolioSheet.Builder(this).setTitle("Chapters / reading sections").setItems(titles.toArray(new String[0]),(d,i)->jump(positions.get(i))).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
@@ -884,19 +1035,19 @@ public class Reader extends Activity {
         if(active!=0)outer.addView(new NavigationMini(this),-1,-2);
         LinearLayout bar=box(false);pad(bar,4,4);GlassUI.floatBar(this,bar);
         outer.addView(bar,-1,-2);
-        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir")};
-        String[] symbols={"Home","Library","Search"};
+        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir"),"Playlists",Ui.s(R.string.settings)};
+        String[] symbols={"Home","Library","Discover","Playlists","Settings"};
         for(int i=0;i<names.length;i++){
             final int dest=i;boolean chosen=i==active;
             LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(54));
-            if(chosen)item.setBackground(GlassUI.ripple(this,GlassUI.enabled()?GlassUI.gradient(this,GlassUI.radius(Themes.current(),25),0x90ffffff,GlassUI.alpha(GlassUI.tint(),62)):GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
+            if(chosen&&!Themes.dark())item.setBackground(GlassUI.ripple(this,GlassUI.enabled()?GlassUI.gradient(this,GlassUI.radius(Themes.current(),25),0x90ffffff,GlassUI.alpha(GlassUI.tint(),62)):GlassUI.gradient(this,GlassUI.radius(Themes.current(),22),0xfffbfbfb,GlassUI.tint())));
             else item.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24245843),null,GlassUI.solid(this,Color.WHITE,20)));
             Icons icon=new Icons(this,symbols[i],chosen?GlassUI.accent():INK);icon.setFocusable(false);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             item.addView(icon,dp(27),dp(27));
-            TextView caption=label(names[i],12,chosen?GlassUI.accent():MUTED,chosen);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
+            TextView caption=label(names[i],11,chosen?GlassUI.accent():MUTED,chosen);caption.setSingleLine();caption.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
-                if(dest==active)return;if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;default:break;}
+                if(dest==active){if(active==0)close.run();return;}if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;case 3:new Playlists(this).show();break;case 4:moreMenu();break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
@@ -992,7 +1143,7 @@ public class Reader extends Activity {
         n.prefs.edit().putInt("font",value).apply();number.setText(value+" sp");redrawReading();
     }
     void turnSection(int index,int direction){saveVisibleReading();jump(index);FolioMotion.enter(body,direction*dp(36),0);if(focusedReading&&!n.playing){if(direction>0)scroll.post(()->scroll.scrollTo(0,0));else restoreReadingPosition();}}
-    int pageTheme(){return PaperPatterns.clamp(n.prefs.getInt("pageTheme",n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0));}
+    int pageTheme(){return PaperPatterns.clamp(n.prefs.getInt("pageTheme",Themes.dark()?10:n.prefs.getBoolean("night",false)?3:n.prefs.getBoolean("paperTexture",true)?1:0));}
     int paperIntensity(){return Math.max(0,Math.min(2,n.prefs.getInt("paperIntensity",1)));}
     Drawable paperDrawable(int style,int intensity){
         Bitmap bitmap=Bitmap.createBitmap(PaperPatterns.pixels(style,intensity),PaperPatterns.SIZE,PaperPatterns.SIZE,Bitmap.Config.ARGB_8888);
@@ -1000,19 +1151,19 @@ public class Reader extends Activity {
     }
     void paperMenu(){
         LinearLayout panel=box(true);
-        TextView preview=label("A good book is a quiet place.\nEvery page brings a new story.",21,PaperPatterns.dark(pageTheme())?0xffe6eee9:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
+        TextView preview=label("A good book is a quiet place.\nEvery page brings a new story.",21,PaperPatterns.dark(pageTheme())?0xfff6eddf:INK,false);preview.setTypeface(readingFace(readerFont()));pad(preview,16,22);preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));panel.addView(preview,-1,-2);
         TextView heading=label("Paper texture strength",16,INK,true);pad(heading,0,8);panel.addView(heading);
         LinearLayout strength=box(false);panel.addView(strength,-1,-2);
         String[] names={"Off","Low","Medium"};TextView[] choices=new TextView[3];ArrayList<TextView> swatches=new ArrayList<>();
         Runnable refresh=()->{
-            preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));preview.setTextColor(PaperPatterns.dark(pageTheme())?0xffe6eee9:INK);
+            preview.setBackground(paperDrawable(pageTheme(),paperIntensity()));preview.setTextColor(PaperPatterns.dark(pageTheme())?0xfff6eddf:INK);
             for(int k=0;k<3;k++){if(choices[k]!=null){choices[k].setText((k==paperIntensity()?"✓ ":"")+names[k]);choices[k].setSelected(k==paperIntensity());}}
             for(int k=0;k<swatches.size();k++){TextView v=swatches.get(k);v.setText((k==pageTheme()?"✓  ":"")+PaperPatterns.NAMES[k]);v.setBackground(paperDrawable(k,paperIntensity()));}
             paperTile=null;paperKey=-1;redrawReading();
         };
         for(int i=0;i<3;i++){final int j=i;choices[i]=actionButton(names[i],()->{n.prefs.edit().putInt("paperIntensity",j).apply();refresh.run();},false);flex(strength,choices[i]);}
         for(int i=0;i<PaperPatterns.NAMES.length;i++){
-            final int j=i;TextView v=label(PaperPatterns.NAMES[i],19,PaperPatterns.dark(i)?0xffe6eee9:INK,true);v.setMinHeight(dp(54));v.setGravity(Gravity.CENTER_VERTICAL);pad(v,14,12);v.setFocusable(true);
+            final int j=i;TextView v=label(PaperPatterns.NAMES[i],19,PaperPatterns.dark(i)?0xfff6eddf:INK,true);v.setMinHeight(dp(54));v.setGravity(Gravity.CENTER_VERTICAL);pad(v,14,12);v.setFocusable(true);
             v.setOnClickListener(view->{n.prefs.edit().putInt("pageTheme",j).putBoolean("night",PaperPatterns.dark(j)).putBoolean("paperTexture",j!=0).apply();Ui.prefs().edit().remove("visualPaper").apply();refresh.run();});
             swatches.add(v);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);panel.addView(v,lp);
         }
@@ -1032,50 +1183,13 @@ public class Reader extends Activity {
         if(wordSelection!=null)wordSelection.finish();
         body.removeAllViews();rows.clear();ink.reset();ink.bar.setVisibility(n.archive==null&&ink.drawing?View.VISIBLE:View.GONE);if(n.archive!=null&&ink.drawing)ink.setDrawing(false);pad(body,n.prefs.getInt("readerMargin",16),6);
         int first=page*PAGE,last=Math.min(n.lines.size(),first+PAGE*3);
-        LinearLayout art=box(false);pad(art,10,10);body.addView(art,-1,-2);
-        art.addView(new Artwork(this,n.id),dp(64),dp(90));
-        LinearLayout captions=box(true);pad(captions,18,6);
-        TextView tag=label(n.id.equals(Narrator.SAMPLE)?Ui.s(R.string.ui_folio_original):Ui.s(R.string.ui_now_reading),11,night?0xffd0d0d0:MUTED,true);
-        tag.setLetterSpacing(.13f);captions.addView(tag);
-        TextView title=label(n.title,24,night?Color.WHITE:INK,true);title.setTypeface(display);
-        title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
-        captions.addView(title);
-        flex(art,captions);
-        art.setOnClickListener(v->library());
-        art.setVisibility(focusedReading?View.GONE:View.VISIBLE);
-        LinearLayout options=box(true);pad(options,2,8);body.addView(options,-1,-2);
-        String hintText=n.archive!=null?Ui.s(R.string.ui_saved_audio_30)+n.archive.voice+" · "+rate(n.speed):
-            !n.family(n.id).equals(n.id)?Ui.language(n.language(n.id))+Ui.s(R.string.ui_translated_by_google):Ui.s(R.string.ui_tap_a_sentence_to_listen);
-        TextView hint=label(hintText,13,night?0xffc0d6cf:MUTED,false);pad(hint,8,6);options.addView(hint,-1,-2);
-        if(!Ui.prefs().getBoolean("wordToolsSeen",false)){TextView tip=label("Tip: hold a word, adjust the selection handles, then tap Dictionary.",14,night?0xffc0d6cf:MUTED,false);pad(tip,8,6);options.addView(tip,-1,-2);}
-        TextView notebook=actionButton(Ui.s(R.string.notes),()->notes.open(Notebook.LIST),false);
-        pad(notebook,8,8);options.addView(notebook,-1,-2);
-        if(n.archive==null)options.addView(actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),this::castMenu,false),-1,-2);
-        LinearLayout lookup=box(false);options.addView(lookup,-1,-2);
-        flex(lookup,actionButton(tr("Search book & notes","Buscar libro y notas","Caută carte și notițe","Chercher livre et notes"),()->new ReadingTools(this).find(),false));
-        lookup.addView(new Space(this),dp(8),1);
-        flex(lookup,actionButton(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),()->dictionary(""),false));
-        if(n.archive==null){
-            // Translation and appearance remain visible in the reader header.
-            LinearLayout quick=box(false);pad(quick,2,4);body.addView(quick,-1,-2);
-            TextView font=chip(tr("Aa  Text & paper","Aa  Texto y papel","Aa  Text și hârtie","Aa  Texte et papier"),this::appearance);font.setSingleLine(false);font.setTextSize(15);flex(quick,font);
-            quick.addView(new Space(this),dp(6),1);
-            String original=n.family(n.id);
-            if(!original.equals(n.id)&&(n.books.contains(original)||Narrator.SAMPLE.equals(original))){
-                TextView source=chip(tr("Original text","Texto original","Text original","Texte original"),()->n.open(original));source.setSingleLine(false);source.setTextSize(15);flex(quick,source);
-            }else{TextView narrator=chip(Ui.s(R.string.ui_voice_library),this::voices);narrator.setSingleLine(false);narrator.setTextSize(15);flex(quick,narrator);}
-        }
-        if(focusedReading){options.setVisibility(View.GONE);if(n.archive==null&&body.getChildCount()>2)body.getChildAt(2).setVisibility(View.GONE);}
-        else{if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book))options.addView(actionButton("View original PDF",this::originalPdf,false),-1,-2);options.addView(actionButton("Study this book",()->new StudyScreen(this).show(),false),-1,-2);if(n.archive==null)options.addView(actionButton("Compare language versions",this::compareTranslation,false),-1,-2);options.addView(actionButton("Chapters / sections",this::sections,false),-1,-2);options.addView(actionButton("Distraction-free reading",this::focusReading,false),-1,-2);}
-
-        if(first>0){while(body.getChildCount()>0)body.removeViewAt(0);}
         for(int i=first;i<last;i++)insertReadingRow(i,false);
         scrollGeneration++;adjustingScroll=false;scroll.scrollTo(0,0);
     }
     void insertReadingRow(int index,boolean prepend){
-        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xffe6eee9:0xff222222,false);
+        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
-        installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,13,9);
+        installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);t.setIncludeFontPadding(false);
         t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
         View outer=t;
         if(n.archive==null){

@@ -113,6 +113,7 @@ final class Documents {
                 if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s);
             }
             String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            ImportArt.extract(c,tmp,id,ext);
             if(ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime)||hasPdfHeader(tmp)){
                 try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
                 catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}

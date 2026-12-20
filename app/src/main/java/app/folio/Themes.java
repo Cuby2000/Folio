@@ -12,7 +12,11 @@ final class Themes {
         final int accent,start,end,surface,radius,opacity;
         final boolean shadows,blur,glass,compact;
         Theme(String id,String name,int accent,int start,int end,int surface,int radius,int opacity,boolean shadows,boolean blur,boolean glass,boolean compact){
-            this.id=id;this.name=name;this.accent=darkEnough(accent);this.start=lightEnough(start);this.end=lightEnough(end);this.surface=lightEnough(surface);
+            this.id=id;this.name=name;boolean dark="nocturne".equals(id);
+            this.accent=dark?accent:darkEnough(accent);
+            this.start=dark?start:lightEnough(start);
+            this.end=dark?end:lightEnough(end);
+            this.surface=dark?surface:lightEnough(surface);
             this.radius=Math.max(0,Math.min(36,radius));this.opacity=Math.max(88,Math.min(100,opacity));this.shadows=shadows;this.blur=blur;this.glass=glass;this.compact=compact;
         }
         JSONObject json()throws JSONException{return new JSONObject().put("id",id).put("name",name).put("accent",accent).put("start",start).put("end",end).put("surface",surface).put("radius",radius).put("opacity",opacity).put("shadows",shadows).put("blur",blur).put("glass",glass).put("compact",compact);}
@@ -26,6 +30,7 @@ final class Themes {
         return new Theme(id,name,accent,a,b,card,radius,opacity,shadow,blur,glass,compact);
     }
     static List<Theme> presets(){return Arrays.asList(
+        preset("nocturne","Nocturne · warm black",0xfff3cf9d,0xff282422,0xff181718,0xff302b29,16,100,true,false,false,true),
         preset("glass","System light · Liquid glass",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,16,92,true,true,true,false),
         preset("editorial","Editorial · paper and ink",0xff29564c,0xfff8f5ee,0xfff8f5ee,0xfffffcf6,10,100,false,false,false,false),
         preset("classic","System light · Flat",0xff005fc7,0xffffffff,0xffffffff,0xfff5f5f7,12,100,false,false,false,false),
@@ -46,11 +51,12 @@ final class Themes {
     private static Theme cached;
     static Theme current(){if(cached==null)cached=loadCurrent();return cached;}
     private static Theme loadCurrent(){
-        String id=Ui.prefs().getString(ACTIVE,Ui.prefs().getBoolean("glassInterface",true)?"glass":"classic");
+        String id=Ui.prefs().getString(ACTIVE,"nocturne");
         for(Theme t:presets())if(t.id.equals(id))return t;
         for(Theme t:saved())if(t.id.equals(id))return t;
         return presets().get(0);
     }
+    static boolean dark(){return "nocturne".equals(current().id);}
     static boolean neutral(Theme t){return "glass".equals(t.id)||"classic".equals(t.id);}
     static boolean apply(Theme t){boolean ok=Ui.prefs().edit().putString(ACTIVE,t.id).putBoolean("glassInterface",t.glass).commit();if(ok)cached=t;return ok;}
     static boolean save(Theme t){

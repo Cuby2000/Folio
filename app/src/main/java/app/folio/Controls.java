@@ -26,7 +26,7 @@ final class Controls {
         return sw;
     }
     static void slider(Reader r,SeekBar bar){
-        GradientDrawable track=r.round(0xffe0e0e3,6),fill=r.round(GlassUI.accent(),6);
+        GradientDrawable track=r.round(Themes.dark()?0xff615b56:0xffe0e0e3,6),fill=r.round(GlassUI.accent(),6);
 
         LayerDrawable layers=new LayerDrawable(new Drawable[]{track,new ClipDrawable(fill,Gravity.LEFT,ClipDrawable.HORIZONTAL)});
         for(int i=0;i<2;i++){
@@ -36,8 +36,8 @@ final class Controls {
         layers.setId(0,android.R.id.background);layers.setId(1,android.R.id.progress);
 
         bar.setProgressDrawable(layers);bar.setBackgroundColor(Color.TRANSPARENT);
-        GradientDrawable thumb=r.round(GlassUI.accent(),16);thumb.setStroke(r.dp(3),Color.WHITE);thumb.setSize(r.dp(20),r.dp(20));
-        bar.setThumb(thumb);bar.setThumbOffset(r.dp(10));bar.setSplitTrack(false);
+        GradientDrawable thumb=r.round(GlassUI.accent(),16);thumb.setSize(r.dp(16),r.dp(16));
+        bar.setThumb(thumb);bar.setThumbOffset(r.dp(8));bar.setSplitTrack(false);
         r.pad(bar,10,0);
     }
     static final class Meter extends View {
@@ -46,7 +46,7 @@ final class Controls {
         int max=100,progress;
         boolean busy;
         Meter(Reader r,boolean dark){
-            super(r);accent=dark?0xffa4c8ff:GlassUI.accent();base=dark?0xff454545:0xffe3e3e6;
+            super(r);accent=dark?0xfff3cf9d:GlassUI.accent();base=dark?0xff454545:0xffe3e3e6;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         void setMax(int value){max=Math.max(1,value);invalidate();}

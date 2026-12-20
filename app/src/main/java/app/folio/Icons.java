@@ -8,7 +8,7 @@ class Icons extends View {
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     String type;
     Icons(Context c,String name,int color){
-        super(c);type=name;p.setColor(color);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);
+        super(c);type=name;p.setColor(color);p.setStrokeWidth(1.65f);p.setStrokeCap(Paint.Cap.ROUND);
         setContentDescription(Ui.icon(name));
         setFocusable(true);
     }
@@ -25,7 +25,7 @@ class Icons extends View {
         };d.setBounds(0,0,size,size);return d;
     }
     static void draw(Canvas c,Paint p,String type,int width,int height){
-        p.setStyle(Paint.Style.FILL);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1.65f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         float k=Math.min(width,height)/(type.equals("Play")||type.equals("Pause")?40f:30f);
         c.translate(width/2f,height/2f);c.scale(k,k);
         if(type.equals("Pause")){
@@ -45,6 +45,20 @@ class Icons extends View {
             }
         }else if(type.equals("Home")){
             p.setStyle(Paint.Style.STROKE);Path roof=new Path();roof.moveTo(-10,-1);roof.lineTo(0,-10);roof.lineTo(10,-1);c.drawPath(roof,p);c.drawRoundRect(-7,-1,7,10,2,2,p);c.drawLine(-2,10,-2,3,p);c.drawLine(-2,3,2,3,p);c.drawLine(2,3,2,10,p);
+        }else if(type.equals("Right")||type.equals("Left")){
+            if(type.equals("Left"))c.scale(-1,1);
+            c.drawLine(-3,-6,3,0,p);c.drawLine(3,0,-3,6,p);
+        }else if(type.equals("Discover")){
+            p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,10,p);
+            Path needle=new Path();needle.moveTo(5,-5);needle.lineTo(2,2);needle.lineTo(-5,5);needle.lineTo(-2,-2);needle.close();c.drawPath(needle,p);
+        }else if(type.equals("Playlists")||type.equals("Chapters")){
+            for(int y=-7;y<=7;y+=7){c.drawCircle(-9,y,1,p);c.drawLine(-4,y,y>0&&type.equals("Playlists")?1:9,y,p);}
+            if(type.equals("Playlists")){c.drawCircle(6,8,3,p);c.drawLine(9,8,9,0,p);}
+        }else if(type.endsWith("15 seconds")){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.25f);
+            c.save();if(type.startsWith("Back"))c.scale(-1,1);
+            c.drawArc(-9,-8,9,10,-65,338,false,p);c.drawLine(0,-8,-3,-11,p);c.drawLine(0,-8,-3,-5,p);c.restore();
+            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(8);c.drawText("15",0,4,p);
         }else if(type.equals("More")){
             p.setStyle(Paint.Style.FILL);for(int x=-7;x<=7;x+=7)c.drawCircle(x,0,1.9f,p);
         }else if(type.equals("Download")){

@@ -30,7 +30,7 @@ final class CoverArt {
                     if(image!=null)save(dir,file,image);
                 }
             }catch(Exception ignored){}
-            final Bitmap loaded=image;if(loaded!=null)r.runOnUiThread(()->{if(r.isDestroyed()||!frame.isAttachedToWindow())return;ImageView v=new ImageView(r);v.setImageBitmap(loaded);v.setScaleType(ImageView.ScaleType.FIT_CENTER);frame.removeAllViews();frame.addView(v,new FrameLayout.LayoutParams(-1,-1));});
+            final Bitmap loaded=image;if(loaded!=null)r.runOnUiThread(()->{if(r.isDestroyed())return;ImageView v=new ImageView(r);v.setImageBitmap(loaded);v.setScaleType(ImageView.ScaleType.CENTER_CROP);frame.removeAllViews();frame.addView(v,new FrameLayout.LayoutParams(-1,-1));});
         });
         return frame;
     }
@@ -38,5 +38,14 @@ final class CoverArt {
         dir.mkdirs();try(OutputStream out=new FileOutputStream(file)){image.compress(Bitmap.CompressFormat.JPEG,82,out);}
         File[] list=dir.listFiles();if(list!=null&&list.length>180){Arrays.sort(list,Comparator.comparingLong(File::lastModified));for(int i=0;i<list.length-180;i++)list[i].delete();}
     }
-    static View saved(Reader r,String id){return view(r,id,Ui.prefs().getString("cover."+id,""));}
+    static String author(String id){return Ui.prefs().getString("author."+id,"");}
+    static View saved(Reader r,String id){
+        File local=new File(r.getFilesDir(),"cover-"+id+".jpg");
+        if(local.isFile()){
+            ImageView v=new ImageView(r);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pool.execute(()->{Bitmap b=BitmapFactory.decodeFile(local.getPath());v.post(()->v.setImageBitmap(b));});
+            return v;
+        }
+        return view(r,id,Ui.prefs().getString("cover."+id,""));
+    }
 }
