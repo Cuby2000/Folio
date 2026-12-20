@@ -49,6 +49,12 @@ public class Narrator extends Service {
         try{worker.execute(render::run);return true;}
         catch(java.util.concurrent.RejectedExecutionException e){audiobook=null;endJob("Could not start generation. Reopen Folio and retry.");return false;}
     }
+    boolean startDemoRender(Recording rec,List<List<Cast.Part>> cast){
+        if(making||cast.isEmpty())return false;
+        AudiobookRender render=new AudiobookRender(this,rec,cast);audiobook=render;
+        if(!beginJob("Generating voice demo",render::cancel)){audiobook=null;refresh();return false;}
+        try{worker.execute(render::run);return true;}catch(java.util.concurrent.RejectedExecutionException e){audiobook=null;endJob("Could not start demo");return false;}
+    }
     String jobTitle="",jobStatus="";
     int jobPercent=-1;
     private Runnable jobCancel;
