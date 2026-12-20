@@ -21,6 +21,7 @@ final class Neural {
         return id>=10000?Catalog.of(id).title(id):"Phone";
     }
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
+    private static final ExecutorService playbackIO=Executors.newSingleThreadExecutor();
     private final Handler main;
     private final Context context;
     private volatile int generation;
@@ -267,22 +268,30 @@ final class Neural {
                 if(saved==null)throw new IOException("Saved audio is missing");
                 return saved;
             }
-            if(cast!=null){Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return qwen?align(rec,i,lines.get(i),clip,ticket):clip;}
+            if(cast!=null){
+                if(qwen){
+                    Recording.Clip saved=rec.read(i);if(saved!=null)return saved;
+                    try{return queue.submit(()->{Recording.Clip clip=obtainCast(rec,i,cast.get(i),speed,ticket,warning);return clip;}).get();}
+                    catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+                    catch(java.util.concurrent.ExecutionException e){throw new IOException(e.getCause());}
+                }
+                return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
+            }
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;
             clip=BreathGroup.narrate(this,rec,lines,i,id,speed,smoothing(rec),ticket,()->main.post(warning));
             try{rec.save(i,clip,ticket);}catch(IOException ex){main.post(warning);}
             return clip;
-        },position,words,done,failed);
+        },position,words,done,failed,qwen||order!=null);
     }
     void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
         boolean qwen=!parts.isEmpty()&&parts.get(0).direction!=null;
-        stream(0,parts.size(),qwen,0,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed);
+        stream(0,parts.size(),qwen,0,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed,false);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,boolean qwen,long skipMs,Source source,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed){
+    private void stream(int from,int end,boolean qwen,long skipMs,Source source,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,boolean diskPlayback){
         stop();
         waiting=true;
         int request=generation;
@@ -296,7 +305,7 @@ final class Neural {
             boolean queued;
             long written,head,produced;
             boolean enoughToStart(){
-                return !qwen||QwenBuffer.start(produced-head,ready.size(),next>=end&&!loading,broken);
+                return diskPlayback?!ready.isEmpty():!qwen||QwenBuffer.start(produced-head,ready.size(),next>=end&&!loading,broken);
             }
             boolean loading,broken,scheduled;
             void fill(){
@@ -304,7 +313,7 @@ final class Neural {
                 if(qwen?!QwenBuffer.canProduce(produced-head,next-current):next-current>=4)return;
                 loading=true;
                 int index=next++;
-                queue.execute(()->{
+                (diskPlayback?playbackIO:queue).execute(()->{
                     if(generation!=request)return;
                     try{
                         Recording.Clip clip=source.read(index);
