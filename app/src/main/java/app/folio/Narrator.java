@@ -59,19 +59,20 @@ public class Narrator extends Service {
     String jobTitle="",jobStatus="";
     int jobPercent=-1;
     private Runnable jobCancel;
+    private boolean jobExpired,destroyed;
     private PowerManager.WakeLock jobLock;
     private long lastJobNotification;
     private static final int JOB_NOTIFICATION=7;
     boolean beginJob(String title,Runnable cancel){
-        if(making)return false;
-        main.removeCallbacks(expire);
-        jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;lastJobNotification=0;making=true;
+        if(making||destroyed||PackRemoval.inProgress)return false;
+        pause();main.removeCallbacks(expire);
+        jobTitle=title;jobStatus="Preparing…";jobPercent=-1;jobCancel=cancel;lastJobNotification=0;jobExpired=false;making=true;
         try{
             getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_processing","Folio background tasks",NotificationManager.IMPORTANCE_LOW));
             startForegroundService(new Intent(this,Narrator.class).setAction("background-job"));
             if(Build.VERSION.SDK_INT>=29)startForeground(JOB_NOTIFICATION,jobNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(JOB_NOTIFICATION,jobNotification());
-            pause();sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);
+            sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);
             jobLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:processing");
             jobLock.setReferenceCounted(false);jobLock.acquire(6*60*60*1000L);
             refresh();return true;
@@ -82,12 +83,13 @@ public class Narrator extends Service {
         return new Notification.Builder(this,"folio_processing").setSmallIcon(R.drawable.notification_folio).setContentTitle(jobTitle).setContentText(jobStatus).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).setProgress(100,Math.max(0,jobPercent),jobPercent<0).addAction(R.drawable.notification_stop,"Pause",command("pause-job")).build();
     }
     void jobProgress(String status,int percent){
-        if(!making)return;jobStatus=status;jobPercent=percent;
+        if(!making||jobExpired||destroyed)return;jobStatus=status;jobPercent=percent;
         long now=SystemClock.elapsedRealtime();if(now-lastJobNotification>=1000||percent==100){lastJobNotification=now;getSystemService(NotificationManager.class).notify(JOB_NOTIFICATION,jobNotification());refresh();}
     }
     void cancelBackgroundJob(){if(jobCancel!=null){jobCancel.run();jobStatus="Pausing · saving progress…";refresh();}}
     void endJob(String result){
-        making=false;jobCancel=null;
+        if(destroyed||!making)return;
+        making=false;jobCancel=null;jobExpired=false;
         if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;
         if(playing){
             try{if(Build.VERSION.SDK_INT>=29)startForeground(1,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);else startForeground(1,notification());}catch(RuntimeException e){pause();stopForeground(STOP_FOREGROUND_REMOVE);}
@@ -100,7 +102,7 @@ public class Narrator extends Service {
         jobTitle="";jobStatus="";jobPercent=-1;if(!playing){sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);stopSelf();}refresh();
         if(result!=null&&!result.isEmpty())message(result);
     }
-    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;making=false;if(playing)pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
+    @Override public void onTimeout(int startId,int fgsType){if(making){jobExpired=true;cancelBackgroundJob();if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;if(playing)pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
 
     volatile PhoneAudio capture;
     Recording archive;
@@ -388,7 +390,7 @@ public class Narrator extends Service {
         message("Voice download queued. Check Downloads for progress.");
     }
     void play(){
-        if(choosing||(making&&!growingBook())||playing||loading||lines.isEmpty())return;
+        if(destroyed||jobExpired||PackRemoval.inProgress||choosing||(making&&!growingBook())||playing||loading||lines.isEmpty())return;
         if(castEnabled()&&!castReady()){downloadCast(castLang());return;}
         if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
@@ -469,7 +471,7 @@ public class Narrator extends Service {
             audio.abandonAudioFocusRequest(focus);
             state();
             checkpoint(false);
-            if(making){if(Build.VERSION.SDK_INT>=29)startForeground(JOB_NOTIFICATION,jobNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);else startForeground(JOB_NOTIFICATION,jobNotification());getSystemService(NotificationManager.class).cancel(1);}
+            if(making){if(!jobExpired&&!destroyed){if(Build.VERSION.SDK_INT>=29)startForeground(JOB_NOTIFICATION,jobNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);else startForeground(JOB_NOTIFICATION,jobNotification());}getSystemService(NotificationManager.class).cancel(1);}
             else{stopForeground(STOP_FOREGROUND_DETACH);getSystemService(NotificationManager.class).notify(1,notification());main.postDelayed(expire,20*60*1000L);}
         }
         refresh();
@@ -482,7 +484,7 @@ public class Narrator extends Service {
         if(playing)speak(); else refresh();
     }
     void speak(){
-        if(soundscape!=null)soundscape.stop();
+        if(growingBook()&&soundscape!=null&&!audiobook.recording.hasAudio(pos))soundscape.stop();
         lock.acquire(300000L);
         if(engine!=null&&!making)engine.setSpeechRate(speed);
         String token="read"+(++revision);
@@ -569,19 +571,20 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
-        main.removeCallbacks(sleep);
+        destroyed=true;
+        main.removeCallbacks(sleep);main.removeCallbacks(expire);
         loadCount++;
         update=null;
         if(making)cancelBackgroundJob();
-        audiobook=null;making=false;
+        audiobook=null;
         if(jobLock!=null&&jobLock.isHeld())jobLock.release();
-        pause();
+        pause();making=false;
         finishSession();
         if(soundscape!=null)soundscape.close();
         neural.close();
         unregisterReceiver(noisy);
         session.release();
-        engine.shutdown();
+        if(engine!=null)engine.shutdown();
         engine=null;
         worker.shutdown();
         super.onDestroy();
