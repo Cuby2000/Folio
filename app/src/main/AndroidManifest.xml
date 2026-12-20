@@ -12,7 +12,7 @@
   <activity android:name=".Reader" android:launchMode="singleTop" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
-  <service android:stopWithTask="false" android:name=".Narrator" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+  <service android:stopWithTask="false" android:name=".Narrator" android:exported="false" android:foregroundServiceType="mediaPlayback|dataSync"/>
   <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge"/>
  </application>
 </manifest>
