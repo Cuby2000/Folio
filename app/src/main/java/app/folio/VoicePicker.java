@@ -65,7 +65,7 @@ final class VoicePicker extends FolioScreen {
         TextView cancel=r.label(Ui.s(R.string.ui_cancel),14,MUTED,true);r.pad(cancel,6,14);top.addView(cancel);
         cancel.setOnClickListener(v->dismiss());
         LinearLayout tabs=r.box(false);root.addView(tabs,-1,-2);
-        natural=r.chip(Ui.s(R.string.ui_explore),()->{installedOnly=false;tab(false);});
+        natural=r.chip(Reader.tr("All voices","Todas las voces","Toate vocile","Toutes les voix"),()->{installedOnly=false;tab(false);});
         installed=r.chip(Ui.s(R.string.ui_downloaded),()->{installedOnly=true;tab(false);});
         system=r.chip(Ui.s(R.string.ui_phone),()->tab(true));
         for(TextView t:new TextView[]{natural,installed,system}){
@@ -326,39 +326,9 @@ final class VoicePicker extends FolioScreen {
         stop();
         if(!VoicePacks.installed(r.getNoBackupFilesDir(),selected)){
             int id=selected;
-            downloading=id;percent=0;paint();
-            new Thread(()->{
-                try{
-                    VoicePacks.download(r.getNoBackupFilesDir(),id,p->n.main.post(()->{
-                        if(isShowing() && downloading==id){percent=p;use.setText(Ui.s(R.string.ui_downloading)+Neural.name(id)+" · "+p+"%");}
-                    }));
-                    n.main.post(()->{
-                        downloading=-1;
-                        if(!isShowing())return;
-                        if(selected==id && !phone && options.containsValue("#"+id) && Catalog.of(id)!=null && Catalog.of(id).count>1){
-                            int y=scroll.getScrollY();
-                            selection=Neural.name(id);list();scroll.post(()->scroll.scrollTo(0,y));
-                            speakers(Catalog.of(id),id);
-                        }
-                        else if(selected==id && !phone && options.containsValue("#"+id))apply();
-                        else {stop();list();}
-                    });
-                }catch(Exception error){
-                    n.main.post(()->{
-                        downloading=-1;
-                        String title=Ui.s(R.string.ui_couldn_t_download)+Neural.name(id);
-                        String reason=VoicePacks.failure(error);
-                        if(!isShowing() || r.isDestroyed() || r.isFinishing()){
-                            Ui.notifyUser(title+". "+reason);return;
-                        }
-                        paint();
-                        new FolioSheet.Builder(r).setTitle(title).setMessage(reason)
-                            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_retry),(dialog,index)->{
-                                selected=id;selection=Neural.name(id);device=null;tab(false);apply();
-                            }).show();
-                    });
-                }
-            },"Voice download").start();
+            DownloadWork.voice(r,id);
+            n.message("Voice download queued. You can close this screen and select the voice when it is ready.");
+            dismiss();r.downloads();
             return;
         }
         if(selected<0){
