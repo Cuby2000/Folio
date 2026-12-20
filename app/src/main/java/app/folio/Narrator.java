@@ -89,7 +89,7 @@ public class Narrator extends Service {
         making=false;jobCancel=null;
         if(jobLock!=null&&jobLock.isHeld())jobLock.release();jobLock=null;
         if(playing){
-            if(Build.VERSION.SDK_INT>=29)startForeground(1,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);else startForeground(1,notification());
+            try{if(Build.VERSION.SDK_INT>=29)startForeground(1,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);else startForeground(1,notification());}catch(RuntimeException e){pause();stopForeground(STOP_FOREGROUND_REMOVE);}
         }else stopForeground(STOP_FOREGROUND_REMOVE);
         getSystemService(NotificationManager.class).cancel(JOB_NOTIFICATION);
         if(result!=null&&!result.isEmpty()){
@@ -99,7 +99,7 @@ public class Narrator extends Service {
         jobTitle="";jobStatus="";jobPercent=-1;if(!playing){sessionStarted=false;session.setActive(false);getSystemService(NotificationManager.class).cancel(1);stopSelf();}refresh();
         if(result!=null&&!result.isEmpty())message(result);
     }
-    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
+    @Override public void onTimeout(int startId,int fgsType){if(making){cancelBackgroundJob();if(playing)pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}else{pause();finishSession();stopSelf();}}
 
     volatile PhoneAudio capture;
     Recording archive;
