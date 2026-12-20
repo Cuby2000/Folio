@@ -239,8 +239,10 @@ final class Neural {
         return clip;
     }
     interface Source { Recording.Clip read(int i)throws IOException; }
+    interface WordProgress {void update(int index,SpeechTiming timing,int sample);}
+    interface TimingSource {SpeechTiming timing(int index,int samples); }
     void readBook(Recording rec,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
-                  int id,float speed,java.util.function.IntConsumer position,Runnable done,Runnable failed,Runnable warning){
+                  int id,float speed,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         stream(from,lines.size(),i->{
             if(cast!=null)return obtainCast(rec,i,cast.get(i),speed,ticket,warning);
@@ -249,7 +251,7 @@ final class Neural {
             clip=BreathGroup.narrate(this,rec,lines,i,id,speed,smoothing(rec),ticket,()->main.post(warning));
             try{rec.save(i,clip,ticket);}catch(IOException ex){main.post(warning);}
             return clip;
-        },position,done,failed);
+        },(i,count)->rec.timing(i,lines.get(i),count),position,words,done,failed);
     }
     // Rendered by tests/narration_probe.py --demo from the same checkpoint,
     // rates, seeds and finishing as live synthesis. Never used for custom text.
@@ -270,17 +272,19 @@ final class Neural {
                 try{return example(i);}catch(IOException ignored){/* Live synthesis fallback. */}
             }
             return renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous);
-        },position,done,failed);
+        },(i,count)->SpeechTiming.estimate(parts.get(i).text,count,""),position,(i,t,s)->{},done,failed);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,Source source,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    private void stream(int from,int end,Source source,TimingSource timings,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed){
         stop();
         waiting=true;
         int request=generation;
         class Pump implements Runnable {
             final java.util.ArrayDeque<Recording.Clip> ready=new java.util.ArrayDeque<>();
             final java.util.ArrayDeque<Long> boundaries=new java.util.ArrayDeque<>();
+            final java.util.Map<Integer,SpeechTiming> wordTimings=new java.util.HashMap<>();
+            long sentenceStart;
             int next=from,current=from,offset,rate;
             long written,head;
             boolean loading,broken,scheduled;
@@ -292,9 +296,10 @@ final class Neural {
                     if(generation!=request)return;
                     try{
                         Recording.Clip clip=source.read(index);
+                        SpeechTiming timing=timings.timing(index,clip.pcm.length);
                         main.post(()->{
                             if(generation!=request)return;
-                            loading=false;ready.add(clip);fill();schedule(0);
+                            loading=false;wordTimings.put(index,timing);ready.add(clip);fill();schedule(0);
                         });
                     }catch(Exception|LinkageError e){
                         main.post(()->{if(generation==request){broken=true;schedule(0);}});
@@ -321,12 +326,13 @@ final class Neural {
                         long raw=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
                         head+=(raw-head)&0xffffffffL;
                         while(!boundaries.isEmpty()&&head>=boundaries.peek()){
-                            boundaries.remove();
+                            sentenceStart=boundaries.remove();wordTimings.remove(current);
                             if(++current==end){stop();done.run();return;}
                             position.accept(current);
                             if(generation!=request)return;
                             fill();
                         }
+                        SpeechTiming timing=wordTimings.get(current);if(timing!=null)words.update(current,timing,(int)Math.min(Integer.MAX_VALUE,Math.max(0,head-sentenceStart)));
                     }
                     if(ready.isEmpty()&&boundaries.isEmpty()){
                         if(broken)throw new IllegalStateException();
@@ -377,12 +383,12 @@ final class Neural {
     }
     void close(){stop();queue.execute(this::unload);}
     void speak(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
-               Runnable started,Runnable done,Runnable failed,Runnable warning){
-        speakInternal(recording,index,archived,text,next,id,speed,null,null,started,done,failed,warning);
+               Runnable started,WordProgress words,Runnable done,Runnable failed,Runnable warning){
+        speakInternal(recording,index,archived,text,next,id,speed,null,null,started,words,done,failed,warning);
     }
     private void speakInternal(Recording recording,int index,boolean archived,String text,String next,int id,float speed,
                java.util.List<Cast.Part> parts,java.util.List<Cast.Part> nextParts,
-               Runnable started,Runnable done,Runnable failed,Runnable warning){
+               Runnable started,WordProgress words,Runnable done,Runnable failed,Runnable warning){
         long ticket=Recording.epoch;
         stop();
         waiting=true;
@@ -393,6 +399,7 @@ final class Neural {
                 Recording.Clip audio=parts==null?obtain(recording,index,text,id,speed,archived,ticket,warning):obtainCast(recording,index,parts,speed,ticket,warning);
                 short[] pcm=audio.pcm;
                 int hz=audio.rate;
+                SpeechTiming timing=recording==null?SpeechTiming.estimate(text,pcm.length,""):recording.timing(index,text,pcm.length);
                 if(request!=generation)return;
                 main.post(()->{
                     if(request!=generation)return;
@@ -408,11 +415,12 @@ final class Neural {
                         main.postDelayed(new Runnable(){
                             public void run(){
                                 if(request!=generation)return;
-                                int left=pcm.length-track.getPlaybackHeadPosition();
+                                int head=track.getPlaybackHeadPosition();words.update(index,timing,head);
+                                int left=pcm.length-head;
                                 if(left<=0){done.run();return;}
                                 main.postDelayed(this,Math.min(100,Math.max(15,(int)(left*1000L/hz))));
                             }
-                        },pcm.length*1000L/hz);
+                        },0);
                     }catch(RuntimeException e){failed.run();}
                 });
                 // Generate one sentence ahead while the current audio is playing.
