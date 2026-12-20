@@ -39,6 +39,7 @@ final class VoicePicker extends FolioScreen {
 
     private boolean global;
     private String languageFilter="";
+    private String readinessSnapshot="";
     private TextView languageButton,advancedButton,tuningButton;
     private Runnable advancedDestination;
     private int bg,ink,muted,surface,accent,onAccent,selectedBg,divider;
@@ -62,12 +63,12 @@ final class VoicePicker extends FolioScreen {
     }
     private void updateLanguage(){languageButton.setText(languageFilter.isEmpty()?"All languages  ▾":LanguagePack.nativeName(languageFilter)+"  ▾");}
     private void tuning(){
-        stop();new FolioSheet.Builder(r).setTitle("Voice settings").setItems(new String[]{"Spanish smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)),"Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2))},(d,i)->{
+        stop();new FolioSheet.Builder(r).setTitle("Voice settings").setItems(new String[]{"Spanish smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",1)),"Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2)),"Manage language packs and storage"},(d,i)->{
             if(i==0)new FolioSheet.Builder(r).setTitle("Spanish smoothing").setSingleChoiceItems(new String[]{"Off","Light","Balanced","Strong"},VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",1)),(s,j)->{n.prefs.edit().putInt("spanish.smoothing",j).apply();s.dismiss();}).setNegativeButton("Back",(s,j)->tuning()).show();
-            else new FolioSheet.Builder(r).setTitle("Spanish expression").setSingleChoiceItems(new String[]{"Original","Gentle","Expressive"},VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(s,j)->{n.prefs.edit().putInt("spanish.expression",j).apply();s.dismiss();}).setNegativeButton("Back",(s,j)->tuning()).show();
+            else if(i==1)new FolioSheet.Builder(r).setTitle("Spanish expression").setSingleChoiceItems(new String[]{"Original","Gentle","Expressive"},VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(s,j)->{n.prefs.edit().putInt("spanish.expression",j).apply();s.dismiss();}).setNegativeButton("Back",(s,j)->tuning()).show();
+            else {dismiss();r.languageResources();}
         }).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
-    private void section(String title){TextView label=r.label(title,12,accent,true);label.setLetterSpacing(.07f);r.pad(label,4,12);rows.addView(label,-1,-2);}
     private boolean languageMatches(String code){return languageFilter.isEmpty()||languageFilter.equals(code);}
     void searchFor(String query){installedOnly=false;languageFilter="";tab(false);search.setText(query);}
     VoicePicker(Reader r,Narrator n,boolean global){this(r,n);this.global=global;}
@@ -101,7 +102,7 @@ final class VoicePicker extends FolioScreen {
         TextView cancel=r.label(Ui.s(R.string.ui_cancel),14,muted,true);r.pad(cancel,6,14);top.addView(cancel);
         cancel.setOnClickListener(v->dismiss());
         if(advancedDestination!=null){
-            advancedButton=control("Ultra Natural Voices  ›",()->{Runnable open=advancedDestination;dismiss();open.run();});
+            advancedButton=control(LanguagePack.ULTRA_NATURAL_LABEL+"  ›",()->{Runnable open=advancedDestination;dismiss();open.run();});
             advancedButton.setTextColor(onAccent);advancedButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,accent,14)));root.addView(advancedButton,-1,-2);
             root.addView(new Space(r),1,r.dp(8));
         }
@@ -138,7 +139,12 @@ final class VoicePicker extends FolioScreen {
         use.setBackground(GlassUI.ripple(r,GlassUI.solid(r,accent,14)));root.addView(use,-1,-2);
         tab(false);
         jobs=androidx.work.WorkManager.getInstance(r).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        jobObserver=infos->{if(!isShowing()||r.isDestroyed()||active!=null)return;list();};
+        jobObserver=infos->{
+            if(!isShowing()||r.isDestroyed()||active!=null)return;
+            ArrayList<String> states=new ArrayList<>();if(infos!=null)for(androidx.work.WorkInfo w:infos){String key=DownloadWork.label(w,DownloadWork.ITEM);if(key.startsWith("voice:"))states.add(key+":"+w.getState());}
+            Collections.sort(states);String snapshot=states.toString();if(snapshot.equals(readinessSnapshot))return;readinessSnapshot=snapshot;
+            int y=scroll.getScrollY();list();scroll.post(()->scroll.scrollTo(0,y));
+        };
         jobs.observeForever(jobObserver);
     }
     private void tab(boolean phoneTab){
@@ -189,7 +195,7 @@ final class VoicePicker extends FolioScreen {
                     String region=pack.locale.getDisplayName(Ui.locale());
                     if(!matches(region+" "+pack.locale.getDisplayName(pack.locale)+" "+pack.key+" "+pack.name+" Piper"))continue;
                     int id=Catalog.of(selected)==pack?selected:pack.base;
-                    row(pack.count>1?pack.name:Neural.name(id),region+(pack.count>1?" · "+pack.count+" voices":" · Piper"),id,null);
+                    row(pack.count>1?(Catalog.of(selected)==pack?Neural.name(id):pack.name):Neural.name(id),region+(pack.count>1?" · "+pack.count+" voices":" · Piper"),id,null);
                 }
                 if(options.size()>before){
                     TextView h=r.label(LanguagePack.nativeName(lang)+(lang.equals(bookLanguage)?" · This book":""),13,accent,true);
@@ -244,7 +250,7 @@ final class VoicePicker extends FolioScreen {
         TextView sub=r.label(detail+status,12,muted,false);sub.setMaxLines(2);words.addView(sub);
         TextView check=r.label("✓",18,accent,true);r.pad(check,3,0);line.addView(check);
         Runnable choose=()->{
-            stop();selected=id;device=v;selection=name;paint();
+            stop();selected=id;device=v;selection=v==null?Neural.name(id):name;paint();
         };
         line.setOnClickListener(b->{
             choose.run();
