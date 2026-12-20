@@ -4,13 +4,10 @@ import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import java.io.*;
-import java.net.HttpURLConnection;
-import java.nio.file.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
-import org.json.*;
 
-/** Curated, opt-in public-domain/CC0 images. No automatic network requests. */
+/** Curated public-domain/CC0 images packaged in the APK. No runtime network requests. */
 final class VisualAssets {
     static final class Item {
         final String id,name,file,credit,license;final boolean paper;
@@ -30,36 +27,25 @@ final class VisualAssets {
     };
     static Item get(String id){for(Item i:ITEMS)if(i.id.equals(id))return i;return null;}
     static File file(Context c,Item i){return new File(c.getFilesDir(),"visual-"+i.id+".jpg");}
-    static boolean bundled(Context c,Item i){if(i==null||!"openbook".equals(i.id))return false;try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){return in.read()!=-1;}catch(IOException ignored){return false;}}
-    static boolean installed(Context c,Item i){return i!=null&&((file(c,i).isFile()&&file(c,i).length()>0)||bundled(c,i));}
-    static void download(Context c,Item i,BooleanSupplier stopped)throws Exception{
-        if(installed(c,i))return;
-        String api="https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url&iiurlwidth=640&titles="+BookSource.encode("File:"+i.file);
-        JSONObject data=new JSONObject(BookSource.get(api,250000,15000));
-        JSONObject info=data.getJSONObject("query").getJSONArray("pages").getJSONObject(0).getJSONArray("imageinfo").getJSONObject(0);
-        String url=info.optString("thumburl",info.optString("url",""));
-        android.net.Uri u=android.net.Uri.parse(url);
-        if(!"https".equals(u.getScheme())||!"upload.wikimedia.org".equals(u.getHost()))throw new IOException("Unexpected image host");
-        File raw=File.createTempFile("visual-source-",".tmp",c.getCacheDir()),out=File.createTempFile("visual-ready-",".tmp",c.getFilesDir());
-        try{
-            HttpURLConnection connection=BookSource.open(url,25000);
-            try(InputStream in=connection.getInputStream();OutputStream stream=new FileOutputStream(raw)){
-                if(!"upload.wikimedia.org".equals(connection.getURL().getHost()))throw new IOException("Unexpected image redirect");
-                byte[] buf=new byte[16384];long bytes=0;
-                for(int n;(n=in.read(buf))!=-1;){if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();bytes+=n;if(bytes>6000000)throw new IOException("Image exceeds size limit");stream.write(buf,0,n);}
-            }finally{connection.disconnect();}
-            BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(raw.getPath(),bounds);
-            if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>12000||bounds.outHeight>12000)throw new IOException("Unsupported image");
-            BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>1024)options.inSampleSize*=2;
-            Bitmap bitmap=BitmapFactory.decodeFile(raw.getPath(),options);if(bitmap==null)throw new IOException("Invalid image");
-            try(FileOutputStream stream=new FileOutputStream(out)){
-                if(!bitmap.compress(Bitmap.CompressFormat.JPEG,85,stream))throw new IOException("Image conversion failed");stream.getFD().sync();
-            }finally{bitmap.recycle();}
-            if(stopped.getAsBoolean())throw new InterruptedIOException();
-            Files.move(out.toPath(),file(c,i).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-        }finally{raw.delete();out.delete();}
+    static boolean bundled(Context c,Item i){
+        if(i==null)return false;
+        try(InputStream in=c.getAssets().open("visual/"+i.id+".jpg")){return in.read()!=-1;}catch(IOException ignored){return false;}
     }
-    static Bitmap bitmap(Context c,Item i){if(i==null)return null;if(file(c,i).isFile())return BitmapFactory.decodeFile(file(c,i).getPath());if(bundled(c,i))try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;return BitmapFactory.decodeStream(in,null,o);}catch(IOException ignored){}return null;}
+    static boolean installed(Context c,Item i){return i!=null&&(bundled(c,i)||(file(c,i).isFile()&&file(c,i).length()>0));}
+    // Retained for older queued Worker records. Never fetch images at runtime.
+    static void download(Context c,Item i,BooleanSupplier stopped)throws IOException{
+        if(!installed(c,i))throw new IOException("Built-in visual missing; update Folio.");
+    }
+    static Bitmap bitmap(Context c,Item i){
+        if(i==null)return null;
+        try(InputStream in=c.getAssets().open("visual/"+i.id+".jpg")){
+            Bitmap image=BitmapFactory.decodeStream(in);if(image!=null)return image;
+        }catch(IOException ignored){}
+        // Preserve files installed by previous app versions if a development build lacks assets.
+        if(file(c,i).isFile())return BitmapFactory.decodeFile(file(c,i).getPath());
+        if("openbook".equals(i.id))try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){return BitmapFactory.decodeStream(in);}catch(IOException ignored){}
+        return null;
+    }
     static Drawable paper(Reader r,boolean sepia){
         Item item=get(Ui.prefs().getString("visualPaper",""));
         if(item==null||!item.paper)return null;
