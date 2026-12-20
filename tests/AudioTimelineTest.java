@@ -10,7 +10,7 @@ public class AudioTimelineTest {
         Recording r=new Recording(dir,"book","Book","Qwen",1,4,"layout");
         r.save(0,new Recording.Clip(new short[240000],24000),Recording.epoch);
         try(DataOutputStream out=new DataOutputStream(new FileOutputStream(r.part(2)))){
-            out.writeInt(Recording.MAGIC);out.writeInt(480000);out.writeInt(1);
+            out.writeInt(Recording.MAGIC);out.writeInt(480000);out.writeInt(0x4f676753); // synthetic Ogg header for frame-count test
         }
         AudioTimeline t=new AudioTimeline(r,null,null);
         check(t.total()==30000&&t.count==2&&t.locate(15000)==2&&t.locate(9999)==0);

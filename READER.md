@@ -43,3 +43,7 @@ To sign any successful later CI build and smoke test with the existing Reader ke
 `bash tools/sign_reader.sh BUILD_RUN SMOKE_RUN /secure/reader.p12 --publish`
 
 The script verifies both runs refer to the same revision, verifies the existing certificate and package, and will not publish a mismatched signer. The key is not stored in the repository. Never uninstall Reader to bypass a signature mismatch.
+
+## Reader 1.29 stability candidate
+
+Based on the Qwen-enabled Reader 1.28 revision 8844cdf (successful Android build and smoke test). Validate and repair structurally incomplete cached audio segments instead of treating empty, truncated, or malformed files as complete. Protect intact audio and reject out-of-range filenames. Report successful generation only when all sentences are saved. Four JVM suites passed locally: invalid audio recovery, recording concurrency, saved-audio timeline, and Qwen job resumption. Android build, emulator smoke test, full Qwen synthesis and persistent Reader signing remain pending for 1.29. This is a targeted port, not a full merge of the divergent background-jobs branch. Preserve the Reader app ID and certificate; do not publish a temporary CI signature as an update.

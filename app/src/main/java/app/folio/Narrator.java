@@ -395,19 +395,21 @@ public class Narrator extends Service {
             try{
                 job.scan();job.storedBytes=rec.bytes(rec.indices());
                 boolean[] work=new boolean[rec.total];int pending=0;
-                for(int i=0;i<rec.total;i++)if(!rec.part(i).isFile()||rec.compressedFrames(rec.part(i))<0||(QwenAlignment.installed(this)&&!rec.timings(i).isFile())){work[i]=true;pending++;}
+                for(int i=0;i<rec.total;i++)if(!rec.hasPart(i)||rec.compressedFrames(rec.part(i))<0||(QwenAlignment.installed(this)&&!rec.timings(i).isFile())){work[i]=true;pending++;}
                 job.remainingWork=pending;main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
+                    if(!rec.hasPart(index)||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
                         job.processing=index;main.post(()->{if(renderJob==job)renderProgress(job);});
                         long before=SystemClock.elapsedRealtime(),oldSize=rec.part(index).length();
                         neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
                         job.eta.sample(SystemClock.elapsedRealtime()-before,1);job.storedBytes=Math.max(0,job.storedBytes+rec.part(index).length()-oldSize);
                     }
+                    if(!rec.hasPart(index))throw new IOException("Sentence "+(index+1)+" was not saved");
                     if(work[index])job.remainingWork=Math.max(0,job.remainingWork-1);
                     job.mark(index);job.processing=-1;main.post(()->renderProgress(job));
                 }
+                if(!job.canceled&&job.completed!=rec.total)throw new IOException("Audiobook is incomplete; resume generation.");
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
             String result=failure;main.post(()->finishRender(job,result));
         },"Folio full Qwen audiobook").start();

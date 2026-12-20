@@ -215,13 +215,14 @@ final class AudioLibrary extends FolioScreen {
             boolean error=false;
             try{
                 for(int i=0;i<text.size() && !canceled;i++){
-                    if(!rec.part(i).isFile()){
+                    if(!rec.hasPart(i)){
                         if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
                         else if(speaker>=0)n.neural.generate(rec,i,text,speaker,rec.speed).get();
                         else phone(rec,i,text.get(i));
                     }
+                    if(!rec.hasPart(i))throw new IOException("Audio was not saved");
                     int done=i+1;
-                    if(done%25==0 || done==text.size() || !rec.part(done).exists())
+                    if(done%25==0 || done==text.size() || !rec.hasPart(done))
                         n.main.post(()->{if(isShowing() && request==revision){
                             bar.setProgress(done);progress.setText(done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready));
                         }});

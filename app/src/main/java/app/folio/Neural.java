@@ -233,8 +233,8 @@ final class Neural {
     Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,String text){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
-            if(!recording.part(index).isFile())throw new IOException("Audio was not saved");
+            if(!recording.hasPart(index))recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
+            if(!recording.hasPart(index))throw new IOException("Audio was not saved");
             if(recording.isQwen()){
                 recording.optimize(index,ticket);
                 if(text!=null&&QwenAlignment.installed(context)&&!recording.timings(index).isFile())align(recording,index,text,recording.read(index),ticket);
@@ -417,7 +417,7 @@ final class Neural {
     Future<?> generate(Recording recording,int index,java.util.List<String> lines,int id,float speed){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,BreathGroup.narrate(this,recording,lines,index,id,speed,smoothing(recording),ticket,()->{}),ticket);
+            if(!recording.hasPart(index))recording.save(index,BreathGroup.narrate(this,recording,lines,index,id,speed,smoothing(recording),ticket,()->{}),ticket);
             return null;
         });
     }

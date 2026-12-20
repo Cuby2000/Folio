@@ -1,7 +1,7 @@
 name: Reader Android smoke test
 on:
   push:
-    branches: [folio-emotional-voice]
+    branches: [folio-emotional-voice, folio-reader-stability]
     paths: ['app/**', '.github/workflows/folio-preview.yml']
   workflow_dispatch:
 permissions:
@@ -35,7 +35,7 @@ jobs:
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
           for i in {1..300}; do
-            run=$(gh run list --workflow folio-preview.yml --commit "$GITHUB_SHA" --branch folio-emotional-voice -L 1 --json databaseId --jq '.[0].databaseId')
+            run=$(gh run list --workflow folio-preview.yml --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" -L 1 --json databaseId --jq '.[0].databaseId')
             if test -n "$run" && gh run download "$run" -n Folio-Reader; then break; fi
             sleep 5
           done

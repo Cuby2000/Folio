@@ -1,7 +1,7 @@
 name: Build Folio voice preview
 on:
   push:
-    branches: [main, folio-emotional-voice]
+    branches: [main, folio-emotional-voice, folio-reader-stability]
     paths:
       - '.github/workflows/folio-preview.yml'
       - 'app/**'
@@ -95,6 +95,11 @@ jobs:
           mkdir -p /tmp/folio-recording-concurrency
           javac -encoding UTF-8 -d /tmp/folio-recording-concurrency app/src/main/java/app/folio/{Recording,WordTiming}.java tests/RecordingConcurrencyTest.java
           java -cp /tmp/folio-recording-concurrency app.folio.RecordingConcurrencyTest
+      - name: Test interrupted audio segment recovery
+        run: |
+          mkdir -p /tmp/folio-audio-repair
+          javac -encoding UTF-8 -d /tmp/folio-audio-repair app/src/main/java/app/folio/{Recording,WordTiming}.java tests/InvalidAudioRecoveryTest.java
+          java -cp /tmp/folio-audio-repair app.folio.InvalidAudioRecoveryTest
       - name: Test word alignment mapping and timing persistence
         run: |
           mkdir -p /tmp/folio-word-timing
