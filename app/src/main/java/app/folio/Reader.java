@@ -740,10 +740,10 @@ public class Reader extends Activity {
     static long bytes(File f){if(f.isFile())return f.length();long total=0;File[] list=f.listFiles();if(list!=null)for(File child:list)total+=bytes(child);return total;}
     void storageSummary(){
         new Thread(()->{
-            long documents=0,dict=0;File[] files=getFilesDir().listFiles();
-            if(files!=null)for(File f:files){if(f.getName().startsWith("dictionary"))dict+=bytes(f);else documents+=bytes(f);}
+            long documents=0,dict=0,recorded=0,demo=0,ambience=0;File[] files=getFilesDir().listFiles();
+            if(files!=null)for(File f:files){String name=f.getName();if(name.startsWith("dictionary"))dict+=bytes(f);else if(name.equals("recordings"))recorded+=bytes(f);else if(name.equals("demo-recordings"))demo+=bytes(f);else if(name.equals("soundscape-v1"))ambience+=bytes(f);else documents+=bytes(f);}
             long models=bytes(getNoBackupFilesDir()),cache=bytes(getCacheDir()),free=getFilesDir().getUsableSpace();
-            String result="Books, notes and other files: "+mb(documents)+"\\nDictionaries: "+mb(dict)+"\\nModels and other private resources: "+mb(models)+"\\nTemporary cache: "+mb(cache)+"\\nAvailable device storage: "+mb(free);
+            String result="Books, notes and other files: "+mb(documents)+"\nSaved audiobooks: "+mb(recorded)+"\nDemo recordings: "+mb(demo)+"\nAmbient sound cache: "+mb(ambience)+"\nDictionaries: "+mb(dict)+"\nModels and other private resources: "+mb(models)+"\nTemporary cache: "+mb(cache)+"\nAvailable device storage: "+mb(free);
             runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())new FolioSheet.Builder(this).setTitle("Storage").setMessage(result).setPositiveButton(Ui.s(R.string.ui_done),null).show();});
         },"Folio storage").start();
     }
