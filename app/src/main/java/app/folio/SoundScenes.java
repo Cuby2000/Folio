@@ -33,21 +33,35 @@ final class SoundScenes {
     static String normalized(String s){
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
     }
-    /** Recent sentences carry more weight; no preview of future events. */
+    private static final Map<String,Pattern> ENDS=new HashMap<>();
+    private static final Pattern CHANGE=Pattern.compile("\\b(?:the next morning|the next day|hours later|the following day|meanwhile elsewhere|a la manana siguiente|al dia siguiente|horas despues)\\b");
+    static {
+        end("rain","rain (?:had )?(?:stopped|ended|ceased)|stopped raining|no rain|no longer raining|dejo de llover|paro la lluvia|ces[oó] la lluvia|no llovia|sin lluvia|rained (?:money|gold)|rain of (?:money|gold)");
+        end("fire","fire (?:had )?(?:gone|went) out|fire died|extinguished the fire|put out the fire|se apago el fuego|apagaron la fogata|apagaron el fuego");
+        end("forest","left the (?:forest|woods)|out of the woods|salieron del bosque|dejaron el bosque");
+        end("cafe","left the (?:cafe|restaurant|tavern|pub)|salieron del (?:cafe|restaurante)|salieron de la (?:cafeteria|taberna)");
+        end("ocean","left the beach|away from the sea|salieron de la playa|dejaron la playa");
+        end("wind","wind (?:had )?(?:stopped|died down|ceased)|ceso el viento|el viento se calmo");
+        end("pond","crickets fell silent|frogs fell silent|dejaron de cantar los grillos");
+        end("stream","left the stream|left the brook|dejaron el arroyo");
+        end("train","got off the train|left the train|bajaron del tren|salieron del tren");
+        end("street","went indoors|entered the house|entraron en la casa");
+    }
+    private static void end(String id,String regex){ENDS.put(id,Pattern.compile("\\b(?:"+regex+")\\b"));}
+    /** Recent evidence, independent stop cues and silence when context is unknown. */
     static Track choose(List<String> lines,int pos,boolean music){
-        if(lines.isEmpty()||pos<0||pos>=lines.size())return null;
-        Track best=null;int bestScore=0;
-        for(Track t:TRACKS){
-            if(t.music!=music)continue;
-            int score=0;
-            for(int i=pos;i>=Math.max(0,pos-5);i--){
-                String s=normalized(lines.get(i));
-                if(s.matches(".*\\b(no longer|stopped raining|rain stopped|fire went out|left the forest|dejo de llover|paro la lluvia|se apago el fuego|salieron del bosque)\\b.*")&&t.cues.matcher(s).find())break;
-                if(t.cues.matcher(s).find()){score=6-(pos-i);break;}
+        if(music||lines.isEmpty()||pos<0||pos>=lines.size())return null;
+        for(int i=pos;i>=Math.max(0,pos-5);i--){
+            String s=normalized(lines.get(i));
+            boolean ended=false;
+            for(Track t:TRACKS){
+                Pattern stop=ENDS.get(t.id);
+                if(stop!=null&&stop.matcher(s).find()){ended=true;continue;}
+                if(t.cues.matcher(s).find())return t;
             }
-            if(score>bestScore){best=t;bestScore=score;}
+            if(ended||CHANGE.matcher(s).find())return null;
         }
-        return best;
+        return null;
     }
     static String credits(){
         StringBuilder s=new StringBuilder();
