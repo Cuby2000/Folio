@@ -33,7 +33,15 @@ if __name__ == "__main__":
     try:
         adb("shell", "am", "start", "-W", "-n", "app.folio.preview.studio.reader/app.folio.Reader")
         time.sleep(3)
+        setup = capture("language-setup")
+        assert any("main language" in n.get("text", "") for n in setup), "First-launch language prompt missing"
+        if not any(n.get("text") == "Continue" for n in setup):
+            adb("shell", "input", "swipe", 200, 650, 200, 200, 350)
+            setup = capture("language-setup-options")
+        tap(setup, "Continue")
+        time.sleep(3)
         home = capture("home")
+        assert not any("main language" in n.get("text", "") for n in home), "Setup repeated after save"
         tap(home, "Continue Listening")
         player = capture("player")
         tap(player, "Read Along")

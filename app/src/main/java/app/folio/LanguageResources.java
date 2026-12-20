@@ -17,7 +17,7 @@ final class LanguageResources extends FolioScreen {
         all.addAll(Languages.translations());
         inkTags=Languages.handwriting();for(String tag:inkTags)all.add(Locale.forLanguageTag(tag).getLanguage());
         for(Catalog pack:Catalog.packs.values())all.add(pack.locale.getLanguage());
-        codes=Languages.ordered(all,Ui.phone().getLanguage());
+        codes=Languages.ordered(all,Ui.preferred().getLanguage());
     }
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
@@ -29,9 +29,9 @@ final class LanguageResources extends FolioScreen {
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
         r.flex(head,r.label(tr("Language resources","Recursos de idiomas","Resurse lingvistice","Ressources linguistiques"),24,INK,true));
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
-        TextView note=r.label(tr("Recommended for your phone: ","Recomendado para tu teléfono: ","Recomandat pentru telefon: ","Recommandé pour votre téléphone : ")+Ui.phone().getDisplayName(Ui.locale()),16,MUTED,false);
+        TextView note=r.label(tr("Recommended for your phone: ","Recomendado para tu teléfono: ","Recomandat pentru telefon: ","Recommandé pour votre téléphone : ")+Ui.preferred().getDisplayName(Ui.locale()),16,MUTED,false);
         r.pad(note,0,10);root.addView(note,-1,-2);
-        choice=new Spinner(r);choice.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));choice.setSelection(0);root.addView(choice,-1,r.dp(54));
+        choice=new Spinner(r);choice.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));choice.setSelection(Languages.preferredIndex(codes,Ui.preferred().getLanguage()));root.addView(choice,-1,r.dp(54));
         ScrollView scroll=new ScrollView(r);cards=r.box(true);cards.setGravity(Gravity.TOP);scroll.addView(cards,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(r.actionButton(tr("View downloads","Ver descargas","Vezi descărcările","Voir les téléchargements"),r::downloads,false),-1,-2);

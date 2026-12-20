@@ -38,7 +38,7 @@ final class DictionaryScreen extends FolioScreen {
         head.addView(r.actionButton(tr("Back","Volver","Înapoi","Retour"),this::dismiss,false));
         codes=Languages.dictionaryCodes();language=new Spinner(r);language.setAdapter(new ArrayAdapter<>(r,android.R.layout.simple_spinner_dropdown_item,Languages.labels(codes)));
         String lang=r.n==null||r.n.id==null?"":Locale.forLanguageTag(r.n.language(r.n.id)).getLanguage();
-        language.setSelection(Languages.preferredIndex(codes,preferredLanguage!=null?preferredLanguage:initial==null||initial.isEmpty()?Ui.phone().getLanguage():lang));
+        language.setSelection(Languages.preferredIndex(codes,preferredLanguage!=null?preferredLanguage:initial==null||initial.isEmpty()?Ui.preferred().getLanguage():lang));
         root.addView(language,-1,r.dp(54));
         download=r.actionButton(tr("Download offline dictionary","Descargar diccionario sin conexión","Descarcă dicționar offline","Télécharger le dictionnaire hors ligne"),()->LanguageResources.offerDictionary(r,codes.get(language.getSelectedItemPosition())),false);root.addView(download,-1,-2);
         language.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){refreshDownload();}public void onNothingSelected(AdapterView<?> p){}});refreshDownload();
