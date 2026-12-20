@@ -830,7 +830,7 @@ public class Reader extends Activity {
         t.setFocusable(true);GlassUI.pressMotion(t);MenuArt.attach(this,t,MenuArt.type(label),primary?GlassUI.onAccent():INK);return t;
     }
     void homeMenu(){
-        if(n==null||n.loading||busy||n.making||n.id==null)return;
+        if(n==null||n.loading||busy||n.making&&!n.translating()||n.id==null)return;
         showHomeNow();
     }
     private void showHomeNow(){

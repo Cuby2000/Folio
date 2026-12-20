@@ -54,6 +54,7 @@ final class LanguageResources extends FolioScreen {
                 .setMessage("Voice downloads: approximately "+((bytes+999999)/1000000)+" MB. Dictionary and translation models require additional storage. Only missing resources are queued.")
                 .setPositiveButton("Download",(d,i)->{LanguagePack.enqueue(r,code);r.downloads();}).setNegativeButton("Cancel",null).show();
         });
+        if(LanguagePack.codes().contains(code))card("Remove downloaded language resources","Keep shared and bundled models, original books, translations and recordings.","Manage removal",()->PackRemoval.confirm(r,code,this::render));
         boolean dict=DictionaryPack.available(code),installed=DictionaryPack.installed(r,code);
         card(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),
             installed?tr("Installed on this device","Instalado","Instalat","Installé"):dict?tr("Optional offline dictionary. Large download.","Diccionario offline opcional. Descarga grande.","Dicționar offline opțional.","Dictionnaire hors ligne facultatif."):tr("Offline pack not offered; online lookup where supported.","Sin paquete offline; consulta en línea.","Fără pachet offline.","Pas de dictionnaire hors ligne."),

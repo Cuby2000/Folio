@@ -74,7 +74,7 @@ final class LanguageSetup extends FolioScreen {
         translate=option("Use "+name+" for the interface",builtin?"Built-in translations; newer labels may remain English.":supported?"Optional offline translation model. Some labels may remain English.":"Interface translation unavailable; keep English.",supported,code.equals("en")||code.equals("es")||previous);
         long bytes=LanguagePack.missingVoiceBytes(r,code);
         boolean qwen=Arrays.asList(Director.LANGUAGES).contains(code);
-        String detail=LanguagePack.count(code)+" standard voices"+(qwen?" · Ultra Natural Voices supported":"")+(bytes>0?" · about "+((bytes+999999)/1000000)+" MB of additional voice files":" · standard voice models already included or installed")+(LanguagePack.dictionary(code)?"\nOffline dictionary available (may need several GB).":"\nOffline dictionary not offered.")+(LanguagePack.translation(code)?" Offline translation models available.":"");
+        String detail=(LanguagePack.count(code)>0?LanguagePack.count(code)+" standard voices":"No standard voices")+(qwen?" · Ultra Natural Voices supported":"")+(bytes>0?" · about "+((bytes+999999)/1000000)+" MB of additional voice files":LanguagePack.count(code)>0?" · standard voice models already included or installed":"")+(LanguagePack.dictionary(code)?"\nOffline dictionary available (may need several GB).":"\nOffline dictionary not offered.")+(LanguagePack.translation(code)?" Offline translation models available.":"");
         pack=option("Install complete available language pack",detail,bytes>0||LanguagePack.dictionary(code)||LanguagePack.translation(code),false);
     }
     void finishSetup(){

@@ -56,7 +56,7 @@ final class BookToolsMenu {
         }else if(category==2){
             if(source){
                 row("Voice",t("Narrator voice","Voz del narrador","Voce narator","Voix du narrateur"),Ui.voice(r.n.speaker),r::voices);
-                row("People",t("Character voices","Voces de personajes","Voci de personaje","Voix des personnages"),r.n.castEnabled()?"On":"Off",r::characterVoices);
+                row("People",t("Character voices","Voces de personajes","Voci de personaje","Voix des personnages"),r.n.castEnabled()?"On":"Off",r::voiceHub);
                 row("Brand",t("Generate audiobook","Generar audiolibro","Generează audiobook","Générer le livre audio"),null,r::qwenBookMenu);
             }
             row("Saved audio",t("Saved audio","Audio guardado","Audio salvat","Audio enregistré"),null,r::audioLibrary);
