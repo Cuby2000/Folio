@@ -9,7 +9,7 @@ final class ListeningScreen extends ScrollView {
     final Reader r;
     final FrameLayout art;
     final LinearLayout layout,details,actions;
-    final TextView title,author,chapter,elapsed,remaining,rate;
+    final TextView title,author,chapter,elapsed,remaining,rate,ambience;
     final Icons play;
     final SeekBar seek;
     final ActivityPulse bufferingPulse;
@@ -56,6 +56,8 @@ final class ListeningScreen extends ScrollView {
         tool("Book","Read Along",r::readAlong);
         tool("Voice","Voices",r::voiceHub);
         tool("More","More",r::allTools);
+        ambience=r.actionButton("Ambience off",r::toggleAmbience,false);details.addView(ambience,-1,-2);
+        ambience.setOnLongClickListener(v->{new ReadingTools(r).soundscape();return true;});
         r.pad(r.qwenGeneration,0,8);resize();
     }
     void resize(){
@@ -94,7 +96,7 @@ final class ListeningScreen extends ScrollView {
             coverId=key;art.removeAllViews();art.addView(CoverArt.saved(r,key),-1,-1);FolioMotion.cover(art);
             author.setText(CoverArt.author(key));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
-        title.setText(n.title);chapter.setText(r.chapterName());
+        title.setText(n.title);chapter.setText(r.chapterName());r.refreshAmbienceButton(ambience);
         rate.setText(r.rate(n.speed)+" "+Ui.t("Speed"));Reader.playIcon(play,n.playing);
         tick();
     }

@@ -49,6 +49,10 @@ public class Reader extends Activity {
     LinearLayout readerTop,readerShortcuts,readerPanel,readingViewport;
     ScrollView sideControls;
     View playerHandle,playerInfo,playerSound;
+    TextView ambienceButton;
+    String ambienceLabel(){return Ui.t(n!=null&&n.prefs.getBoolean(Soundscape.AMBIENCE,false)?"Ambience on":"Ambience off");}
+    void toggleAmbience(){if(n==null)return;n.prefs.edit().putBoolean(Soundscape.AMBIENCE,!n.prefs.getBoolean(Soundscape.AMBIENCE,false)).apply();n.updateSoundscape();n.refresh();}
+    void refreshAmbienceButton(TextView button){if(button==null)return;boolean on=n!=null&&n.prefs.getBoolean(Soundscape.AMBIENCE,false);button.setText(ambienceLabel());button.setTextColor(on?GlassUI.accent():MUTED);button.setContentDescription(ambienceLabel()+" · tap to toggle");}
     LinearLayout qwenGeneration;
     TextView qwenGenerate,qwenListen,qwenCount,qwenPercent,qwenState,qwenSavedTime,qwenReadyTime,qwenActivity;
     ProgressBar qwenGenerationBar;
@@ -545,7 +549,10 @@ public class Reader extends Activity {
         voice=actionButton(Ui.t("Voices"),this::voiceHub,false);flex(sound,voice);
         sound.addView(new Space(this),dp(8),1);
         speed=actionButton(tr("Speed","Velocidad","Viteză","Vitesse")+" · 1×",this::speedMenu,false);flex(sound,speed);
-        for(TextView control:new TextView[]{voice,speed}){
+        sound.addView(new Space(this),dp(8),1);
+        ambienceButton=actionButton("Ambience off",this::toggleAmbience,false);flex(sound,ambienceButton);
+        ambienceButton.setOnLongClickListener(v->{new ReadingTools(this).soundscape();return true;});
+        for(TextView control:new TextView[]{voice,speed,ambienceButton}){
             control.setSingleLine();control.setEllipsize(TextUtils.TruncateAt.END);
             control.setTextSize(13);pad(control,6,6);
         }
@@ -726,7 +733,7 @@ public class Reader extends Activity {
         updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
         playIcon(readPlay,n.playing);
-        updateReaderLoading();
+        updateReaderLoading();refreshAmbienceButton(ambienceButton);
         if(!n.loading&&n.id!=null){
             if(!showingHome)updateIndex();
             chapterLabel.setText(chapterName());

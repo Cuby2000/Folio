@@ -76,6 +76,8 @@ jobs:
           mkdir -p /tmp/folio-sound
           javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java
           java -cp /tmp/folio-sound app.folio.SoundScenesTest
+          javac -encoding UTF-8 -cp /tmp/folio-sound -d /tmp/folio-sound app/src/main/java/app/folio/AmbienceTimeline.java tests/AmbienceTimelineTest.java
+          java -cp /tmp/folio-sound app.folio.AmbienceTimelineTest
       - name: Test Qwen audio buffering
         run: |
           mkdir -p /tmp/folio-qwen-buffer

@@ -68,11 +68,11 @@ final class Soundscape implements AutoCloseable {
     String status(){return state;}
     private void state(String value){if(!value.equals(state)){state=value;if(onChange!=null)onChange.run();}}
     private String name(SoundScenes.Track t){return Ui.locale().getLanguage().equals("es")?t.es:t.name;}
-    void update(List<String> lines,int pos,boolean playing){
+    void update(List<String> lines,int pos,boolean playing){update(SoundScenes.choose(lines,pos,false),playing);}
+    void update(SoundScenes.Track match,boolean playing){
         if(closed)return;
         allowed=playing&&prefs.getBoolean(AMBIENCE,false);
         if(!allowed){stop();return;}
-        SoundScenes.Track match=SoundScenes.choose(lines,pos,false);
         if(match!=null&&(!catalog.containsKey(match.id)||unavailable.contains(match.id))){
             select(null);state("Sound unavailable · narration only");return;
         }

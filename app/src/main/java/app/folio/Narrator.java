@@ -32,7 +32,13 @@ public class Narrator extends Service {
     Voice voice;
     Neural neural;
     Soundscape soundscape;
-    void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing&&!loading&&!neural.waiting);}
+    AmbienceTimeline ambienceTimeline;
+    void updateSoundscape(){
+        if(soundscape==null)return;
+        int source=archive==null?pos:order!=null&&pos>=0&&pos<order.length?order[pos]:-1;
+        boolean audible=playing&&!loading&&!neural.waiting&&(!phoneSpeech()||phoneStarted>0);
+        soundscape.update(ambienceTimeline==null?null:ambienceTimeline.at(source),audible);
+    }
     int speaker;
     Runnable previewFinished,voicesUpdated,previewStarted,previewError;
     String previewToken;
@@ -303,9 +309,10 @@ public class Narrator extends Service {
                 List<Chapters.Entry> index=new ArrayList<>();
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
+                boolean sourceMatches=rec==null||new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
                 if(rec==null){parts.addAll(all);index.addAll(Chapters.scan(text,all));}
                 else{
-                    boolean match=new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
+                    boolean match=sourceMatches;
                     if(match)for(Chapters.Entry chapter:Chapters.scan(text,all)){
                         int at=Arrays.binarySearch(saved,chapter.position);
                         if(at>=0)index.add(new Chapters.Entry(at,chapter.title));
@@ -313,13 +320,14 @@ public class Narrator extends Service {
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }
                 if(parts.isEmpty()) throw new IOException();
+                AmbienceTimeline cues=sourceMatches?AmbienceTimeline.loadOrBuild(getFilesDir(),signature,all):AmbienceTimeline.empty(0);
                 main.post(()->{
                     if(token!=loadCount)return;
                     loading=false;offsetMs=0;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
-                    lines=parts;chapters=index;
+                    lines=parts;chapters=index;ambienceTimeline=cues;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;

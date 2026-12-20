@@ -66,7 +66,7 @@ final class ReadingTools {
         soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
         soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
         panel.addView(r.label(Soundscape.library(r,es),13,MUTED,false));
-        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
+        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Solo se guardan las indicaciones de inicio y fin. La narración y los audios exportados no incluyen el ambiente.":"When no matching scene is detected, only the voice plays. Only a small start/stop cue sheet is saved. Narration and exported audio stay clean. Toggle ambience at any time.",13,MUTED,false);
         r.pad(note,12,8);panel.addView(note,-1,-2);
         button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
             ScrollView credits=new ScrollView(r);

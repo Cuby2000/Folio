@@ -24,6 +24,7 @@ final class CastLab extends FolioScreen {
     private int serial, cursor;
     private List<Cast.Part> parts=Collections.emptyList();
     private List<String> sceneLines=Collections.emptyList();
+    private AmbienceTimeline sceneTimeline=AmbienceTimeline.empty(0);
     private Soundscape soundscape;
     private TextView ambienceStatus;
     private android.content.SharedPreferences soundPrefs;
@@ -59,7 +60,7 @@ final class CastLab extends FolioScreen {
         },"Qwen model preparation").start();
     }
     private boolean pocket(){return "es".equals(lang)&&!directed()&&lola.isChecked();}
-    private void soundUpdate(){if(soundscape!=null){soundscape.update(sceneLines,cursor,active&&!n.neural.waiting);refreshAmbience();}}
+    private void soundUpdate(){if(soundscape!=null){soundscape.update(sceneTimeline.at(cursor),active&&!n.neural.waiting);refreshAmbience();}}
     private void refreshAmbience(){if(ambienceStatus!=null&&soundscape!=null)ambienceStatus.setText(words("Background · ","Fondo · ")+soundscape.status());}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
@@ -279,7 +280,7 @@ final class CastLab extends FolioScreen {
         }
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(words("Audio is in use.","Audio en uso."));return;}
         focusHeld=true;active=true;cursor=0;
-        sceneLines=new ArrayList<>();for(Cast.Part p:parts)sceneLines.add(p.text);
+        sceneLines=new ArrayList<>();for(Cast.Part p:parts)sceneLines.add(p.text);sceneTimeline=AmbienceTimeline.compile(sceneLines);
         action.setText(words("Stop test","Detener prueba"));
         input.clearFocus();
         android.view.inputmethod.InputMethodManager keyboard=r.getSystemService(android.view.inputmethod.InputMethodManager.class);
