@@ -87,7 +87,7 @@ final class GlassUI {
     static GradientDrawable quiet(Reader r){return solid(r,0x00000000,10);}
     static GradientDrawable separator(Reader r){return solid(r,Themes.mix(Themes.current().surface,Reader.INK,.13f),0);}
     static void pressMotion(View v){
-        if(!enabled()||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        if(!enabled()||!FolioMotion.enabled())return;
         android.animation.StateListAnimator states=new android.animation.StateListAnimator();
         android.animation.AnimatorSet down=new android.animation.AnimatorSet();
         down.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",.97f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",.97f));down.setDuration(105);
