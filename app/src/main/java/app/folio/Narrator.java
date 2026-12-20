@@ -37,6 +37,18 @@ public class Narrator extends Service {
     Runnable previewFinished,voicesUpdated;
     String previewToken;
     boolean choosing,making,warned;
+    AudiobookRender audiobook;
+    boolean startAudiobook(){
+        if(making||loading||choosing||id==null||archive!=null||lines.isEmpty())return false;
+        if(!castEnabled()&&speaker<0&&(!ready||engine==null||voice==null)){message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return false;}
+        if(castEnabled()&&!castReady()){downloadCast(castLang());message("Download the character voices first, then tap Generate audiobook.");return false;}
+        if(!castEnabled()&&speaker>=0&&!Neural.assetsReady(this,speaker)){DownloadWork.voice(this,speaker);message("Voice download queued. Once ready, tap Generate audiobook again.");return false;}
+        AudiobookRender render=new AudiobookRender(this);
+        audiobook=render;
+        if(!beginJob("Generating audiobook · "+title,render::cancel)){audiobook=null;refresh();return false;}
+        try{worker.execute(render::run);return true;}
+        catch(java.util.concurrent.RejectedExecutionException e){audiobook=null;endJob("Could not start generation. Reopen Folio and retry.");return false;}
+    }
     String jobTitle="",jobStatus="";
     int jobPercent=-1;
     private Runnable jobCancel;
