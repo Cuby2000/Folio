@@ -32,7 +32,7 @@ public class Narrator extends Service {
     Voice voice;
     Neural neural;
     Soundscape soundscape;
-    void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing);}
+    void updateSoundscape(){if(soundscape!=null)soundscape.update(lines,pos,playing&&!loading&&!neural.waiting);}
     int speaker;
     Runnable previewFinished,voicesUpdated,previewStarted,previewError;
     String previewToken;
@@ -618,9 +618,10 @@ public class Narrator extends Service {
                     if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){
                         afterSentence=false;timer(0);pause();seek(index);return;
                     }
-                    pos=index;offsetMs=0;start=end=0;checkpoint(false);updateSoundscape();
+                    pos=index;offsetMs=0;start=end=0;checkpoint(false);
                     lock.acquire(300000L);
                 }
+                updateSoundscape();
                 refresh();
             },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
         }else{

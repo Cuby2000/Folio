@@ -25,6 +25,7 @@ final class CastLab extends FolioScreen {
     private List<Cast.Part> parts=Collections.emptyList();
     private List<String> sceneLines=Collections.emptyList();
     private Soundscape soundscape;
+    private TextView ambienceStatus;
     private android.content.SharedPreferences soundPrefs;
     private boolean previous;
     private Switch lola,studio;
@@ -58,7 +59,8 @@ final class CastLab extends FolioScreen {
         },"Qwen model preparation").start();
     }
     private boolean pocket(){return "es".equals(lang)&&!directed()&&lola.isChecked();}
-    private void soundUpdate(){if(soundscape!=null)soundscape.update(sceneLines,cursor,active);}
+    private void soundUpdate(){if(soundscape!=null){soundscape.update(sceneLines,cursor,active&&!n.neural.waiting);refreshAmbience();}}
+    private void refreshAmbience(){if(ambienceStatus!=null&&soundscape!=null)ambienceStatus.setText(words("Background · ","Fondo · ")+soundscape.status());}
     private void soundToggle(LinearLayout parent,String label,String key){
         Switch toggle=Controls.toggle(r);toggle.setText(label);toggle.setTextColor(INK);toggle.setTextSize(15);
         toggle.setChecked(soundPrefs.getBoolean(key,false));parent.addView(toggle,-1,-2);
@@ -85,7 +87,7 @@ final class CastLab extends FolioScreen {
         super.onCreate(b);
         n.pause();n.choosing=true;n.previewFinished=this::stop;
         soundPrefs=r.getSharedPreferences("soundscape.demo",android.content.Context.MODE_PRIVATE);
-        soundscape=new Soundscape(r,main,soundPrefs);
+        soundscape=new Soundscape(r,main,soundPrefs);soundscape.listener(this::refreshAmbience);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root=r.box(true);r.pad(root,18,12);root.setBackgroundColor(PAPER);
         setContentView(root);
@@ -149,9 +151,14 @@ final class CastLab extends FolioScreen {
             input.setText("es".equals(lang)?Cast.ES_TEXT+"\n\nLa lluvia golpeaba suavemente el techo de la cabaña. Mara escuchó el fuego crepitar en la chimenea. Por primera vez en mucho tiempo, sintió una profunda calma.\n\nMara susurró: «Quédate conmigo. Ya estamos a salvo.»\n\nLeo exclamó: «¡Lo conseguimos!»\n\nEsteban recordó con tristeza los días que había pasado lejos de su familia.":Cast.EN_TEXT+"\n\nRain fell gently against the cabin roof. The fire crackled in the fireplace. For the first time in weeks, Mara felt calm.\n\nMara whispered, “Stay with me. We are safe now.”\n\nLeo exclaimed, “We made it!”\n\nEsteban recalled with sorrow the days he had spent away from his family.");
             input.setSelection(0);
         }));
-        TextView soundHelp=r.label(words("Optional background sound · downloads as needed; demo settings are separate from books.","Sonido de fondo opcional · descarga según el contexto; ajustes separados de los libros."),13,MUTED,false);
+        TextView soundHelp=r.label(words("Optional offline ambience. Selects only matching scenes; otherwise silence. Demo settings are separate from books.","Ambiente sin conexión. Solo usa sonidos apropiados. Ajustes separados de los libros."),13,MUTED,false);
         r.pad(soundHelp,3,8);contents.addView(soundHelp);
-        soundToggle(contents,words("Contextual ambience","Sonidos del entorno"),Soundscape.AMBIENCE);
+        soundToggle(contents,words("Contextual ambience (off by default)","Sonidos del entorno (desactivado por defecto)"),Soundscape.AMBIENCE);
+        ambienceStatus=r.label("",13,GlassUI.accent(),true);contents.addView(ambienceStatus,-1,-2);refreshAmbience();
+        contents.addView(r.label(Soundscape.library(r,"es".equals(lang)),12,MUTED,false));
+        TextView ambienceLevel=r.label(words("Background volume · ","Volumen del fondo · ")+soundPrefs.getInt(Soundscape.AMBIENCE_VOLUME,40)+"%",13,MUTED,false);contents.addView(ambienceLevel);
+        SeekBar ambienceSlider=new SeekBar(r);ambienceSlider.setMax(100);ambienceSlider.setProgress(soundPrefs.getInt(Soundscape.AMBIENCE_VOLUME,40));contents.addView(ambienceSlider,-1,-2);
+        ambienceSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int value,boolean user){ambienceLevel.setText(words("Background volume · ","Volumen del fondo · ")+value+"%");if(user){soundPrefs.edit().putInt(Soundscape.AMBIENCE_VOLUME,value).apply();soundUpdate();}}});
         TextView detected=r.label(words("Detected speakers","Personajes detectados"),15,INK,true);r.pad(detected,2,12);contents.addView(detected);
         roles=r.box(true);contents.addView(roles,-1,-2);
         LinearLayout feedback=r.box(false);feedback.setGravity(Gravity.CENTER_VERTICAL);root.addView(feedback,-1,-2);
@@ -276,7 +283,7 @@ final class CastLab extends FolioScreen {
     private void fail(String msg){stop();status.setText(msg);}
     private void stop(){
         serial++;waitingForModels=false;main.removeCallbacks(downloadCheck);
-        if(soundscape!=null)soundscape.stop();
+        if(soundscape!=null){soundscape.stop();refreshAmbience();}
         if(active)n.neural.stop();
         active=false;
         if(focusHeld){focusHeld=false;n.audio.abandonAudioFocusRequest(n.focus);}

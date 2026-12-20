@@ -956,6 +956,7 @@ public class Reader extends Activity {
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
         labels.add("Chapters / sections");actions.add(this::sections);
+        labels.add("Background sounds");actions.add(()->new ReadingTools(this).soundscape());
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
         if(n.archive==null&&!n.family(n.id).equals(n.id)){labels.add("Original text");actions.add(()->n.open(n.family(n.id)));}

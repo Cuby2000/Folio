@@ -2,185 +2,130 @@ package app.folio;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.SystemClock;
 import java.io.*;
-import java.net.*;
 import java.util.*;
-import java.util.concurrent.*;
+import org.json.JSONObject;
 
-/** Optional local playback-only layers. Narration and exported recordings stay untouched. */
+/** Local, playback-only ambience. No runtime downloads and no changes to saved narration. */
 final class Soundscape implements AutoCloseable {
-    static final String AMBIENCE="soundscape.ambience";
+    static final String AMBIENCE="soundscape.ambience.v2";
     static final String AMBIENCE_VOLUME="soundscape.ambience.volume";
+    private final Context context;
     private final Handler main;
     private final SharedPreferences prefs;
-    private final File folder;
-    private final ExecutorService downloads=Executors.newFixedThreadPool(2);
-    private final Set<String> pending=new HashSet<>();
-    private final Map<String,Long> retryAfter=new HashMap<>();
-    private volatile boolean closed, ambienceAllowed;
-    private final Layer ambience=new Layer();
-
+    private final Set<String> unavailable=new HashSet<>();
+    private boolean closed,allowed;
+    private SoundScenes.Track wanted,active;
+    private MediaPlayer player;
+    private boolean prepared;
+    private float volume,target=-1;
+    private int generation;
+    private boolean replacing;
+    private String state="Off";
+    private Runnable onChange;
+    private final Map<String,String> catalog;
     Soundscape(Context context,Handler main,SharedPreferences prefs){
-        this.main=main;this.prefs=prefs;
-        folder=new File(context.getFilesDir(),"soundscape-v1");
+        this.context=context.getApplicationContext();this.main=main;this.prefs=prefs;
+        catalog=readCatalog(this.context);
         prefs.edit().remove("soundscape.music").remove("soundscape.music.volume").apply();
-        for(String id:new String[]{"calm","reflect","joy","sad","tender"}){new File(folder,id+".ogg").delete();new File(folder,id+".part").delete();}
     }
-    void update(List<String> lines,int position,boolean playing){
+    static Map<String,String> readCatalog(Context c){
+        Map<String,String> out=new LinkedHashMap<>();
+        try(InputStream in=c.getAssets().open("ambience/manifest.json");ByteArrayOutputStream buffer=new ByteArrayOutputStream()){
+            byte[] block=new byte[4096];for(int n;(n=in.read(block))!=-1;)buffer.write(block,0,n);
+            JSONObject json=new JSONObject(buffer.toString("UTF-8"));
+            for(SoundScenes.Track t:SoundScenes.TRACKS)if(json.has(t.id)){
+                try(AssetFileDescriptor fd=c.getAssets().openFd("ambience/"+t.id+".mp3")){
+                    if(fd.getLength()>4000)out.put(t.id,json.getJSONObject(t.id).optString("source"));
+                }catch(IOException ignored){}
+            }
+        }catch(Exception ignored){}
+        return out;
+    }
+    static String library(Context c,boolean es){
+        Map<String,String> ready=readCatalog(c);StringBuilder names=new StringBuilder();
+        for(SoundScenes.Track t:SoundScenes.TRACKS)if(ready.containsKey(t.id)){
+            if(names.length()>0)names.append(" · ");names.append(es?t.es:t.name);
+        }
+        return names.length()==0?(es?"No hay sonidos disponibles":"No bundled sounds available"):names.toString();
+    }
+    void listener(Runnable changed){onChange=changed;}
+    String status(){return state;}
+    private void state(String value){if(!value.equals(state)){state=value;if(onChange!=null)onChange.run();}}
+    private String name(SoundScenes.Track t){return Ui.locale().getLanguage().equals("es")?t.es:t.name;}
+    void update(List<String> lines,int pos,boolean playing){
         if(closed)return;
-        ambienceAllowed=playing&&prefs.getBoolean(AMBIENCE,false);
-        if(ambienceAllowed)ambience.select(SoundScenes.choose(lines,position,false));
-        else ambience.stop();
+        allowed=playing&&prefs.getBoolean(AMBIENCE,false);
+        if(!allowed){stop();return;}
+        SoundScenes.Track match=SoundScenes.choose(lines,pos,false);
+        if(match!=null&&(!catalog.containsKey(match.id)||unavailable.contains(match.id))){
+            select(null);state("Sound unavailable · narration only");return;
+        }
+        select(match);
+        if(match==null)state("No matching scene · narration only");
     }
-    void stop(){
-        ambienceAllowed=false;
-        ambience.stop();
+    private float level(){return Math.max(0,Math.min(100,prefs.getInt(AMBIENCE_VOLUME,40)))/100f*.32f;}
+    private void select(SoundScenes.Track next){
+        wanted=next;
+        if(player!=null&&active==next){
+            if(prepared)fade(level(),false);
+            return;
+        }
+        if(player!=null){
+            if(prepared){fade(0,true);return;}
+            release();
+        }
+        startWanted();
     }
-    @Override public void close(){
-        closed=true;stop();downloads.shutdownNow();
-    }
-    private boolean allowed(){return !closed&&ambienceAllowed;}
-    private File file(SoundScenes.Track t){return new File(folder,t.id+".ogg");}
-    private static boolean valid(File f){
-        if(!f.isFile()||f.length()<64||f.length()>32L*1024*1024)return false;
-        try(InputStream in=new FileInputStream(f)){
-            return in.read()=='O'&&in.read()=='g'&&in.read()=='g'&&in.read()=='S';
-        }catch(IOException e){return false;}
-    }
-    /** Downloads only the selected fixed catalog recording, never book text. */
-    private void request(SoundScenes.Track t){
-        if(closed||pending.contains(t.id)||SystemClock.elapsedRealtime()<retryAfter.getOrDefault(t.id,0L))return;
-        pending.add(t.id);
-        downloads.execute(()->{
-            boolean success=false;
-            File target=file(t),temp=new File(folder,t.id+".part");
-            try{
-                if(!allowed())throw new InterruptedIOException();
-                if(!folder.isDirectory()&&!folder.mkdirs()&&!folder.isDirectory())throw new IOException("Cannot create sound cache");
-                if(!valid(target)){
-                    URL url=new URL("https://commons.wikimedia.org/wiki/Special:FilePath/"+Uri.encode(t.file));
-                    HttpURLConnection conn=null;
-                    try{
-                        for(int redirects=0;;redirects++){
-                            if(redirects>5||!"https".equals(url.getProtocol())||
-                                !("commons.wikimedia.org".equals(url.getHost())||"upload.wikimedia.org".equals(url.getHost())))throw new IOException("Unexpected audio source");
-                            conn=(HttpURLConnection)url.openConnection();
-                            conn.setConnectTimeout(12000);conn.setReadTimeout(15000);
-                            conn.setInstanceFollowRedirects(false);
-                            conn.setRequestProperty("User-Agent","FolioAndroid/1.0 (https://github.com/Cuby2000/Folio)");
-                            int status=conn.getResponseCode();
-                            if(status>=300&&status<400){
-                                String next=conn.getHeaderField("Location");
-                                if(next==null)throw new IOException("Missing redirect");
-                                url=new URL(url,next);conn.disconnect();conn=null;continue;
-                            }
-                            if(status!=200)throw new IOException("Audio unavailable: "+status);
-                            long length=conn.getContentLengthLong();
-                            if(length>32L*1024*1024)throw new IOException("Audio too large");
-                            long total=0;
-                            try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
-                                byte[] buffer=new byte[32768];int n;
-                                while((n=in.read(buffer))!=-1){
-                                    if(!allowed()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                                    total+=n;if(total>32L*1024*1024)throw new IOException("Audio too large");
-                                    out.write(buffer,0,n);
-                                }
-                                out.getFD().sync();
-                            }
-                            if((length>=0&&total!=length)||!valid(temp))throw new IOException("Invalid audio");
-                            if(!temp.renameTo(target))throw new IOException("Cannot save audio");
-                            break;
-                        }
-                    }finally{if(conn!=null)conn.disconnect();}
-                }
-                success=valid(target);
-            }catch(Exception ignored){/* Background audio must never interrupt reading. */}
-            finally{temp.delete();}
-            final boolean ok=success;
-            main.post(()->{
-                pending.remove(t.id);
-                if(closed)return;
-                if(!ok&&allowed())retryAfter.put(t.id,SystemClock.elapsedRealtime()+60000);
-                Layer l=ambience;
-                if(ok&&allowed()&&l.wanted==t)l.select(t);
+    private void startWanted(){
+        if(closed||!allowed||wanted==null||!catalog.containsKey(wanted.id))return;
+        final SoundScenes.Track track=wanted;
+        final MediaPlayer p=new MediaPlayer();
+        active=track;player=p;prepared=false;volume=0;target=-1;
+        state("Loading · "+name(track));
+        try(AssetFileDescriptor fd=context.getAssets().openFd("ambience/"+track.id+".mp3")){
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            p.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
+            p.setLooping(true);p.setVolume(0,0);
+            p.setOnPreparedListener(m->{
+                if(player!=m)return;
+                if(!allowed||wanted!=track){release();startWanted();return;}
+                try{prepared=true;m.start();state("Playing · "+name(track));fade(level(),false);}
+                catch(RuntimeException e){failed(track);}
             });
-        });
+            p.setOnErrorListener((m,what,extra)->{if(player==m)failed(track);return true;});
+            p.prepareAsync();
+        }catch(Exception e){failed(track);}
     }
-    private final class Layer {
-        SoundScenes.Track wanted,active;
-        MediaPlayer player;
-        boolean prepared;
-        float volume;
-        int generation;
-        float targetVolume(){
-            int percent=prefs.getInt(AMBIENCE_VOLUME,40);
-            return Math.max(0,Math.min(100,percent))/100f*.24f;
+    private void failed(SoundScenes.Track t){unavailable.add(t.id);release();state("Sound unavailable · narration only");}
+    private void fade(float next,boolean replace){
+        if(player==null||!prepared)return;
+        // Repeated sentence updates must not reset an in-progress fade.
+        if(Math.abs(target-next)<.0001f&&replacing==replace)return;
+        target=next;replacing=replace;
+        final MediaPlayer p=player;final int g=++generation;
+        final float initial=volume;final long start=SystemClock.elapsedRealtime();
+        if(Math.abs(initial-next)<.001f){
+            if(replace){release();startWanted();}return;
         }
-        void select(SoundScenes.Track track){
-            wanted=track;
-            if(track==active&&player!=null){
-                if(prepared)fade(targetVolume(),false);
-                return;
-            }
-            if(track!=null&&!valid(file(track)))request(track);
-            if(player!=null){
-                if(prepared)fade(0,true);
-                else{release();startWanted();}
-            }else startWanted();
-        }
-        void startWanted(){
-            if(!allowed()||wanted==null||!valid(file(wanted)))return;
-            final SoundScenes.Track track=wanted;
-            final MediaPlayer p=new MediaPlayer();
-            player=p;active=track;prepared=false;volume=0;
-            try{
-                p.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-                p.setDataSource(file(track).getAbsolutePath());
-                p.setLooping(true);p.setVolume(0,0);
-                p.setOnPreparedListener(m->{
-                    if(player!=m)return;
-                    if(!allowed()||wanted!=track){release();startWanted();return;}
-                    try{prepared=true;m.start();fade(targetVolume(),false);}
-                    catch(RuntimeException e){release();}
-                });
-                p.setOnErrorListener((m,what,extra)->{
-                    if(player==m){release();file(track).delete();retryAfter.put(track.id,SystemClock.elapsedRealtime()+60000);}
-                    return true;
-                });
-                p.prepareAsync();
-            }catch(Exception e){release();retryAfter.put(track.id,SystemClock.elapsedRealtime()+60000);}
-        }
-        void fade(float target,boolean replace){
-            if(player==null||!prepared)return;
-            final MediaPlayer p=player;final int g=++generation;
-            final float initial=volume;
-            final long start=SystemClock.elapsedRealtime();
-            if(Math.abs(initial-target)<.001f){
-                if(replace){release();startWanted();}
-                return;
-            }
-            main.post(new Runnable(){
-                public void run(){
-                    if(closed||generation!=g||player!=p)return;
-                    float x=Math.min(1f,(SystemClock.elapsedRealtime()-start)/850f);
-                    volume=initial+(target-initial)*x;
-                    try{p.setVolume(volume,volume);}catch(RuntimeException e){release();return;}
-                    if(x<1)main.postDelayed(this,40);
-                    else if(replace){release();startWanted();}
-                }
-            });
-        }
-        void stop(){wanted=null;release();}
-        void release(){
-            generation++;prepared=false;active=null;volume=0;
-            MediaPlayer p=player;player=null;
-            if(p!=null)try{p.release();}catch(RuntimeException ignored){}
-        }
+        main.post(new Runnable(){public void run(){
+            if(closed||generation!=g||player!=p)return;
+            float x=Math.min(1,(SystemClock.elapsedRealtime()-start)/700f);
+            volume=initial+(next-initial)*x;
+            try{p.setVolume(volume,volume);}catch(RuntimeException e){if(active!=null)failed(active);else release();return;}
+            if(x<1)main.postDelayed(this,35);
+            else if(replace){release();startWanted();}
+        }});
     }
+    void stop(){allowed=false;wanted=null;release();state(prefs.getBoolean(AMBIENCE,false)?"Ready · waiting for narration":"Off");}
+    private void release(){
+        generation++;active=null;prepared=false;volume=0;target=-1;replacing=false;
+        MediaPlayer p=player;player=null;if(p!=null)try{p.release();}catch(RuntimeException ignored){}
+    }
+    @Override public void close(){closed=true;stop();onChange=null;}
 }

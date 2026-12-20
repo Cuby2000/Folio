@@ -24,7 +24,15 @@ public final class SoundScenesTest {
         check(pick(false,"Rain fell.","One.","Two.","Three.","Four.","Five.","Six.").isEmpty(),"stale cue expires");
         check(pick(false,"Rain fell.","They entered a cafe.").equals("cafe"),"recent scene priority");
         check(SoundScenes.choose(Arrays.asList("Neutral text.","Rain fell."),0,false)==null,"no future spoilers");
-        check(SoundScenes.TRACKS.length==7,"catalog size");
+        check(SoundScenes.TRACKS.length==13,"catalog size");
+        check(pick(false,"People talking nearby.").equals("crowd"),"crowd");
+        check(pick(false,"Birds chirping.").equals("birds"),"birds");
+        check(pick(false,"Thunder rumbled.").equals("thunder"),"thunder");
+        check(pick(false,"The river flowed.").equals("stream"),"stream");
+        check(pick(false,"He imagined rain.").isEmpty(),"hypothetical silence");
+        check(pick(false,"Mara said hello. Leo answered.").isEmpty(),"dialogue alone is silent");
+        check(pick(false,"They entered a cafe.","Mara said hello.").equals("cafe"),"dialogue inherits setting");
+        check(pick(false,"They entered a cafe.","They left the cafe.").isEmpty(),"scene exit");
         for(SoundScenes.Track t:SoundScenes.TRACKS)check(t.source().startsWith("https://commons.wikimedia.org/wiki/File:")&&t.licenseUrl().startsWith("https://"),"credits");
         System.out.println("Sound scene checks passed");
     }
