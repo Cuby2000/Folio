@@ -14,7 +14,7 @@ final class HomeScreen extends LinearLayout {
     final Reader r;
     final LinearLayout content;
     ScrollView scroll;
-    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary,backgroundButton;
+    TextView book,position,continueButton,listenButton,downloadButton,downloadSummary,backgroundButton,generateButton;
     FrameLayout cover;
     String coverId="";
     LinearLayout mini;
@@ -39,6 +39,7 @@ final class HomeScreen extends LinearLayout {
         LinearLayout resumeActions=r.box(false);resume.addView(resumeActions,-1,-2);
         continueButton.setTextColor(Color.WHITE);r.flex(resumeActions,continueButton);resumeActions.addView(new Space(r),r.dp(8),1);
         listenButton=r.actionButton(tr("Listen","Escuchar","Ascultă","Écouter"),r::listenNow,false);listenButton.setBackground(GlassUI.ripple(r,GlassUI.solid(r,GlassUI.tint(),GlassUI.radius(Themes.current(),22))));r.flex(resumeActions,listenButton);
+        space(resume,8);generateButton=r.actionButton(r.generateLabel(),r::generateAudiobook,false);resume.addView(generateButton,-1,-2);
         space(content,16);
         content.addView(r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false),-1,-2);
         space(content,12);
@@ -71,6 +72,7 @@ final class HomeScreen extends LinearLayout {
     void refresh(){
         boolean ready=r.n!=null&&r.n.id!=null&&!r.n.loading;
         continueButton.setEnabled(ready);listenButton.setEnabled(ready&&!r.n.making);
+        generateButton.setText(r.generateLabel());generateButton.setEnabled(ready&&(r.n.archive==null||r.n.making));
         if(backgroundButton!=null){boolean active=r.n!=null&&r.n.making;backgroundButton.setVisibility(active?View.VISIBLE:View.GONE);if(active)backgroundButton.setText(r.n.jobTitle+"\n"+r.n.jobStatus);}
         if(mini!=null){mini.setVisibility(ready&&r.n.playing?View.VISIBLE:View.GONE);if(ready){miniTitle.setText(r.n.title);miniPlay.setText(r.n.playing?"Pause":"Play");}}
         if(!ready){book.setText(Ui.s(R.string.ui_opening));previousTitle="";return;}
