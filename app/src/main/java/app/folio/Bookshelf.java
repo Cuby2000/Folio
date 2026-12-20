@@ -76,8 +76,8 @@ final class Bookshelf extends FolioScreen {
         TextView t=r.chip(title,()->{mode=which;render();});
         r.pad(t,3,6);r.flex(tabs,t);return t;
     }
-    private String title(String id){return n.books.getString(id,"The Lighthouse Keeper");}
-    private boolean starred(String id){return n.prefs.getBoolean("star."+id,false);}
+    private String title(String id){return BookEditions.title(n,id);}
+    private boolean starred(String id){return BookEditions.members(n,id).stream().anyMatch(k->n.prefs.getBoolean("star."+k,false));}
     private String progress(String id){
         if(n.prefs.getBoolean("done."+id,false))return Ui.s(R.string.ui_finished_replay);
         int pos=n.prefs.getInt(id,0),size=n.prefs.getInt("count."+id,0);
@@ -93,12 +93,12 @@ final class Bookshelf extends FolioScreen {
         playingIcon=null;playingStatus=null;gauge=null;
         list.removeAllViews();scroll.scrollTo(0,0);
         String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        List<String> ids=new ArrayList<>(n.books.getAll().keySet());ids.add(Narrator.SAMPLE);
-        ids.removeIf(key->(mode==1 && !starred(key)) || !(title(key)+" "+CoverArt.author(key)).toLowerCase(Locale.ROOT).contains(query)||(!collection.isEmpty()&&!n.prefs.getStringSet("collection."+collection,Collections.emptySet()).contains(key)));
+        List<String> ids=BookEditions.groups(n,true);
+        ids.removeIf(key->(mode==1 && !starred(key)) || !BookEditions.matches(n,key,query)||(!collection.isEmpty()&&Collections.disjoint(BookEditions.members(n,key),n.prefs.getStringSet("collection."+collection,Collections.emptySet()))));
         Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
         if(mode==2)ids.sort(byTitle);
-        else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
-        if(mode==0 && query.isEmpty() && ids.remove(n.id))feature();
+        else ids.sort(Comparator.comparingLong((String k)->BookEditions.recentTime(n,k)).reversed().thenComparing(byTitle));
+        if(mode==0 && query.isEmpty() && n.archive==null&&ids.remove(BookEditions.representative(n,n.id)))feature();
         if(!ids.isEmpty()){
             TextView count=r.label(mode==0 && query.isEmpty()?Ui.s(R.string.ui_more_to_read):Ui.s(R.string.ui_books)+ids.size(),11,MUTED,true);
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
@@ -120,17 +120,17 @@ final class Bookshelf extends FolioScreen {
     private void feature(){
         String id=n.id;
         LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
-        list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.openReader();});
+        list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.selectBook(id,false);});
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
         TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffd9e6fa,true);label.setLetterSpacing(.14f);r.flex(tools,label);
-        actions(tools,id,true);
+        actions(tools,BookEditions.representative(n,id),true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         core.addView(CoverArt.saved(r,id),r.dp(76),r.dp(104));
         LinearLayout words=r.box(true);r.pad(words,12,6);r.flex(core,words);
-        TextView name=r.label(n.title,23,Color.WHITE,true);name.setTypeface(r.display);
+        TextView name=r.label(title(id),23,Color.WHITE,true);name.setTypeface(r.display);
         name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         playingStatus=r.label("",13,0xffe8edf4,false);r.pad(playingStatus,0,8);words.addView(playingStatus);
-        playingIcon=r.icon(core,"Play",48,0xfff3cf9d,0xff211c17,()->{if(n.playing)n.pause();else{dismiss();r.audioMode();r.listenNow();}});
+        playingIcon=r.icon(core,"Play",48,0xfff3cf9d,0xff211c17,()->{if(n.playing)n.pause();else{dismiss();r.selectBook(id,true);}});
         FrameLayout meter=new FrameLayout(r);meter.setBackground(r.round(0xff74685e,4));card.addView(meter,-1,r.dp(5));
         gauge=new View(r);gauge.setBackground(r.round(0xfff3cf9d,4));gauge.setPivotX(0);meter.addView(gauge,-1,-1);
         card.addView(new Space(r),1,r.dp(7));
@@ -164,17 +164,17 @@ final class Bookshelf extends FolioScreen {
         star.setGravity(Gravity.CENTER);star.setContentDescription(starred(key)?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));
         l.addView(star,r.dp(48),r.dp(48));
         star.setOnClickListener(v->{
-            boolean on=!starred(key);n.prefs.edit().putBoolean("star."+key,on).apply();
+            boolean on=!starred(key);android.content.SharedPreferences.Editor edit=n.prefs.edit();for(String id:BookEditions.members(n,key))edit.putBoolean("star."+id,on);edit.apply();
             if(mode==1)render();else{star.setText(on?"★":"☆");star.setContentDescription(on?Ui.s(R.string.ui_unsave):Ui.s(R.string.ui_save_to_favorites));}
         });
         if(Narrator.SAMPLE.equals(key))return;
-        TextView delete=r.chip("Delete",()->remove(key));r.pad(delete,8,4);l.addView(delete);
+        TextView delete=r.chip("Delete",()->chooseRemoval(key));r.pad(delete,8,4);l.addView(delete);
         TextView menu=r.label("⋮",23,dark?Color.WHITE:INK,true);menu.setGravity(Gravity.CENTER);
         menu.setContentDescription(Ui.s(R.string.ui_options_for)+title(key));l.addView(menu,r.dp(48),r.dp(48));
         menu.setOnClickListener(v->{
             new FolioSheet.Builder(r).setTitle(title(key))
                 .setItems(new String[]{Ui.s(R.string.ui_rename),"Collections","Delete book"},(d,i)->{
-                    if(i==0)rename(key);else if(i==1)assignCollection(key);else remove(key);
+                    if(i==0)rename(key);else if(i==1)assignCollection(key);else chooseRemoval(key);
                 }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         });
     }
@@ -189,14 +189,14 @@ final class Bookshelf extends FolioScreen {
         LinearLayout words=r.box(true);r.pad(words,12,4);r.flex(core,words);
         TextView name=r.label(title,18,INK,true);name.setTypeface(r.display);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
         if(!CoverArt.author(key).isEmpty())words.addView(r.label(CoverArt.author(key),13,MUTED,false));
-        TextView info=r.label(progress(key),13,MUTED,false);r.pad(info,0,3);words.addView(info);
-        card.setOnClickListener(v->{dismiss();r.openReader();if(!key.equals(n.id))n.open(key);});
-        r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.audioMode();if(key.equals(n.id))r.listenNow();else n.open(key,true);});
+        TextView info=r.label(progress(BookEditions.recent(n,key)),13,MUTED,false);r.pad(info,0,3);words.addView(info);
+        card.setOnClickListener(v->{dismiss();r.selectBook(key,false);});
+        r.icon(core,"Play",48,MINT,INK,()->{dismiss();r.selectBook(key,true);});
         LinearLayout footer=r.box(false);card.addView(footer,-1,-2);
         int speaker=n.prefs.getInt("speaker."+key,n.prefs.getInt("neuralVoice",n.speaker));
         float rate=n.prefs.getFloat("rate."+key,n.prefs.getFloat("speed",1f));
         String lang=n.language(key);
-        r.flex(footer,r.label((lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
+        r.flex(footer,r.label(BookEditions.members(n,key).size()>1?BookEditions.languages(n,key):(lang.isEmpty()?"":Ui.language(lang)+" · ")+Ui.voice(speaker)+"  ·  "+r.rate(rate),13,MUTED,true));actions(footer,key,false);
     }
     private void rename(String key){
         EditText input=Controls.input(r);input.setSingleLine();input.setText(title(key));input.selectAll();
@@ -208,13 +208,14 @@ final class Bookshelf extends FolioScreen {
                 render();
             }).show();
     }
+    private void chooseRemoval(String key){BookEditions.choose(r,key,false,this::remove);}
     private void remove(String key){
         if(n.making||n.rendering()&&key.equals(n.renderJob.recording.book)){n.message("Stop audiobook generation before deleting this book.");return;}
-        new FolioSheet.Builder(r).setTitle("Delete "+title(key)+"?")
+        new FolioSheet.Builder(r).setTitle("Delete "+title(key)+" · "+BookEditions.language(n,key)+"?")
             .setMessage("The book moves to Recently removed. You can restore it or delete it permanently there. Saved audio and notes are kept.")
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton("Move to trash",(d,i)->{
                 if(n.making||n.rendering()&&key.equals(n.renderJob.recording.book)){n.message("Stop generation before deleting this book.");return;}
-                String name=title(key);
+                String name=n.books.getString(key,title(key));
                 if(!r.getSharedPreferences("bookTrash",0).edit().putString(key,name).commit())return;
                 if(!n.books.edit().remove(key).commit()){r.getSharedPreferences("bookTrash",0).edit().remove(key).apply();return;}
                 if(key.equals(n.id)){n.prefs.edit().putString("last",Narrator.SAMPLE).apply();dismiss();r.openReader();n.open(Narrator.SAMPLE);}

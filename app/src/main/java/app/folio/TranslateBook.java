@@ -31,7 +31,7 @@ final class TranslateBook extends FolioScreen {
     TranslateBook(Reader reader){
         super(reader);
         r=reader;n=r.n;sourceId=n.id;root=n.family(sourceId);
-        base=n.books.getString(root,n.prefs.getString("base."+sourceId,n.title));
+        base=BookEditions.title(n,sourceId);
         known=n.language(sourceId);
         sources.addAll(Languages.translations());
         for(Voice v:n.voices){
@@ -77,7 +77,7 @@ final class TranslateBook extends FolioScreen {
         close=r.chip(Ui.s(R.string.ui_close),this::dismiss);top.addView(close);
         TextView name=r.label(n.title,18,MUTED,false);name.setMaxLines(2);r.pad(name,2,14);body.addView(name,-1,-2);
         String start=known.isEmpty()?n.prefs.getString("from","en"):known;
-        String target=n.prefs.getString("to",Ui.phone().getLanguage());
+        String target=n.prefs.getString("to",Ui.preferred().getLanguage());
         if(target.equals(start)||!targets.contains(target))target=targets.stream().filter(code->!code.equals(start)).findFirst().orElse("en");
         heading(body,Ui.s(R.string.ui_book_language));from=field(body,sources,start);
         from.setEnabled(root.equals(sourceId)&&!sourceId.equals(Narrator.SAMPLE));
@@ -117,7 +117,7 @@ final class TranslateBook extends FolioScreen {
         boolean available=VoicePacks.installed(r.getNoBackupFilesDir(),voice);
         notice.setText(language(code)+"  ·  "+name+(available?Ui.s(R.string.ui_on_device):"  ·  "+((VoicePacks.size(voice)+999999)/1000000)+Ui.s(R.string.ui_mb_voice)));
         status.setText(same?Ui.s(R.string.ui_choose_a_different_language):exists?Ui.s(R.string.ui_this_version_is_already_in_your_libr):
-            Reader.tr("The translated text will replace the text on screen. Your original stays in the library.","El texto traducido reemplazará el texto en pantalla. El original seguirá en la biblioteca.","Textul tradus va înlocui textul de pe ecran. Originalul rămâne în bibliotecă.","Le texte traduit remplacera le texte affiché. L’original reste dans la bibliothèque."));
+            Reader.tr("The translation is saved under this book. Choose a reading language whenever you open it.","La traducción se guarda en este libro. Elige el idioma al abrirlo.","Traducerea este salvată în această carte. Alege limba la deschidere.","La traduction est enregistrée avec ce livre. Choisissez la langue à l’ouverture."));
         listen.setText(exists?Ui.s(R.string.ui_open_listen):Ui.s(R.string.ui_translate_listen));
         save.setText(exists?Ui.s(R.string.ui_open_book):Reader.tr("Translate & read","Traducir y leer","Tradu și citește","Traduire et lire"));
         save.setSingleLine(false);save.setTextSize(17);

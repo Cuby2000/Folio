@@ -44,7 +44,7 @@ final class HomeScreen extends LinearLayout {
         space(content,22);
         heading(tr("Continue Listening","Seguir escuchando","Continuă audiția","Reprendre l’écoute"),r::audioMode);
         LinearLayout card=r.box(false);GlassUI.raised(r,card,20);r.pad(card,10,10);
-        content.addView(card,-1,-2);card.setOnClickListener(v->r.openReader());GlassUI.pressMotion(card);
+        content.addView(card,-1,-2);card.setOnClickListener(v->{if(r.n!=null&&r.n.id!=null){if(r.n.archive!=null)r.openReader();else r.selectBook(r.n.id,false);}});GlassUI.pressMotion(card);
         cover=new FrameLayout(r);rounded(cover);card.addView(cover,r.dp(72),r.dp(88));
         LinearLayout info=r.box(true);r.pad(info,12,0);r.flex(card,info);
         book=title("",18);book.setMaxLines(2);info.addView(book,-1,-2);
@@ -123,15 +123,15 @@ final class HomeScreen extends LinearLayout {
         }
         if(r.n==null)return;
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        Narrator n=r.n;ArrayList<String> ids=new ArrayList<>(n.books.getAll().keySet());
+        Narrator n=r.n;List<String> ids=BookEditions.groups(n,false);
         ids.removeIf(id->{
-            boolean done=n.prefs.getBoolean("done."+id,false),started=n.prefs.getInt(id,0)>0;
-            String text=n.books.getString(id,"")+" "+CoverArt.author(id);
-            return Cast.demo(id)||!text.toLowerCase(Locale.ROOT).contains(q)
-                ||filter==1&&(!started||done)||filter==2&&!n.prefs.getBoolean("star."+id,false)
-                ||filter==3&&(started||done)||filter==4&&!done;
+            List<String> editions=BookEditions.members(n,id);
+            boolean done=editions.stream().anyMatch(k->n.prefs.getBoolean("done."+k,false));
+            boolean started=editions.stream().anyMatch(k->n.prefs.getInt(k,0)>0);
+            boolean starred=editions.stream().anyMatch(k->n.prefs.getBoolean("star."+k,false));
+            return !BookEditions.matches(n,id,q)||filter==1&&(!started||done)||filter==2&&!starred||filter==3&&(started||done)||filter==4&&!done;
         });
-        ids.sort(Comparator.comparingLong((String id)->n.prefs.getLong("recent."+id,0)).reversed());
+        ids.sort(Comparator.comparingLong((String id)->BookEditions.recentTime(n,id)).reversed());
         shelf.removeAllViews();((HorizontalScrollView)shelf.getParent()).scrollTo(0,0);
         shelfTitle.setText(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"));
         if(ids.isEmpty()&&filter==0){
@@ -143,7 +143,7 @@ final class HomeScreen extends LinearLayout {
                 TextView by=r.label(b.author,12,MUTED,false);single(by);tile.addView(by,-1,-2);
                 GlassUI.pressMotion(tile);tile.setOnClickListener(v->{
                     String key=Ui.prefs().getString("catalog."+b.id,null);
-                    if(key!=null&&n.books.contains(key)){r.openReader();n.open(key);}
+                    if(key!=null&&n.books.contains(key)){r.selectBook(key,false);}
                     else{DownloadWork.book(r,b);r.downloads();}
                 });
             }
@@ -157,10 +157,11 @@ final class HomeScreen extends LinearLayout {
         for(String id:ids.subList(start,end)){
             LinearLayout tile=r.box(true);LayoutParams lp=new LayoutParams(r.dp(110),-2);lp.rightMargin=r.dp(14);shelf.addView(tile,lp);
             View art=CoverArt.saved(r,id);rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
-            tile.addView(title(r.n.books.getString(id,""),15),-1,-2);
+            tile.addView(title(BookEditions.title(r.n,id),15),-1,-2);
+            if(BookEditions.members(r.n,id).size()>1){TextView languages=r.label(BookEditions.languages(r.n,id),11,GlassUI.accent(),true);languages.setMaxLines(2);tile.addView(languages,-1,-2);}
             String by=CoverArt.author(id);
             if(!by.isEmpty()){TextView t=r.label(by,12,MUTED,false);single(t);tile.addView(t,-1,-2);}
-            GlassUI.pressMotion(tile);tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.openReader();if(!id.equals(r.n.id))r.n.open(id);});
+            GlassUI.pressMotion(tile);tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.selectBook(id,false);});
         }
         if(end<ids.size()){
             TextView more=r.chip(Ui.t("More"),()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});

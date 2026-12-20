@@ -117,7 +117,7 @@ final class OnlineLibrary extends FolioScreen {
         text.addView(r.label(b.provider()+(b.lang.isEmpty()?"":" · "+Languages.label(b.lang)),12,MUTED,false));
         TextView button=r.actionButton(saved(b)!=null?"Read":"Download",()->{
             String id=saved(b);
-            if(id!=null){dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.openReader();r.n.open(id);}
+            if(id!=null){dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.selectBook(id,false);}
             else{DownloadWork.book(r,b);Ui.notifyUser(b.included()?"Opening included book":"Downloading to My library");TextView pending=bookButtons.get(b);if(pending!=null)pending.setText("Downloading…");}
         },true);card.addView(button,-1,-2);bookButtons.put(b,button);
     }

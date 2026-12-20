@@ -836,6 +836,18 @@ public class Reader extends Activity {
         updateBookOrientation();
         home.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
+    void selectBook(String key,boolean listen){
+        BookEditions.choose(this,key,false,id->openEdition(id,listen));
+    }
+    void openEdition(String id,boolean listen){
+        if(n==null||n.loading||n.making)return;
+        if(listen)audioMode();else{if(audio)readAlong();openReader();}
+        if(!id.equals(n.id)||n.archive!=null)n.open(id,listen);else if(listen&&!n.playing)listenNow();
+    }
+    void bookLanguages(){
+        if(n==null||n.id==null||n.archive!=null)return;
+        BookEditions.choose(this,n.id,true,id->openEdition(id,audio));
+    }
     void openReader(){
         if(n==null||n.loading)return;
         if(!showingHome)return;
@@ -959,7 +971,7 @@ public class Reader extends Activity {
         labels.add("Background sounds");actions.add(()->new ReadingTools(this).soundscape());
         labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
         labels.add(downloadsLabel());actions.add(this::downloads);
-        if(n.archive==null&&!n.family(n.id).equals(n.id)){labels.add("Original text");actions.add(()->n.open(n.family(n.id)));}
+        if(n.archive==null){labels.add("Reading language");actions.add(this::bookLanguages);}
         labels.add("Reading history");actions.add(this::readingHistoryMenu);
         if(n.archive==null){labels.add("Voices · narrator and characters");actions.add(this::voiceHub);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
         labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());

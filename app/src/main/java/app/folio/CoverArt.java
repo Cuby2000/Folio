@@ -46,14 +46,16 @@ final class CoverArt {
         dir.mkdirs();try(OutputStream out=new FileOutputStream(file)){image.compress(Bitmap.CompressFormat.JPEG,82,out);}
         File[] list=dir.listFiles();if(list!=null&&list.length>180){Arrays.sort(list,Comparator.comparingLong(File::lastModified));for(int i=0;i<list.length-180;i++)list[i].delete();}
     }
-    static String author(String id){return Ui.prefs().getString("author."+id,"");}
+    static String author(String id){return Ui.prefs().getString("author."+id,Ui.prefs().getString("author."+Ui.prefs().getString("family."+id,id),""));}
     static View saved(Reader r,String id){
-        File local=new File(r.getFilesDir(),"cover-"+id+".jpg");
+        String root=Ui.prefs().getString("family."+id,id);
+        File own=new File(r.getFilesDir(),"cover-"+id+".jpg");
+        File local=own.isFile()?own:new File(r.getFilesDir(),"cover-"+root+".jpg");
         if(local.isFile()){
             ImageView v=new ImageView(r);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
             pool.execute(()->{Bitmap b=BitmapFactory.decodeFile(local.getPath());v.post(()->v.setImageBitmap(b));});
             return v;
         }
-        return view(r,id,Ui.prefs().getString("cover."+id,""));
+        return view(r,root,Ui.prefs().getString("cover."+id,Ui.prefs().getString("cover."+root,"")));
     }
 }
