@@ -53,10 +53,11 @@ final class LanguageResources extends FolioScreen {
     void render(){
         cards.removeAllViews();String code=codes.get(choice.getSelectedItemPosition());
         boolean dict=DictionaryPack.available(code),installed=DictionaryPack.installed(r,code);
-        if(LanguagePack.count(code)>0&&!LanguagePack.included(code)){
+        if(LanguagePack.count(code)>0){
             long mb=(LanguagePack.missingVoiceBytes(r,code)+999999)/1000000;
             card("Language pack",LanguagePack.count(code)+" voices · "+mb+" MB of remaining voice downloads"+(dict?" · Offline dictionary":" · Offline dictionary unavailable")+(LanguagePack.translation(code)?" · Translator to/from English":" · Offline translator unavailable"),"Install available resources",()->new FolioSheet.Builder(r).setTitle("Install language pack?").setMessage("This downloads all available voices, an offline dictionary and translation models where supported. Dictionary files may require several GB.").setPositiveButton(Ui.s(R.string.ui_download),(d,i)->{LanguagePack.enqueue(r,code);r.downloads();}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show());
         }
+        if(LanguagePack.count(code)>0)card("Manage storage",LanguagePack.removed(code)?"Pack removed from automatic setup. Shared and built-in files remain.":"Remove downloaded voices and dictionary for this language. Shared voice files and built-in APK files remain; removing translation models can affect other language pairs.","Remove downloaded pack",()->PackRemoval.confirm(r,code,this::render));
         card(tr("Dictionary","Diccionario","Dicționar","Dictionnaire"),
             installed?tr("Installed on this device","Instalado","Instalat","Installé"):dict?tr("Optional offline dictionary. Large download.","Diccionario offline opcional. Descarga grande.","Dicționar offline opțional.","Dictionnaire hors ligne facultatif."):tr("Offline pack not offered; online lookup where supported.","Sin paquete offline; consulta en línea.","Fără pachet offline.","Pas de dictionnaire hors ligne."),
             tr("Download","Descargar","Descarcă","Télécharger"),dict&&!installed?()->offerDictionary(r,code):null);
