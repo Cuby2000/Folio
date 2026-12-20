@@ -27,6 +27,11 @@ public final class SoundScenesTest {
         check(pick(false,"Rain fell.","One.","Two.","Three.","Four.","Five.","Six.").isEmpty(),"stale cue expires");
         check(pick(false,"Rain fell.","They entered a cafe.").equals("cafe"),"recent scene priority");
         check(SoundScenes.choose(Arrays.asList("Neutral text.","Rain fell."),0,false)==null,"no future spoilers");
+        check(pick(false,"They sat by the fireplace.","The fire went out.").isEmpty(),"fire ended");
+        check(pick(false,"La lluvia caía.","Dejó de llover.").isEmpty(),"Spanish rain ended");
+        check(pick(false,"There was no rain that day.").isEmpty(),"negated rain");
+        check(pick(false,"It was raining.","The next morning she opened a book.").isEmpty(),"time jump");
+        check(pick(false,"The train rattled.","They got off the train.").isEmpty(),"train ended");
         check(SoundScenes.TRACKS.length==10,"catalog size");
         for(SoundScenes.Track t:SoundScenes.TRACKS)check(t.source().startsWith("https://commons.wikimedia.org/wiki/File:")&&t.licenseUrl().startsWith("https://"),"credits");
         System.out.println("Sound scene checks passed");
