@@ -15,13 +15,15 @@ final class ImportScreen extends FolioScreen {
     ProgressBar bar,batchBar;
     TextView[] steps=new TextView[4];
     boolean stopping;
-    int stage=0;
+    int stage=-1;
+    Icons book;
+    android.animation.ObjectAnimator bookMotion;
     ImportScreen(Reader r,boolean batch,Runnable cancel){super(r);this.r=r;this.batch=batch;this.cancel=cancel;setCancelable(false);setCanceledOnTouchOutside(false);}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);scroll.setBackground(GlassUI.backdrop(r));
         LinearLayout root=r.box(true);root.setGravity(Gravity.CENTER);r.pad(root,24,24);scroll.addView(root,-1,-2);
-        Icons book=new Icons(r,"Book",GlassUI.accent());book.setFocusable(false);book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        book=new Icons(r,"Book",GlassUI.accent());book.setFocusable(false);book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         book.setBackground(r.round(GlassUI.tint(),30));root.addView(book,r.dp(84),r.dp(84));
         root.addView(new Space(r),1,r.dp(20));
         heading=r.label(batch?"Importing your books":"Importing your book",27,INK,true);heading.setTypeface(r.display);heading.setGravity(Gravity.CENTER);root.addView(heading,-1,-2);
@@ -37,15 +39,29 @@ final class ImportScreen extends FolioScreen {
         if(cancel!=null){stop=r.actionButton(Ui.t("Stop after current book"),()->{if(!stopping){stopping=true;cancel.run();stop.setEnabled(false);stop.setText(Ui.t("Finishing current book…"));}},false);root.addView(stop,-1,-2);}
         setContentView(scroll);update("Preparing document…",0,"Opening file…",0,0);
     }
+    @Override protected void onStart(){
+        super.onStart();
+        if(book!=null&&FolioMotion.enabled()){
+            bookMotion=android.animation.ObjectAnimator.ofFloat(book,"translationY",0,-r.dp(5),0);
+            bookMotion.setDuration(1800);bookMotion.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            bookMotion.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());bookMotion.start();
+        }
+    }
+    @Override protected void onStop(){
+        if(bookMotion!=null){bookMotion.cancel();bookMotion=null;}
+        if(book!=null)book.setTranslationY(0);
+        super.onStop();
+    }
     void update(String name,int next,String message,long done,long total){
         if(!isShowing()||file==null)return;
-        stage=Math.max(0,Math.min(3,next));file.setText(name);
+        int previous=stage;stage=Math.max(0,Math.min(3,next));file.setText(name);
+        if(previous!=stage){bar.setProgress(0,false);FolioMotion.enter(steps[stage],r.dp(4),0);}
         stepLabel.setText(Ui.t("Step ")+(stage+1)+" of 4");detail.setText(message);
-        if(total>0){bar.setIndeterminate(false);bar.setMax(1000);bar.setProgress((int)Math.max(0,Math.min(1000,1000.0*done/total)));}else bar.setIndeterminate(true);
+        if(total>0){bar.setIndeterminate(false);bar.setMax(1000);FolioMotion.progress(bar,(int)Math.max(0,Math.min(1000,1000.0*done/total)));}else bar.setIndeterminate(true);
         String[] labels={"Read file","Extract text","Save book and cover",batch?"Finish document":"Find chapters and open book"};
         for(int i=0;i<4;i++){steps[i].setText((i<stage?"✓  ":i==stage?"●  ":"○  ")+labels[i]);steps[i].setTextColor(i==stage?GlassUI.accent():i<stage?INK:MUTED);}
     }
     void batchCount(int done,int total){
-        if(batchBar==null||total<=0)return;batchBar.setVisibility(View.VISIBLE);batchBar.setMax(total);batchBar.setProgress(done);heading.setText(Ui.t("Importing books · ")+done+" / "+total);
+        if(batchBar==null||total<=0)return;batchBar.setVisibility(View.VISIBLE);batchBar.setMax(total);FolioMotion.progress(batchBar,done);heading.setText(Ui.t("Importing books · ")+done+" / "+total);
     }
 }

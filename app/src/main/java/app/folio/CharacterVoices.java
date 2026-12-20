@@ -23,7 +23,7 @@ final class CharacterVoices extends FolioScreen {
         summary=r.label("",13,INK,true);root.addView(summary,-1,-2);
         if(!n.studioSingle()){
             search=new EditText(r);search.setSingleLine(true);search.setHint(Ui.t("Search characters or voices"));search.setTextSize(14);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setBackground(r.round(MINT,14));r.pad(search,12,9);root.addView(search,-1,-2);
-            LinearLayout filters=r.box(false);root.addView(filters,-1,-2);TextView all=r.chip(Ui.t("All speakers"),()->{customOnly=false;render();});TextView custom=r.chip(Ui.t("Customized"),()->{customOnly=true;render();});r.flex(filters,all);r.flex(filters,custom);
+            LinearLayout filters=r.box(false);root.addView(filters,-1,-2);TextView all=r.chip(Ui.t("All speakers"),()->{if(customOnly){customOnly=false;render();FolioMotion.reveal(list,0,6);}});TextView custom=r.chip(Ui.t("Customized"),()->{if(!customOnly){customOnly=true;render();FolioMotion.reveal(list,0,6);}});r.flex(filters,all);r.flex(filters,custom);
             search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(android.text.Editable e){}});
         }
         status=r.label("",13,MUTED,true);root.addView(status,-1,-2);
