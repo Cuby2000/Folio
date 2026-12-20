@@ -101,6 +101,9 @@ final class Bookshelf extends FolioScreen {
         utilities.setVisibility(wooden?View.GONE:View.VISIBLE);
         importActions.setVisibility(wooden?View.GONE:View.VISIBLE);
         savedAudioButton.setVisibility(wooden?View.GONE:View.VISIBLE);
+        collectionButton.setVisibility(wooden?View.GONE:View.VISIBLE);
+        libraryOptions.setContentDescription(collection.isEmpty()?"Manage library":"Manage library · Collection: "+collection);
+        list.setGravity(Gravity.TOP);
         scroll.setFillViewport(wooden);
         scroll.setBackgroundColor(wooden?LibraryShelf.WOOD:Color.TRANSPARENT);
     }
@@ -153,7 +156,7 @@ final class Bookshelf extends FolioScreen {
         if(mode==2)ids.sort(byTitle);
         else ids.sort(Comparator.comparingLong((String k)->n.prefs.getLong("recent."+k,0L)).reversed().thenComparing(byTitle));
         if(wooden){
-            TextView count=r.label(ids.size()+" "+tr(ids.size()==1?"book":"books","libros","cărți","livres"),13,LibraryShelf.GOLD,true);r.pad(count,10,9);
+            TextView count=r.label(ids.size()+" "+tr(ids.size()==1?"book":"books","libros","cărți","livres")+(collection.isEmpty()?"":" · "+collection),13,LibraryShelf.GOLD,true);r.pad(count,10,9);
             list.addView(count,-1,-2);
             if(ids.isEmpty()){
                 TextView empty=r.label(tr("No matching books","No hay libros coincidentes","Nicio carte găsită","Aucun livre trouvé"),16,LibraryShelf.GOLD,false);empty.setGravity(Gravity.CENTER);r.pad(empty,12,30);list.addView(empty,-1,-2);
@@ -209,14 +212,14 @@ final class Bookshelf extends FolioScreen {
     }
     private void chooseCollection(){
         List<String> names=collections();names.add(0,"All books");
-        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new FolioSheet.Builder(r).setTitle("Collections").setItems(names.toArray(new String[0]),(d,i)->{collection=i==0?"":names.get(i);collectionButton.setText("Collections: "+names.get(i));applyStyle();render();}).setNeutralButton("New collection",(d,i)->newCollection(null)).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void newCollection(String book){
         EditText name=Controls.input(r);name.setSingleLine(true);name.setHint("Collection name");
         new FolioSheet.Builder(r).setTitle("New collection").setView(name).setPositiveButton("Create",(d,i)->{
             String value=name.getText().toString().trim();if(value.isEmpty()||value.length()>80)return;
             Set<String> ids=new HashSet<>(n.prefs.getStringSet("collection."+value,Collections.emptySet()));if(book!=null)ids.add(book);
-            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);render();
+            n.prefs.edit().putStringSet("collection."+value,ids).apply();collection=value;collectionButton.setText("Collections: "+value);applyStyle();render();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     private void assignCollection(String key){
