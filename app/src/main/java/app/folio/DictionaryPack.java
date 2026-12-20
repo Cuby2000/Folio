@@ -18,9 +18,38 @@ final class DictionaryPack {
     static final String[] NATIVE={"en","es","fr","de","ru","zh","pl","ja","nl","ko","pt","it","th","ku","el","tr","id","ms","vi","cs"};
     static boolean available(String code){return Arrays.asList(NATIVE).contains(code);}
     static File file(Context c,String code){return new File(c.getFilesDir(),"dictionary-pack-"+code+".sqlite");}
-    static boolean installed(Context c,String code){return available(code)&&file(c,code).isFile();}
+    private static volatile Boolean includedSpanish;
+    static boolean bundled(Context c,String code){
+        if(!"es".equals(code))return false;
+        Boolean cached=includedSpanish;if(cached!=null)return cached;
+        try(InputStream in=c.getAssets().open("dictionary/es.sqlite.gz")){includedSpanish=true;return true;}
+        catch(IOException e){includedSpanish=false;return false;}
+    }
+    static boolean installed(Context c,String code){return available(code)&&(file(c,code).isFile()||bundled(c,code));}
+    static synchronized void prepareBundled(Context c)throws IOException{
+        if(!bundled(c,"es"))return;
+        File target=file(c,"es");if(target.isFile())return;
+        File tmp=File.createTempFile("bundled-es-",".sqlite",c.getFilesDir());
+        try{
+            try(InputStream in=new GZIPInputStream(c.getAssets().open("dictionary/es.sqlite.gz"),65536);
+                FileOutputStream out=new FileOutputStream(tmp)){
+                byte[] buffer=new byte[65536];long total=0;
+                for(int n;(n=in.read(buffer))!=-1;){
+                    total+=n;if(total>700000000L||c.getFilesDir().getUsableSpace()<32000000L)throw new IOException("Not enough storage for included Spanish dictionary");
+                    out.write(buffer,0,n);
+                }
+                out.getFD().sync();
+            }
+            try(SQLiteDatabase db=SQLiteDatabase.openDatabase(tmp.getPath(),null,SQLiteDatabase.OPEN_READONLY);
+                Cursor rows=db.rawQuery("SELECT definition FROM entries WHERE word=? LIMIT 1",new String[]{"casa"})){
+                if(!rows.moveToFirst())throw new IOException("Included Spanish dictionary is invalid");
+            }
+            if(!target.exists())Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE);
+        }finally{tmp.delete();}
+    }
     static String lookup(Context c,String code,String word){
         if(!installed(c,code))return null;
+        if("es".equals(code)&&!file(c,code).isFile())try{prepareBundled(c);}catch(IOException|RuntimeException e){android.util.Log.w("Folio","Included dictionary preparation failed",e);return null;}
         try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file(c,code).getPath(),null,SQLiteDatabase.OPEN_READONLY);
             Cursor rows=db.rawQuery("SELECT definition FROM entries WHERE word=? LIMIT 30",new String[]{normalize(word)})){
             StringBuilder out=new StringBuilder();while(rows.moveToNext()){if(out.length()>0)out.append("\n\n");out.append(rows.getString(0));}
@@ -40,6 +69,7 @@ final class DictionaryPack {
     }
     static void download(Context c,String code,BooleanSupplier stopped,IntConsumer progress)throws Exception{
         if(!available(code))throw new IOException("Offline dictionary not offered for this language");
+        if(bundled(c,code)){prepareBundled(c);progress.accept(99);return;}
         File target=file(c,code);if(target.isFile())return;
         // Large source archives are explicitly opt-in. Build a compact index without storing the archive.
         File tmp=File.createTempFile("dictionary-"+code,".sqlite",c.getFilesDir());

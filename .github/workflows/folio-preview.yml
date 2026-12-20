@@ -8,6 +8,7 @@ on:
       - 'gradle.properties'
       - 'tools/voices.py'
       - 'tools/bundle_qwen.py'
+      - 'tools/bundle_dictionary.py'
       - 'tests/**'
   workflow_dispatch:
 permissions:
@@ -123,6 +124,8 @@ jobs:
           python tests/pocket_spanish_smoke.py
       - name: Bundle verified offline Qwen voice model
         run: python3 tools/bundle_qwen.py
+      - name: Bundle Spanish offline dictionary
+        run: python3 tools/bundle_dictionary.py
       - name: Compile preview APK
         run: |
           free -h
@@ -141,6 +144,7 @@ jobs:
           echo "Compact APK bytes: $(stat -c%s "$APK")"
           unzip -l "$APK" | grep -F "assets/speech/pocket-es.zip"
           python3 tools/bundle_qwen.py --check-apk "$APK"
+          python3 tools/bundle_dictionary.py --check-apk "$APK"
           test "$(stat -c%s "$APK")" -lt 2147483648
           cp "$APK" Folio-Reader.apk
       - uses: actions/upload-artifact@v4

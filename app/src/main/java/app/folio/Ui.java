@@ -21,7 +21,7 @@ public final class Ui extends Application {
         if(UiTranslation.active())try{return String.format(Locale.forLanguageTag(interfaceCode()),t(english.getString(id)),args);}catch(IllegalFormatException ignored){}
         return strings.getString(id,args);
     }
-    public void onCreate(){super.onCreate();app=this;refresh();Diagnostics.install(this);}
+    public void onCreate(){super.onCreate();app=this;refresh();Diagnostics.install(this);downloads.execute(()->{try{DictionaryPack.prepareBundled(this);}catch(Exception e){android.util.Log.w("Folio","Spanish dictionary will retry on lookup",e);}});}
     public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);refresh();}
     static SharedPreferences prefs(){return app.getSharedPreferences("state",0);}
     static String manual(){
