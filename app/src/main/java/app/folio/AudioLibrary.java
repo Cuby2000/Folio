@@ -18,7 +18,6 @@ final class AudioLibrary extends FolioScreen {
     final Narrator n;
     LinearLayout list;
     TextView summary,make;
-    volatile boolean canceled;
     boolean running;
     Controls.Meter bar;
     TextView progress;
@@ -191,71 +190,10 @@ final class AudioLibrary extends FolioScreen {
             }).show();
     }
     void confirm(){
-        if(n.castEnabled()&&!n.castReady()){dismiss();r.confirmCastDownload(n.castLang());return;}
-        if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
-            dismiss();r.voices();return;
-        }
-        if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
-        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
-            .setMessage(Reader.tr("Playback pauses while audio is generated. You can leave this screen or lock your phone; use the background notification to pause.","Puedes cerrar esta pantalla mientras se genera el audio.","Poți închide ecranul în timpul generării audio.","Vous pouvez fermer cet écran pendant la génération audio."))
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
+        if(n.making){dismiss();r.backgroundTask();return;}
+        if(n.startAudiobook()){dismiss();Ui.notifyUser("Generating in the background. You can leave Folio.");}
     }
-    void generate(){
-        canceled=false;if(!n.beginJob("Generating audiobook · "+n.title,this::cancelJob))return;
-        running=true;
-        int request=++revision;
-        Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
-        List<List<Cast.Part>> cast=n.castEnabled()?n.castPlan():null;
-        make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
-        // Screen-independent foreground processing.
-        n.worker.execute(()->{
-            boolean error=false;
-            try{
-                for(int i=0;i<text.size() && !canceled;i++){
-                    if(!rec.part(i).isFile()){
-                        if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
-                        else if(speaker>=0)n.neural.generate(rec,i,text,speaker,rec.speed).get();
-                        else phone(rec,i,text.get(i));
-                    }
-                    int done=i+1;
-                    n.main.post(()->{String label=done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready);
-                        n.jobProgress(label,(int)(100L*done/Math.max(1,rec.total)));
-                        if(isShowing() && request==revision){bar.setProgress(done);progress.setText(label);}
-                    });
-                }
-            }catch(Exception ex){error=true;}
-            boolean failed=error;
-            n.main.post(()->{
-                running=false;
-                n.endJob(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
-                if(isShowing()&&!r.isDestroyed()){
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    reload();
-
-                }
-            });
-        });
-    }
-    void phone(Recording rec,int index,String text)throws Exception{
-        File temp=File.createTempFile("render",".wav",n.getCacheDir());
-        PhoneAudio audio=new PhoneAudio("make"+System.nanoTime(),rec,index);
-        try{
-            n.capture=audio;
-            n.engine.setSpeechRate(rec.speed);
-            if(canceled || n.engine.synthesizeToFile(text,null,temp,audio.token)!=0
-                || !audio.done.await(120,TimeUnit.SECONDS))throw new IOException();
-            rec.save(index,audio.clip(),audio.ticket);
-        }finally{n.capture=null;temp.delete();}
-    }
-    void cancelJob(){
-        canceled=true;
-        if(!n.castEnabled()&&n.speaker<0){
-            PhoneAudio pending=n.capture;
-            n.engine.stop();
-            if(pending!=null)pending.done.countDown();
-        }
-        if(isShowing()&&!r.isDestroyed())make.setText(Ui.s(R.string.ui_finishing_sentence));
-    }
+    void cancelJob(){n.cancelBackgroundJob();}
     public void dismiss(){
         // Dismissing the UI does not cancel the service job.
         super.dismiss();
