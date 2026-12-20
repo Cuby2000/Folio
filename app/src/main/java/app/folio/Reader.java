@@ -37,7 +37,7 @@ public class Reader extends Activity {
     String downloadsLabel(){int total=runningDownloads+queuedDownloads;return tr("Downloads","Descargas","Descărcări","Téléchargements")+(total>0?" · "+total:"");}
     void observeDownloads(){
         downloadData=androidx.work.WorkManager.getInstance(this).getWorkInfosByTagLiveData(DownloadWork.TAG);
-        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
+        downloadObserver=jobs->{runningDownloads=0;queuedDownloads=0;if(jobs!=null)for(androidx.work.WorkInfo job:jobs){if(DownloadWork.obsoleteVisual(job))continue;if(job.getState()==androidx.work.WorkInfo.State.RUNNING)runningDownloads++;else if(!job.getState().isFinished())queuedDownloads++;}if(home!=null)home.refreshDownloads();if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.refreshDownloads();getWindow().getDecorView().post(this::offerBookCast);};
         downloadData.observeForever(downloadObserver);
     }
     boolean openDownloadsOnConnect;
