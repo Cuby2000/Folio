@@ -61,7 +61,7 @@ final class ReadingTools {
         boolean es=Ui.locale().getLanguage().equals("es");
         LinearLayout panel=r.box(true);
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
-        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Book text is never sent.",14,MUTED,false);
+        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Saved scene cues are separate from narration; you can turn ambience on or off during playback. Book text is never sent.",14,MUTED,false);
         r.pad(info,12,10);panel.addView(info,-1,-2);
         soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
         soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
