@@ -9,9 +9,10 @@
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
  <application android:name=".Ui" android:localeConfig="@xml/languages" android:label="${folioLabel}" android:icon="@drawable/folio" android:allowBackup="false" android:theme="@style/Folio">
-  <activity android:name=".Reader" android:launchMode="singleTop" android:exported="true">
+  <activity android:name=".WelcomeActivity" android:theme="@style/FolioWelcome" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
+  <activity android:name=".Reader" android:launchMode="singleTop" android:exported="true"/>
   <service android:stopWithTask="false" android:name=".Narrator" android:exported="false" android:foregroundServiceType="mediaPlayback|dataSync"/>
   <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge"/>
  </application>
