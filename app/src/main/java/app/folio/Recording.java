@@ -71,7 +71,7 @@ final class Recording {
     int[] indices(){
         String[] names=dir.list();
         if(names==null)return new int[0];
-        return Arrays.stream(names).filter(s->s.matches("[0-9]+[.](pcm|opus)")).mapToInt(s->Integer.parseInt(s.substring(0,s.indexOf('.')))).filter(i->i>=0&&i<total).distinct().sorted().toArray();
+        return Arrays.stream(names).filter(s->s.matches("[0-9]+[.](pcm|opus)")).mapToInt(s->Integer.parseInt(s.substring(0,s.indexOf('.')))).filter(i->i>=0&&i<total&&hasAudio(i)).distinct().sorted().toArray();
     }
     long bytes(int[] order){
         long size=0;
@@ -79,7 +79,7 @@ final class Recording {
         return size;
     }
     long pcmBytes(int[] order)throws IOException{
-        long size=0;for(int i:order)size+=opus(i).isFile()?2L*SpeechTiming.read(timingFile(i)).samples:pcm(i).length();return size;
+        long size=0;for(int i:order)size+=opus(i).isFile()&&opus(i).length()>0?2L*SpeechTiming.read(timingFile(i)).samples:pcm(i).length();return size;
     }
     void init(int rate)throws IOException{
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot create recording");
@@ -136,10 +136,20 @@ final class Recording {
     }
     void compressExisting(int index)throws IOException{
         synchronized(MUTEX){
-            if(compressor==null||!pcm(index).isFile()||opus(index).isFile())return;
-            Clip clip=read(index);if(clip==null)return;
+            if(!hasAudio(index))return;
             SpeechTiming old=null;try{old=SpeechTiming.read(timingFile(index));}catch(IOException ignored){}
-            if(old==null||(old.starts.length==0&&index<source.size()&&!source.get(index).trim().isEmpty()))makeTiming(index,clip.pcm.length).save(timingFile(index));
+            if(index<source.size()){
+                int samples=old!=null?old.samples:(int)(pcm(index).length()/2);
+                if(samples>0){
+                    SpeechTiming fresh=makeTiming(index,samples);
+                    if(old==null||old.starts.length==0)fresh.save(timingFile(index));
+                    else if(!Objects.equals(old.scene,fresh.scene))new SpeechTiming(old.samples,old.starts,old.ends,old.at,fresh.scene,old.exact).save(timingFile(index));
+                }
+            }
+            if(compressor==null||!pcm(index).isFile()||(opus(index).isFile()&&opus(index).length()>0))return;
+            removeInvalid(index);
+            Clip clip=read(index);if(clip==null)return;
+            if(!timingFile(index).isFile())makeTiming(index,clip.pcm.length).save(timingFile(index));
             if(writeOpus(index,clip))pcm(index).delete();
         }
     }
@@ -174,6 +184,6 @@ final class Recording {
         h.putInt(0x46464952).putInt((int)(36+length)).putInt(0x45564157).putInt(0x20746d66).putInt(16);
         h.putShort((short)1).putShort((short)1).putInt(hz).putInt(2*hz).putShort((short)2).putShort((short)16);
         h.putInt(0x61746164).putInt((int)length);out.write(h.array());
-        for(int i:order){if(!opus(i).isFile())Files.copy(pcm(i).toPath(),out);else{Clip clip=read(i);ByteBuffer b=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);for(int j=0;j<clip.pcm.length;j+=16384){int count=Math.min(16384,clip.pcm.length-j);b.clear();for(int k=0;k<count;k++)b.putShort(clip.pcm[j+k]);out.write(b.array(),0,count*2);}}}
+        for(int i:order){if(!opus(i).isFile()||opus(i).length()==0)Files.copy(pcm(i).toPath(),out);else{Clip clip=read(i);ByteBuffer b=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);for(int j=0;j<clip.pcm.length;j+=16384){int count=Math.min(16384,clip.pcm.length-j);b.clear();for(int k=0;k<count;k++)b.putShort(clip.pcm[j+k]);out.write(b.array(),0,count*2);}}}
     }
 }
