@@ -14,6 +14,7 @@ final class HomeScreen extends LinearLayout {
     final TextView book,author,position,renderStatus,renderStop;
     final FrameLayout cover;
     final Controls.Meter progress;
+    final ActivityPulse generationPulse;
     final EditText search;
     final Icons play;
     TextView downloadButton,downloadSummary;
@@ -69,7 +70,9 @@ final class HomeScreen extends LinearLayout {
             public void afterTextChanged(Editable s){populate();}
         });
         generation=r.box(true);content.addView(generation,-1,-2);
-        renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);generation.addView(renderStatus);
+        LinearLayout renderRow=r.box(false);renderRow.setGravity(Gravity.CENTER_VERTICAL);generation.addView(renderRow,-1,-2);
+        generationPulse=new ActivityPulse(r);renderRow.addView(generationPulse,r.dp(32),r.dp(20));
+        renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);r.flex(renderRow,renderStatus);
         renderStop=r.actionButton(Ui.t("Stop generation"),()->r.n.stopQwenRender(),false);generation.addView(renderStop);
         space(content,18);
         LinearLayout quick=r.box(false);content.addView(quick,-1,-2);
@@ -176,7 +179,7 @@ final class HomeScreen extends LinearLayout {
         int pct=Math.round(100f*n.pos/Math.max(1,n.lines.size()-1));
         progress.setProgress(pct);position.setText("   "+pct+"%");
         generation.setVisibility(n.renderStatus().isEmpty()?GONE:VISIBLE);
-        renderStatus.setText(n.renderStatus());renderStop.setVisibility(n.rendering()?VISIBLE:GONE);
+        renderStatus.setText(n.renderStatus());renderStop.setVisibility(n.rendering()?VISIBLE:GONE);generationPulse.active(n.rendering());
         String key=n.id+"|"+n.books.getAll().hashCode();
         if(!key.equals(signature)){signature=key;populate();}
     }

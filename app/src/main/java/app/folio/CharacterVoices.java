@@ -26,9 +26,12 @@ final class CharacterVoices extends FolioScreen {
             LinearLayout filters=r.box(false);root.addView(filters,-1,-2);TextView all=r.chip(Ui.t("All speakers"),()->{if(customOnly){customOnly=false;render();FolioMotion.reveal(list,0,6);}});TextView custom=r.chip(Ui.t("Customized"),()->{if(!customOnly){customOnly=true;render();FolioMotion.reveal(list,0,6);}});r.flex(filters,all);r.flex(filters,custom);
             search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(android.text.Editable e){}});
         }
-        status=r.label("",13,MUTED,true);root.addView(status,-1,-2);
+        LinearLayout previewRow=r.box(false);previewRow.setGravity(Gravity.CENTER_VERTICAL);root.addView(previewRow,-1,-2);
+        previewPulse=new ActivityPulse(r);previewRow.addView(previewPulse,r.dp(30),r.dp(18));
+        status=r.label("",13,MUTED,true);r.flex(previewRow,status);
         ScrollView scroll=new ScrollView(r);list=r.box(true);scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);root.setFocusableInTouchMode(true);root.requestFocus();render();
     }
+    ActivityPulse previewPulse;
     void render(){
         if(closed||!book.equals(n.id))return;list.removeAllViews();
         found.clear();counts.clear();
@@ -84,11 +87,11 @@ final class CharacterVoices extends FolioScreen {
         if(!Studio.installed(r)){status.setText(Ui.t("Download the Qwen model first."));return;}
         if(previewing){boolean same=part.character.equals(playingCharacter)&&part.voice==playingVoice;stopPreview();if(same){render();return;}}
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(Ui.t("Audio is in use."));return;}
-        previewing=true;playingCharacter=part.character;playingVoice=part.voice;int request=++serial;status.setText(Ui.t("Generating sample · ")+part.character+" · "+Director.displayVoice(part.voice));render();
+        previewing=true;previewPulse.active(true);playingCharacter=part.character;playingVoice=part.voice;int request=++serial;status.setText(Ui.t("Generating sample · ")+part.character+" · "+Director.displayVoice(part.voice));render();
         String sample=part.text.length()>180?part.text.substring(0,180):part.text;
         Cast.Part shortPart=new Cast.Part(sample,part.character,part.voice,1f,1f,part.context);shortPart.direction=part.direction;
         n.neural.demo(Collections.singletonList(shortPart),false,i->{if(previewing&&request==serial)status.setText(Ui.t("Playing · ")+part.character);},()->{if(request==serial)stopPreview();},()->{if(request==serial){stopPreview();status.setText(Ui.t("Voice preview failed."));}});
     }
-    void stopPreview(){serial++;if(previewing){previewing=false;playingCharacter="";playingVoice=-1;n.neural.stop();n.audio.abandonAudioFocusRequest(n.focus);}if(status!=null)status.setText("");if(!closed&&list!=null)render();}
+    void stopPreview(){serial++;if(previewing){previewing=false;playingCharacter="";playingVoice=-1;n.neural.stop();n.audio.abandonAudioFocusRequest(n.focus);}if(status!=null)status.setText("");if(previewPulse!=null)previewPulse.active(false);if(!closed&&list!=null)render();}
     @Override public void dismiss(){if(closed)return;closed=true;stopPreview();n.choosing=false;n.previewFinished=null;super.dismiss();n.refresh();}
 }

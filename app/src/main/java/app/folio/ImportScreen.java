@@ -17,6 +17,7 @@ final class ImportScreen extends FolioScreen {
     boolean stopping;
     int stage=-1;
     Icons book;
+    ActivityPulse importPulse;
     android.animation.ObjectAnimator bookMotion;
     ImportScreen(Reader r,boolean batch,Runnable cancel){super(r);this.r=r;this.batch=batch;this.cancel=cancel;setCancelable(false);setCanceledOnTouchOutside(false);}
     @Override protected void onCreate(Bundle b){
@@ -29,7 +30,8 @@ final class ImportScreen extends FolioScreen {
         heading=r.label(batch?"Importing your books":"Importing your book",27,INK,true);heading.setTypeface(r.display);heading.setGravity(Gravity.CENTER);root.addView(heading,-1,-2);
         file=r.label(Ui.t("Preparing document…"),15,MUTED,false);file.setGravity(Gravity.CENTER);file.setMaxLines(2);file.setEllipsize(android.text.TextUtils.TruncateAt.END);r.pad(file,0,10);root.addView(file,-1,-2);
         LinearLayout card=r.box(true);GlassUI.raised(r,card,22);r.pad(card,16,16);root.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        stepLabel=r.label("",17,INK,true);card.addView(stepLabel,-1,-2);
+        LinearLayout stageRow=r.box(false);stageRow.setGravity(Gravity.CENTER_VERTICAL);card.addView(stageRow,-1,-2);
+        stepLabel=r.label("",17,INK,true);r.flex(stageRow,stepLabel);importPulse=new ActivityPulse(r);stageRow.addView(importPulse,r.dp(34),r.dp(20));importPulse.active(true);
         bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));bar.setIndeterminateTintList(ColorStateList.valueOf(GlassUI.accent()));bar.setContentDescription("Import stage progress");card.addView(bar,-1,r.dp(18));
         detail=r.label("",13,MUTED,false);card.addView(detail,-1,-2);
         String[] labels={"Read file","Extract text","Save book and cover",batch?"Finish document":"Find chapters and open book"};

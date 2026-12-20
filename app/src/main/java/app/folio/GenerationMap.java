@@ -14,6 +14,8 @@ final class GenerationMap extends View {
         if(data==coverage&&count==total&&cursor==position&&active==processing)return;
         coverage=data;total=count;position=cursor;processing=active;invalidate();
     }
+    @Override public void onVisibilityAggregated(boolean visible){super.onVisibilityAggregated(visible);if(visible)invalidate();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)invalidate();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         float w=getWidth(),h=getHeight(),dp=getResources().getDisplayMetrics().density;
@@ -30,7 +32,9 @@ final class GenerationMap extends View {
         }
         if(total>0&&processing>=0&&processing<total){
             int bin=Math.min(bins-1,(int)((long)processing*bins/total));float x=(bin+.5f)*pitch;
-            p.setColor(gold);c.drawCircle(x,dp*2.5f,dp*2,p);
+            boolean animate=isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus()&&FolioMotion.enabled();
+            if(animate){float wave=(float)(.5+.5*Math.sin(2*Math.PI*(android.os.SystemClock.uptimeMillis()%1600L)/1600.0));p.setColor(gold);p.setAlpha((int)(35+55*(1-wave)));c.drawCircle(x,dp*2.5f,dp*(2+wave*2),p);postInvalidateDelayed(48);}
+            p.setColor(gold);c.drawCircle(x,dp*2.5f,dp*1.7f,p);
         }
         if(total>0&&position>=0&&position<total){
             float x=Math.min(w-dp,Math.max(dp,((position+.5f)/total)*w));

@@ -53,6 +53,7 @@ public class Reader extends Activity {
     TextView qwenGenerate,qwenListen,qwenCount,qwenPercent,qwenState,qwenSavedTime,qwenReadyTime,qwenActivity;
     ProgressBar qwenGenerationBar;
     GenerationMap qwenMap;
+    ActivityPulse generationPulse;
     AudioTimeline coverageTimeline;
     GenerationCoverage coverage;
     ListeningScreen listening;
@@ -246,7 +247,7 @@ public class Reader extends Activity {
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
         qwenPercent.setText(pct);
         String state=other?"Other book generating":active?(job.canceled?"Stopping…":"Generating audio"):saved==total&&total>0?"Audiobook ready":saved>0?"Saved progress":"Ready to generate";
-        qwenState.setText(Ui.t(state));
+        qwenState.setText(Ui.t(state));generationPulse.active(active&&!job.canceled);
         qwenCount.setText(saved+" / "+total+" "+Ui.t("sentences saved"));
         qwenSavedTime.setText(AudioTimeline.clock(duration));
         qwenReadyTime.setText(coverage==null&&saved>0?"…":AudioTimeline.clock(ready));
@@ -550,7 +551,9 @@ public class Reader extends Activity {
         LinearLayout generationHeader=box(false);generationHeader.setGravity(Gravity.CENTER_VERTICAL);qwenGeneration.addView(generationHeader,-1,-2);
         LinearLayout generationTitle=box(true);flex(generationHeader,generationTitle);
         generationTitle.addView(label(Ui.t("Ultra Natural · Voice generation"),14,INK,true),-1,-2);
-        qwenState=label("",12,GlassUI.accent(),true);generationTitle.addView(qwenState,-1,-2);
+        LinearLayout stateRow=box(false);stateRow.setGravity(Gravity.CENTER_VERTICAL);generationTitle.addView(stateRow,-1,-2);
+        generationPulse=new ActivityPulse(this);stateRow.addView(generationPulse,dp(30),dp(16));
+        qwenState=label("",12,GlassUI.accent(),true);flex(stateRow,qwenState);
         qwenPercent=label("0.0%",24,GlassUI.accent(),true);generationHeader.addView(qwenPercent,-2,-2);
         qwenCount=label("",12,MUTED,false);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);

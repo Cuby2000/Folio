@@ -12,6 +12,7 @@ final class ListeningScreen extends ScrollView {
     final TextView title,author,chapter,elapsed,remaining,rate;
     final Icons play;
     final SeekBar seek;
+    final ActivityPulse bufferingPulse;
     boolean dragging;
     String coverId="";
     ListeningScreen(Reader r){
@@ -45,6 +46,7 @@ final class ListeningScreen extends ScrollView {
         });
         LinearLayout times=r.box(false);r.pad(times,8,0);details.addView(times,-1,-2);
         elapsed=r.label("",12,MUTED,false);r.flex(times,elapsed);
+        bufferingPulse=new ActivityPulse(r);times.addView(bufferingPulse,r.dp(30),r.dp(16));
         remaining=r.label("",12,MUTED,false);times.addView(remaining);
         LinearLayout row=r.box(false);row.setGravity(Gravity.CENTER);r.pad(row,0,12);details.addView(row,-1,-2);
         play=r.transport(row,62);
@@ -102,7 +104,7 @@ final class ListeningScreen extends ScrollView {
         long at=r.playhead();
         seek.setMax(timed()?(int)t.total():Math.max(1,n.lines.size()-1));
         seek.setProgress(timed()?(int)at:n.pos);
-        elapsed.setText(AudioTimeline.clock(at));
+        elapsed.setText(AudioTimeline.clock(at));bufferingPulse.active(n.castDownloading||n.playing&&n.neural.waiting);
         remaining.setText(n.castDownloading?n.castStatus:n.neural.waiting?"Buffering…":t!=null&&t.count>0?"−"+AudioTimeline.clock(t.total()-at)+" saved":"No saved audio");
     }
 }
