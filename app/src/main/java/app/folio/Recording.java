@@ -98,7 +98,19 @@ final class Recording {
     // All filesystem changes are serialized, including deletion during synthesis.
     private static final Object MUTEX=new Object();
     static volatile long epoch;
-    void save(int index,Clip clip,long ticket)throws IOException{
+    void save(int index,Clip clip,long ticket)throws IOException{save(index,clip,ticket,true);}
+    // Live playback never waits for slow encoding. A bounded worker optimizes
+    // raw audio after it is durably saved; the full generation job also optimizes
+    // anything left over if the device is busy or the app stops.
+    private static final java.util.concurrent.ThreadPoolExecutor compression=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),
+        task->{Thread thread=new Thread(task,"Folio audio compression");thread.setDaemon(true);return thread;},
+        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    void saveLive(int index,Clip clip,long ticket)throws IOException{
+        save(index,clip,ticket,false);
+        if(codec!=null)compression.execute(()->{try{optimize(index,ticket);}catch(IOException|RuntimeException|LinkageError ignored){}});
+    }
+    private void save(int index,Clip clip,long ticket,boolean compress)throws IOException{
         File temp;
         synchronized(MUTEX){
             if(ticket!=epoch)return;
@@ -110,7 +122,7 @@ final class Recording {
         }
         try{
             // MediaCodec may be slow. Don't hold the playback/read lock during encoding.
-            if(!(isQwen()&&codec!=null&&codec.encode(temp,clip))){
+            if(!compress||!tryEncode(temp,clip)){
                 try(FileOutputStream out=new FileOutputStream(temp)){
                     ByteBuffer buffer=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);
                     for(int i=0;i<clip.pcm.length;i+=16384){
@@ -128,6 +140,14 @@ final class Recording {
                 }
             }
         }finally{temp.delete();}
+    }
+    // All engines use the same compatible compressed format. If the device encoder
+    // is unavailable or fails, write PCM instead of losing the completed sentence.
+    static boolean tryEncode(File temp,Clip clip){
+        Codec encoder=codec;
+        if(encoder==null)return false;
+        try{return encoder.encode(temp,clip);}
+        catch(IOException|RuntimeException|LinkageError e){return false;}
     }
     int compressedFrames(File file)throws IOException{
         long size=file.length();
@@ -165,8 +185,10 @@ final class Recording {
             clip=read(index);temp=File.createTempFile("compress-", ".tmp", dir);
         }
         try{
-            if(codec.encode(temp,clip)&&temp.length()<file.length()){
-                Clip check=codec.decode(temp,clip.rate,clip.pcm.length);
+            if(tryEncode(temp,clip)&&temp.length()<file.length()){
+                Clip check;
+                try{check=codec.decode(temp,clip.rate,clip.pcm.length);}
+                catch(IOException|RuntimeException|LinkageError e){return;}
                 synchronized(MUTEX){
                     if(check.pcm.length==clip.pcm.length&&ticket==epoch&&hasPart(index)&&compressedFrames(file)<0)
                         Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);

@@ -203,7 +203,7 @@ public class Reader extends Activity {
     void highlight(SpannableString text,int base,int sentenceLength){
         int mode=highlightMode();
         if(mode==0||!n.playing)return;
-        boolean sentence=mode==2||mode==1&&n.studio()&&n.end<=n.start;
+        boolean sentence=mode==2||mode==1&&n.end<=n.start;
         int a=sentence?0:n.start,b=sentence?sentenceLength:n.end;
         if(b<=a||a<0||b>sentenceLength)return;
         int from=Math.max(0,base+a),to=Math.min(text.length(),base+b);
@@ -237,11 +237,11 @@ public class Reader extends Activity {
     void updateQwenGeneration(){
         if(qwenGeneration==null)return;
         boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading&&!n.making;
-        boolean visible=source&&(audio||sidePanel||playerLevel==2&&(n.studio()||n.rendering()));
+        boolean visible=source&&(audio||sidePanel||playerLevel==2);
         qwenGeneration.setVisibility(visible?View.VISIBLE:View.GONE);
         if(!source||!visible)return;
         QwenJob job=n.renderJob;
-        Recording rec=n.studio()?n.edition():null;
+        Recording rec=n.edition();
         boolean active=job!=null&&rec!=null&&job.recording.dir.equals(rec.dir);
         boolean other=job!=null&&!active;
         int total=n.lines.size();
@@ -264,7 +264,7 @@ public class Reader extends Activity {
         qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total+" · "+job.estimate():Ui.t("Checking saved audio…")+" · "+job.estimate()):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
         qwenGenerate.setText(Ui.t(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio"));
         qwenGenerate.setEnabled(!n.castDownloading&&!other&&(!active||!job.canceled));
-        qwenListen.setText(Ui.t(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
+        qwenListen.setText(Ui.t(n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
         qwenListen.setEnabled(!n.castDownloading);
     }
     void requestQwenNotifications(){
@@ -276,15 +276,14 @@ public class Reader extends Activity {
     void qwenQuick(boolean listen){
         if(n==null||n.loading||n.making||n.archive!=null)return;
         if(!n.rendering())requestQwenNotifications();
-        if(n.studio()&&Studio.installed(this)){
-            if(listen){if(n.playing)n.pause();else listenNow();}
-            else if(n.rendering()){if(n.renderJob.recording.dir.equals(n.edition().dir))n.stopQwenRender();else n.message("Another audiobook is generating.");}
-            else n.startQwenRender();
-            return;
+        if(n.studio()&&!Studio.installed(this)){
+            chooseQwenMode(n.studioSingle(),()->{if(listen)listenNow();else n.startRender();});return;
         }
-        Runnable ready=()->{if(listen)listenNow();else n.startQwenRender();};
-        if(n.studio()){chooseQwenMode(n.studioSingle(),ready);return;}
-        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural narration mode")).setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton(Ui.t("Cancel"),null).show();
+        if(listen){if(n.playing)n.pause();else listenNow();}
+        else if(n.rendering()){
+            if(n.renderJob.recording.dir.equals(n.edition().dir))n.stopQwenRender();
+            else n.message("Another audiobook is generating.");
+        }else n.startRender();
     }
     int playerLevel=0;
     float playerDragY;
@@ -563,7 +562,7 @@ public class Reader extends Activity {
         qwenGeneration=box(true);pad(qwenGeneration,10,8);GlassUI.raised(this,qwenGeneration,18);panel.addView(qwenGeneration,-1,-2);
         LinearLayout generationHeader=box(false);generationHeader.setGravity(Gravity.CENTER_VERTICAL);qwenGeneration.addView(generationHeader,-1,-2);
         LinearLayout generationTitle=box(true);flex(generationHeader,generationTitle);
-        generationTitle.addView(label(Ui.t("Ultra Natural · Voice generation"),14,INK,true),-1,-2);
+        generationTitle.addView(label(Ui.t("Audiobook generation"),14,INK,true),-1,-2);
         LinearLayout stateRow=box(false);stateRow.setGravity(Gravity.CENTER_VERTICAL);generationTitle.addView(stateRow,-1,-2);
         generationPulse=new ActivityPulse(this);stateRow.addView(generationPulse,dp(30),dp(16));
         qwenState=label("",12,GlassUI.accent(),true);flex(stateRow,qwenState);
@@ -571,7 +570,7 @@ public class Reader extends Activity {
         qwenCount=label("",12,MUTED,false);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));
-        qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(10));
+        qwenGenerationBar.setContentDescription("Audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(10));
         qwenMap=new GenerationMap(this);qwenGeneration.addView(qwenMap,-1,dp(28));
         qwenGeneration.addView(label(Ui.t("Gold: saved · Line: listening position · Dot: processing"),10,MUTED,false),-1,-2);
         LinearLayout generationStats=box(false);pad(generationStats,0,4);qwenGeneration.addView(generationStats,-1,-2);
@@ -1550,7 +1549,7 @@ public class Reader extends Activity {
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
-        if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
+        // Background audio generation is owned by Narrator, not the saved-audio dialog.
         if(notes!=null)BackupTools.automatic(this);
         super.onStop();
     }

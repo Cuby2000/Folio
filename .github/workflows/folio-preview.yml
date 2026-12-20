@@ -95,6 +95,11 @@ jobs:
           mkdir -p /tmp/folio-recording-concurrency
           javac -encoding UTF-8 -d /tmp/folio-recording-concurrency app/src/main/java/app/folio/{Recording,WordTiming}.java tests/RecordingConcurrencyTest.java
           java -cp /tmp/folio-recording-concurrency app.folio.RecordingConcurrencyTest
+      - name: Test all-engine audio compression and asynchronous recording
+        run: |
+          mkdir -p /tmp/folio-all-engines
+          javac -encoding UTF-8 -d /tmp/folio-all-engines app/src/main/java/app/folio/{Recording,WordTiming,AudioResampling,PhoneWave}.java tests/AllEngineRecordingTest.java
+          java -cp /tmp/folio-all-engines app.folio.AllEngineRecordingTest
       - name: Test interrupted audio segment recovery
         run: |
           mkdir -p /tmp/folio-audio-repair

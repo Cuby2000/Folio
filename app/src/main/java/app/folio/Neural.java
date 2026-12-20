@@ -247,7 +247,7 @@ final class Neural {
         Recording.Clip clip=recording.read(index);
         if(clip!=null)return clip;
         clip=renderCast(parts,speed,smoothing(recording));
-        try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
+        try{recording.saveLive(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
     private Recording.Clip align(Recording rec,int index,String text,Recording.Clip clip,long ticket)throws IOException{
@@ -260,8 +260,13 @@ final class Neural {
     long elapsedMs;
     void readBook(Recording rec,int[] order,long skipMs,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
                   int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
+        readBook(rec,order,skipMs,from,lines,cast,id,speed,position,words,done,failed,warning,()->false);
+    }
+    void readBook(Recording rec,int[] order,long skipMs,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
+                  int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning,java.util.function.BooleanSupplier growingPhone){
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.isQwen();
+        boolean phone=order==null&&cast==null&&id<0;
         // A pending synthesis must not occupy the disk reader across a seek.
         final int request=generation+1;
         final java.util.Map<Integer,Future<Recording.Clip>> pending=new java.util.HashMap<>();
@@ -270,6 +275,12 @@ final class Neural {
                 Recording.Clip saved=rec.read(order[i]);
                 if(saved==null)throw new IOException("Saved audio is missing");
                 return saved;
+            }
+            if(phone){
+                Recording.Clip clip=rec.read(i);
+                if(clip!=null)return clip;
+                if(growingPhone.getAsBoolean())return null;
+                throw new IOException("Device voice audio is not generated yet");
             }
             if(cast!=null){
                 if(qwen){
@@ -296,9 +307,9 @@ final class Neural {
             Recording.Clip clip=rec.read(i);
             if(clip!=null)return clip;
             clip=BreathGroup.narrate(this,rec,lines,i,id,speed,smoothing(rec),ticket,()->main.post(warning));
-            try{rec.save(i,clip,ticket);}catch(IOException ex){main.post(warning);}
+            try{rec.saveLive(i,clip,ticket);}catch(IOException ex){main.post(warning);}
             return clip;
-        },position,words,done,failed,qwen||order!=null);
+        },position,words,done,failed,qwen||order!=null||phone);
     }
     void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
@@ -428,7 +439,7 @@ final class Neural {
         if(clip!=null)return clip;
         if(archived)throw new IOException("Recording unavailable");
         clip=render(text,id,speed,smoothing(recording));
-        try{recording.save(index,clip,ticket);}catch(IOException ex){main.post(warning);}
+        try{recording.saveLive(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
     void stop(){

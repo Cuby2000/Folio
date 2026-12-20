@@ -67,3 +67,28 @@ Based on the Qwen-enabled Reader 1.28 revision 8844cdf (successful Android build
 
 Not included in this candidate: all English/Spanish resources baked into the APK,
 all-voice-engine background synthesis/compression, or a new bundled artwork set.
+
+### Reader 1.31 candidate
+- Generate Audio now uses the selected voice (Ultra Natural, ordinary neural narrator,
+  character cast, or an installed offline Android device voice). The same foreground
+  job, checkpoint, notification and progress controls apply to all four. The device
+  voice job uses a separate TTS session; generated sentences are played from disk,
+  with live device narration used at ungenerated boundaries if generation stops.
+- All voice engines can use the existing Ogg/Opus format on Android 10+ with an
+  encoder that supports it. The original sample rate and frame count are preserved;
+  PCM is retained on unsupported devices or failures. Live speech first saves PCM
+  and schedules bounded asynchronous compression rather than delaying playback.
+  Generate/Optimize also compresses earlier raw segments without changing their
+  recording keys, book positions, or word-timing files.
+- Android TTS range callbacks are saved as genuine word timing when provided.
+  Untimed speech falls back to sentence highlighting; no approximate letter timings
+  are invented. Qwen's separate optional alignment model remains available.
+- Offline ambience detection now has conservative environmental cues for English,
+  Spanish, French, German, Italian, Portuguese, Russian, Chinese, Japanese, Korean,
+  Romanian, and Arabic. Existing cached cue sheets are rebuilt on opening a book.
+  The 13 sound loops, user toggle and separate timeline format are preserved.
+
+Outstanding: full preinstalled EN/ES packs, artwork, demo render background
+integration, alignment for unsupported engines with no extra model, ambience for
+remaining voice-catalog languages, and automatic restart of interrupted translation.
+Actual device synthesis speed and quality need on-device measurement.
