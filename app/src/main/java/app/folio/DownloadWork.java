@@ -94,7 +94,16 @@ public final class DownloadWork extends Worker {
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)).putString("cover",limit(b.cover,500)));
     }
     static void sound(Context c,SoundScenes.Track track){if(track==null||Soundscape.cached(c,track))return;enqueue(c,"sound:"+track.id,"Ambient sound · "+track.name,new Data.Builder().putString("kind","sound").putString("id",track.id));}
-    static void visual(Context c,String id){VisualAssets.Item item=VisualAssets.get(id);if(item==null||VisualAssets.installed(c,item))return;enqueue(c,"visual:"+id,item.name,new Data.Builder().putString("kind","visual").putString("id",id));}
+    static boolean obsoleteVisual(WorkInfo info){return label(info,ITEM).startsWith("visual:");}
+    static void retireVisualDownloads(Context c){
+        WorkManager manager=WorkManager.getInstance(c);
+        android.content.SharedPreferences.Editor specs=c.getSharedPreferences("download_specs",0).edit();
+        for(VisualAssets.Item item:VisualAssets.ITEMS){
+            manager.cancelUniqueWork("visual:"+item.id);specs.remove("visual:"+item.id);
+        }
+        specs.apply();
+    }
+    static void visual(Context c,String id){/* Built into the APK; old calls must not enqueue network jobs. */}
     static void dictionary(Context c,String code){
         if(!DictionaryPack.available(code)||DictionaryPack.installed(c,code))return;
         enqueue(c,"dictionary:"+code,"Dictionary · "+Languages.label(code),new Data.Builder().putString("kind","dictionary").putString("code",code));
@@ -176,6 +185,7 @@ public final class DownloadWork extends Worker {
     @Override public Result doWork(){
         Context c=getApplicationContext();Data input=getInputData();String title=input.getString("title"),kind=input.getString("kind");
         if(title==null)return Result.failure();
+        if("visual".equals(kind))return Result.success(new Data.Builder().putString("saved","visual").build());
         try{
             setForegroundAsync(foreground(title,-1)).get(20,TimeUnit.SECONDS);
             if(isStopped())return Result.retry();
