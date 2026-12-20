@@ -21,6 +21,7 @@ final class Neural {
         return id>=10000?Catalog.of(id).title(id):"Phone";
     }
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
+    private static final ExecutorService savedQueue=Executors.newSingleThreadExecutor();
     private final Handler main;
     private final Context context;
     private volatile int generation;
@@ -223,10 +224,11 @@ final class Neural {
         for(short[] chunk:chunks){System.arraycopy(chunk,0,result,offset,chunk.length);offset+=chunk.length;}
         return new Recording.Clip(result,rate);
     }
-    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){
+    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed){return generateCast(recording,index,parts,speed,false);}
+    Future<?> generateCast(Recording recording,int index,java.util.List<Cast.Part> parts,float speed,boolean previous){
         long ticket=Recording.epoch;
         return queue.submit(()->{
-            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording)),ticket);
+            if(!recording.part(index).exists())recording.save(index,renderCast(parts,speed,smoothing(recording),previous),ticket);
             return null;
         });
     }
@@ -278,7 +280,15 @@ final class Neural {
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.
-    private void stream(int from,int end,Source source,TimingSource timings,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed){
+    private void stream(int from,int end,Source source,TimingSource timings,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed){stream(from,end,source,timings,position,words,done,failed,queue);}
+    void readGrowing(Recording rec,List<String> lines,int from,java.util.function.BooleanSupplier generating,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed){
+        final int request=generation+1;
+        stream(from,lines.size(),i->{
+            while(generation==request){Recording.Clip clip=rec.read(i);if(clip!=null)return clip;if(!generating.getAsBoolean())throw new IOException("Audio not generated yet");try{Thread.sleep(150);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}}
+            throw new IOException("Playback interrupted");
+        },(i,count)->rec.timing(i,lines.get(i),count),position,words,done,failed,savedQueue);
+    }
+    private void stream(int from,int end,Source source,TimingSource timings,java.util.function.IntConsumer position,WordProgress words,Runnable done,Runnable failed,ExecutorService producer){
         stop();
         waiting=true;
         int request=generation;
@@ -294,7 +304,7 @@ final class Neural {
                 if(loading||broken||next>=end||next-current>=4||generation!=request)return;
                 loading=true;
                 int index=next++;
-                queue.execute(()->{
+                producer.execute(()->{
                     if(generation!=request)return;
                     try{
                         Recording.Clip clip=source.read(index);
