@@ -12,12 +12,13 @@ final class AudiobookRender {
     final List<String> lines;
     final List<List<Cast.Part>> cast;
     final int speaker;
+    final boolean previous;
     volatile boolean canceled;
     AudiobookRender(Narrator n){
         this.n=n;recording=n.edition();lines=n.lines;
-        cast=n.castEnabled()?n.castPlan():null;speaker=n.speaker;
+        cast=n.castEnabled()?n.castPlan():null;speaker=n.speaker;previous=false;
     }
-    AudiobookRender(Narrator n,Recording rec,List<List<Cast.Part>> cast){this.n=n;recording=rec;lines=rec.source;this.cast=cast;speaker=0;}
+    AudiobookRender(Narrator n,Recording rec,List<List<Cast.Part>> cast,boolean previous){this.n=n;recording=rec;lines=rec.source;this.cast=cast;speaker=0;this.previous=previous;}
     void cancel(){
         canceled=true;
         if(cast==null&&speaker<0){
@@ -51,7 +52,7 @@ final class AudiobookRender {
                 File part=recording.part(i);
                 if(part.isFile()&&part.length()>0){recording.compressExisting(i);continue;}
                 if(part.exists()&&!part.delete())throw new IOException("Invalid audio file");
-                if(cast!=null)n.neural.generateCast(recording,i,cast.get(i),recording.speed).get();
+                if(cast!=null)n.neural.generateCast(recording,i,cast.get(i),recording.speed,previous).get();
                 else if(speaker>=0)n.neural.generate(recording,i,lines,speaker,recording.speed).get();
                 else phone(i,lines.get(i));
                 if(canceled)break;
