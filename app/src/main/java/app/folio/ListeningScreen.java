@@ -89,7 +89,7 @@ final class ListeningScreen extends ScrollView {
         String key=n.archive==null?n.id:n.archive.book;
         if(!coverId.equals(key)){
             scrollTo(0,0);
-            coverId=key;art.removeAllViews();art.addView(CoverArt.saved(r,key),-1,-1);
+            coverId=key;art.removeAllViews();art.addView(CoverArt.saved(r,key),-1,-1);FolioMotion.cover(art);
             author.setText(CoverArt.author(key));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
         title.setText(n.title);chapter.setText(r.chapterName());

@@ -89,12 +89,12 @@ final class GlassUI {
     static GradientDrawable quiet(Reader r){return solid(r,0x00000000,10);}
     static GradientDrawable separator(Reader r){return solid(r,Themes.mix(Themes.current().surface,Reader.INK,.13f),0);}
     static void pressMotion(View v){
-        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        if(!FolioMotion.enabled()){v.setStateListAnimator(null);v.setScaleX(1);v.setScaleY(1);return;}
         android.animation.StateListAnimator states=new android.animation.StateListAnimator();
         android.animation.AnimatorSet down=new android.animation.AnimatorSet();
-        down.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",.97f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",.97f));down.setDuration(105);
+        down.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",.97f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",.97f));down.setDuration(85);
         android.animation.AnimatorSet up=new android.animation.AnimatorSet();
-        up.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",1f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",1f));up.setDuration(190);
+        up.playTogether(android.animation.ObjectAnimator.ofFloat(v,"scaleX",1f),android.animation.ObjectAnimator.ofFloat(v,"scaleY",1f));up.setDuration(170);
         up.setInterpolator(new android.view.animation.DecelerateInterpolator());
         states.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},down);states.addState(new int[]{},up);v.setStateListAnimator(states);
     }

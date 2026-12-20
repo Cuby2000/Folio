@@ -36,14 +36,14 @@ final class HomeScreen extends LinearLayout {
         filters=strip();String[] labels={"For You","In progress","Favorites","Unread","Finished"};
         for(int i=0;i<labels.length;i++){
             final int index=i;
-            TextView item=r.chip(Ui.t(labels[i]),()->{filter=index;populate();});
+            TextView item=r.chip(Ui.t(labels[i]),()->{if(filter!=index){filter=index;populate();FolioMotion.reveal(shelf,0,6);}});
             item.setMinHeight(r.dp(35));r.pad(item,14,6);
             LayoutParams lp=new LayoutParams(-2,-2);lp.rightMargin=r.dp(7);filters.addView(item,lp);
         }
         space(content,22);
         heading(tr("Continue Listening","Seguir escuchando","Continuă audiția","Reprendre l’écoute"),r::audioMode);
         LinearLayout card=r.box(false);GlassUI.raised(r,card,20);r.pad(card,10,10);
-        content.addView(card,-1,-2);card.setOnClickListener(v->r.openReader());
+        content.addView(card,-1,-2);card.setOnClickListener(v->r.openReader());GlassUI.pressMotion(card);
         cover=new FrameLayout(r);rounded(cover);card.addView(cover,r.dp(72),r.dp(88));
         LinearLayout info=r.box(true);r.pad(info,12,0);r.flex(card,info);
         book=title("",18);book.setMaxLines(2);info.addView(book,-1,-2);
@@ -137,7 +137,7 @@ final class HomeScreen extends LinearLayout {
                 View art=CoverArt.view(r,b.id,b.coverUrl());rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
                 tile.addView(title(b.title,15),-1,-2);
                 TextView by=r.label(b.author,12,MUTED,false);single(by);tile.addView(by,-1,-2);
-                tile.setOnClickListener(v->{
+                GlassUI.pressMotion(tile);tile.setOnClickListener(v->{
                     String key=Ui.prefs().getString("catalog."+b.id,null);
                     if(key!=null&&n.books.contains(key)){r.openReader();n.open(key);}
                     else{DownloadWork.book(r,b);r.downloads();}
@@ -156,7 +156,7 @@ final class HomeScreen extends LinearLayout {
             tile.addView(title(r.n.books.getString(id,""),15),-1,-2);
             String by=CoverArt.author(id);
             if(!by.isEmpty()){TextView t=r.label(by,12,MUTED,false);single(t);tile.addView(t,-1,-2);}
-            tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.openReader();if(!id.equals(r.n.id))r.n.open(id);});
+            GlassUI.pressMotion(tile);tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.openReader();if(!id.equals(r.n.id))r.n.open(id);});
         }
         if(end<ids.size()){
             TextView more=r.chip(Ui.t("More"),()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});
@@ -168,10 +168,10 @@ final class HomeScreen extends LinearLayout {
         if(n==null||n.id==null||n.loading){book.setText(Ui.s(R.string.ui_opening));return;}
         String id=n.archive==null?n.id:n.archive.book;
         if(!coverId.equals(id)){
-            coverId=id;cover.removeAllViews();cover.addView(CoverArt.saved(r,id),-1,-1);
+            coverId=id;cover.removeAllViews();cover.addView(CoverArt.saved(r,id),-1,-1);FolioMotion.cover(cover);
             author.setText(CoverArt.author(id));author.setVisibility(author.length()==0?GONE:VISIBLE);
         }
-        book.setText(n.title);play.type=n.playing?"Pause":"Play";play.setContentDescription(Ui.icon(play.type));play.invalidate();
+        book.setText(n.title);Reader.playIcon(play,n.playing);
         int pct=Math.round(100f*n.pos/Math.max(1,n.lines.size()-1));
         progress.setProgress(pct);position.setText("   "+pct+"%");
         generation.setVisibility(n.renderStatus().isEmpty()?GONE:VISIBLE);

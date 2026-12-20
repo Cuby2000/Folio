@@ -235,7 +235,7 @@ public class Reader extends Activity {
         int total=n.lines.size();
         int saved=active?job.completed:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.count:0;
         long duration=active?job.bytes/48:rec!=null&&timeline!=null&&rec.dir.equals(timeline.dir)?timeline.total():0;
-        qwenGenerationBar.setMax(Math.max(1,total));qwenGenerationBar.setProgress(saved);
+        qwenGenerationBar.setMax(Math.max(1,total));FolioMotion.progress(qwenGenerationBar,saved);
         String pct=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*saved/Math.max(1,total));
         qwenCount.setText((active?(job.canceled?"Stopping · ":"Generating · "):other?"Another book is generating · ":"Qwen · ")+saved+"/"+total+" sentences · "+pct+
             " · "+AudioTimeline.clock(duration)+" saved");
@@ -283,7 +283,7 @@ public class Reader extends Activity {
     void setPlayerLevel(int value){
         int next=Math.max(0,Math.min(2,value));
         if(next==playerLevel)return;
-        android.transition.TransitionManager.beginDelayedTransition(readerScreen,new android.transition.AutoTransition().setDuration(170));
+        FolioMotion.panel(readerScreen);
         playerLevel=next;getPreferences(MODE_PRIVATE).edit().putInt("playerLevel",next).apply();
         refreshPlayerPanel();
         if(bookPages())pageBook.post(pageBook::sync);
@@ -398,14 +398,14 @@ public class Reader extends Activity {
     Icons icon(LinearLayout l,String type,int size,int bg,int fg,Runnable action){
         Icons v=new Icons(this,type,fg);if(action!=null)v.setTooltipText(Ui.icon(type));
         if(bg!=0)v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33777777),round(bg,size),null));
-        if(action!=null)v.setOnClickListener(b->action.run());
+        if(action!=null){v.setOnClickListener(b->action.run());GlassUI.pressMotion(v);}
         l.addView(v,dp(size),dp(size));return v;
     }
     TextView chip(String s,Runnable action){
         TextView v=label(s,13,INK,true);v.setGravity(Gravity.CENTER);v.setBackground(round(MINT,12));pad(v,12,10);v.setMinHeight(dp(48));
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
         v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22708098),null,round(Color.WHITE,12)));
-        v.setOnClickListener(b->action.run());return v;
+        v.setOnClickListener(b->action.run());GlassUI.pressMotion(v);return v;
     }
     protected void attachBaseContext(Context base){super.attachBaseContext(Ui.localized(base));}
     protected void onCreate(Bundle b){
@@ -1117,10 +1117,11 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::backup,()->Diagnostics.show(this)};
+        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Motion and animations","Backup and restore","Diagnostics"};
+        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::motionSettings,this::backup,()->Diagnostics.show(this)};
         new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(Arrays.stream(items).map(Ui::t).toArray(String[]::new),(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
     }
+    void motionSettings(){new FolioSheet.Builder(this).setTitle("Motion and animations").setSingleChoiceItems(new String[]{"Smooth animations","Reduce motion"},Ui.prefs().getBoolean("reduceMotion",false)?1:0,(d,i)->{Ui.prefs().edit().putBoolean("reduceMotion",i==1).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();}
     void defaultVoiceMenu(){
         if(n==null||n.loading||n.making||n.choosing)return;
         String current=n.defaultSpeaker()<0?"Automatic · phone language":Neural.name(n.defaultSpeaker());
