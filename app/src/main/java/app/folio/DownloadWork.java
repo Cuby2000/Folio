@@ -205,8 +205,12 @@ public final class DownloadWork extends Worker {
             if("voice".equals(kind)){
                 int id=input.getInt("voice",-1);
                 if(id<0)return Result.failure();
-                VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
-                progress(title,99);Neural.prepareFiles(c,id);
+                synchronized(VoicePacks.class){
+                    if(isStopped())return Result.retry();
+                    VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
+                    progress(title,99);Neural.prepareFiles(c,id);
+                    if(isStopped())return Result.retry();
+                }
                 result="voice";
             }else if("sound".equals(kind)){
                 SoundScenes.Track track=Soundscape.track(input.getString("id"));if(track==null)return Result.failure();Soundscape.download(c,track,this::isStopped);result="sound";
@@ -214,7 +218,7 @@ public final class DownloadWork extends Worker {
                 VisualAssets.Item item=VisualAssets.get(input.getString("id"));if(item==null)return Result.failure();VisualAssets.download(c,item,this::isStopped);result="visual";
             }else if("dictionary".equals(kind)){
                 String code=input.getString("code");if(!DictionaryPack.available(code))return Result.failure();
-                DictionaryPack.download(c,code,this::isStopped,p->progress(title,p));result="dictionary";
+                synchronized(DictionaryPack.class){if(isStopped())return Result.retry();DictionaryPack.download(c,code,this::isStopped,p->progress(title,p));}result="dictionary";
             }else if("handwriting".equals(kind)){
                 String tag=input.getString("tag");if(tag==null||!tag.matches("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*"))return Result.failure();
                 com.google.android.gms.tasks.Tasks.await(com.google.mlkit.common.model.RemoteModelManager.getInstance().download(Handwriting.model(tag),new com.google.mlkit.common.model.DownloadConditions.Builder().build()),10,TimeUnit.MINUTES);
