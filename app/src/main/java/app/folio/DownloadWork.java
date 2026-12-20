@@ -93,6 +93,7 @@ public final class DownloadWork extends Worker {
         enqueue(c,bookKey(b),b.title,new Data.Builder().putString("kind","book").putString("id",b.id)
             .putString("author",limit(b.author,1000)).putString("lang",limit(b.lang,80)).putString("cover",limit(b.cover,500)));
     }
+    static void sound(Context c,SoundScenes.Track track){if(track==null||Soundscape.cached(c,track))return;enqueue(c,"sound:"+track.id,"Ambient sound · "+track.name,new Data.Builder().putString("kind","sound").putString("id",track.id));}
     static void visual(Context c,String id){VisualAssets.Item item=VisualAssets.get(id);if(item==null||VisualAssets.installed(c,item))return;enqueue(c,"visual:"+id,item.name,new Data.Builder().putString("kind","visual").putString("id",id));}
     static void dictionary(Context c,String code){
         if(!DictionaryPack.available(code)||DictionaryPack.installed(c,code))return;
@@ -130,6 +131,7 @@ public final class DownloadWork extends Worker {
         try{
             org.json.JSONObject spec=new org.json.JSONObject(raw);
             if("voice".equals(spec.optString("kind"))){voice(c,spec.optInt("voice",-1));return;}
+            if("sound".equals(spec.optString("kind"))){sound(c,Soundscape.track(spec.getString("id")));return;}
             if("visual".equals(spec.optString("kind"))){visual(c,spec.getString("id"));return;}
             if("dictionary".equals(spec.optString("kind"))){dictionary(c,spec.getString("code"));return;}
             if("handwriting".equals(spec.optString("kind"))){handwriting(c,spec.getString("tag"));return;}
@@ -184,6 +186,8 @@ public final class DownloadWork extends Worker {
                 VoicePacks.download(c.getNoBackupFilesDir(),id,p->progress(title,p));
                 progress(title,99);Neural.prepareFiles(c,id);
                 result="voice";
+            }else if("sound".equals(kind)){
+                SoundScenes.Track track=Soundscape.track(input.getString("id"));if(track==null)return Result.failure();Soundscape.download(c,track,this::isStopped);result="sound";
             }else if("visual".equals(kind)){
                 VisualAssets.Item item=VisualAssets.get(input.getString("id"));if(item==null)return Result.failure();VisualAssets.download(c,item,this::isStopped);result="visual";
             }else if("dictionary".equals(kind)){
