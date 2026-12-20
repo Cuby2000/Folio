@@ -152,7 +152,7 @@ public final class WelcomeActivity extends Activity {
         }
         space(body,10);wifi=check("Use Wi-Fi only for optional downloads",Ui.prefs().getBoolean("wifiDownloads",true));put(body,wifi);
         space(body,10);
-        String ui=Arrays.asList("en","es","ro","fr").contains(selected)?LanguagePack.nativeName(selected):"English";
+        String ui=editing?LanguagePack.nativeName(Ui.locale().getLanguage()):Arrays.asList("en","es","ro","fr").contains(selected)?LanguagePack.nativeName(selected):"English";
         put(body,text("Interface: "+ui+". Your reading language is saved separately from the interface language.",14,SUB,false));
         space(root,12);put(root,button(included?"Get started":"Continue",this::finishSetup,true));space(root,8);put(root,button("Change language",this::choose,false));
     }
@@ -160,12 +160,13 @@ public final class WelcomeActivity extends Activity {
         boolean install=full!=null&&full.isChecked();
         boolean useWifi=wifi.isChecked();
         android.content.SharedPreferences.Editor edit=Ui.prefs().edit().putString("mainLanguage",selected).putBoolean("languageWelcomeComplete",true).putBoolean("wifiDownloads",useWifi);
-        if(!editing&&!Ui.prefs().contains("defaultNaturalVoice"))edit.putInt("defaultNaturalVoice",SetupRules.narrator(Locale.forLanguageTag(selected)));
         if(!edit.commit()){Toast.makeText(this,"Could not save language. Please retry.",Toast.LENGTH_LONG).show();return;}
         if(install)LanguagePack.enqueue(getApplicationContext(),selected);
-        String interfaceCode=Arrays.asList("en","es","ro","fr").contains(selected)?selected:"en";
-        if(Build.VERSION.SDK_INT>=33)getSystemService(LocaleManager.class).setApplicationLocales(LocaleList.forLanguageTags(interfaceCode));
-        else Ui.prefs().edit().putString("languageOverride",interfaceCode).apply();
+        if(!editing){
+            String interfaceCode=Arrays.asList("en","es","ro","fr").contains(selected)?selected:"en";
+            if(Build.VERSION.SDK_INT>=33)getSystemService(LocaleManager.class).setApplicationLocales(LocaleList.forLanguageTags(interfaceCode));
+            else Ui.prefs().edit().putString("languageOverride",interfaceCode).apply();
+        }
         Ui.refresh();openReader();
     }
     void openReader(){
