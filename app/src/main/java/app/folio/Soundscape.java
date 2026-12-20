@@ -54,6 +54,16 @@ final class Soundscape implements AutoCloseable {
         }
         return names.length()==0?(es?"No hay sonidos disponibles":"No bundled sounds available"):names.toString();
     }
+    static String credits(Context context){
+        Map<String,String> ready=readCatalog(context);StringBuilder out=new StringBuilder();
+        for(SoundScenes.Track t:SoundScenes.TRACKS)if(ready.containsKey(t.id)){
+            out.append(t.name).append(" — ");
+            if("recording".equals(ready.get(t.id)))out.append(t.credit).append("\n").append(t.license).append(" · ").append(t.licenseUrl()).append("\n").append(t.source()).append("\nTrimmed, level-adjusted, loop-smoothed and converted to MP3.");
+            else out.append("Original synthetic ambience by Folio; no third-party recording used.");
+            out.append("\n\n");
+        }
+        return out.toString();
+    }
     void listener(Runnable changed){onChange=changed;}
     String status(){return state;}
     private void state(String value){if(!value.equals(state)){state=value;if(onChange!=null)onChange.run();}}

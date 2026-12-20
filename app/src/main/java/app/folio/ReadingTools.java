@@ -70,7 +70,7 @@ final class ReadingTools {
         r.pad(note,12,8);panel.addView(note,-1,-2);
         button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
             ScrollView credits=new ScrollView(r);
-            TextView text=r.label(SoundScenes.credits(),13,INK,false);r.pad(text,14,10);
+            TextView text=r.label(Soundscape.credits(r),13,INK,false);r.pad(text,14,10);
             text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
             android.text.util.Linkify.addLinks(text,android.text.util.Linkify.WEB_URLS);
             text.setTextIsSelectable(true);credits.addView(text,-1,-2);

@@ -603,10 +603,9 @@ public class Narrator extends Service {
         offsetMs=offset;pos=Math.max(0,Math.min(index,lines.size()-1));
         start=end=0;
         checkpoint(false);
-        if(playing)speak(); else refresh();
+        if(playing){if(soundscape!=null)soundscape.stop();speak();} else refresh();
     }
     void speak(){
-        updateSoundscape();
         lock.acquire(300000L);
         if(engine!=null)engine.setSpeechRate(speed);
         String token="read"+(++revision);
@@ -632,7 +631,7 @@ public class Narrator extends Service {
     }
     final UtteranceProgressListener listener=new UtteranceProgressListener(){
         boolean current(String token){return playing && ("read"+revision).equals(token);}
-        public void onStart(String token){main.post(()->{if(current(token))phoneStarted=SystemClock.elapsedRealtime();if(token!=null&&token.equals(previewToken)&&previewStarted!=null)previewStarted.run();});}
+        public void onStart(String token){main.post(()->{if(current(token)){phoneStarted=SystemClock.elapsedRealtime();updateSoundscape();}if(token!=null&&token.equals(previewToken)&&previewStarted!=null)previewStarted.run();});}
         public void onBeginSynthesis(String token,int hz,int format,int channels){
             PhoneAudio data=capture;
             if(data!=null && data.token.equals(token))data.begin(hz,format,channels);

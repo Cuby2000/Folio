@@ -148,7 +148,24 @@ final class CastLab extends FolioScreen {
         contents.addView(r.chip(words("Reset example","Restaurar ejemplo"),()->choose(lang)));
         contents.addView(r.chip(words("Try a soundscape scene","Probar una escena sonora"),()->{
             stop();
-            input.setText("es".equals(lang)?Cast.ES_TEXT+"\n\nLa lluvia golpeaba suavemente el techo de la cabaña. Mara escuchó el fuego crepitar en la chimenea. Por primera vez en mucho tiempo, sintió una profunda calma.\n\nMara susurró: «Quédate conmigo. Ya estamos a salvo.»\n\nLeo exclamó: «¡Lo conseguimos!»\n\nEsteban recordó con tristeza los días que había pasado lejos de su familia.":Cast.EN_TEXT+"\n\nRain fell gently against the cabin roof. The fire crackled in the fireplace. For the first time in weeks, Mara felt calm.\n\nMara whispered, “Stay with me. We are safe now.”\n\nLeo exclaimed, “We made it!”\n\nEsteban recalled with sorrow the days he had spent away from his family.");
+            boolean spanish="es".equals(lang);
+            String[] names=spanish?new String[]{"Lluvia","Café","Pájaros","Chimenea","Playa","Conversaciones"}:new String[]{"Rain","Café","Birds","Fireplace","Ocean","Crowd"};
+            String[] examples=spanish?new String[]{
+                "La lluvia golpeaba suavemente el techo.\nMara: «¿Nos quedamos aquí?»\nLeo: «Sí, escucha la lluvia.»",
+                "Entraron en la cafetería.\nMara: «¿Quieres un café?»\nLeo: «Por supuesto.»",
+                "Los pájaros cantaban en el jardín.\nMara: «Qué mañana tan bonita.»\nLeo: «Vamos a caminar.»",
+                "El fuego crepitaba en la chimenea.\nMara: «Quédate conmigo.»\nLeo: «Aquí hace calor.»",
+                "Las olas del mar rompían en la playa.\nMara: «Escucha el agua.»\nLeo: «Es muy tranquilo.»",
+                "La multitud murmuraba.\nMara: «¿Puedes oírme?»\nLeo: «Sí, estoy aquí.»"
+            }:new String[]{
+                "Rain fell gently against the roof.\nMara: “Shall we stay here?”\nLeo: “Yes, listen to the rain.”",
+                "They entered a cafe.\nMara: “Would you like a coffee?”\nLeo: “Of course.”",
+                "Birds chirped in the garden.\nMara: “What a lovely morning.”\nLeo: “Let's walk.”",
+                "The fire crackled in the fireplace.\nMara: “Stay with me.”\nLeo: “It's warm here.”",
+                "Ocean waves broke on the beach.\nMara: “Listen to the water.”\nLeo: “It's peaceful.”",
+                "There was a crowd of people talking nearby.\nMara: “Can you hear me?”\nLeo: “Yes, I'm here.”"
+            };
+            new FolioSheet.Builder(r).setTitle(words("Choose a test scene","Elige una escena")).setItems(names,(d,i)->{input.setText(examples[i]);input.setSelection(0);}).setNegativeButton(words("Cancel","Cancelar"),null).show();
             input.setSelection(0);
         }));
         TextView soundHelp=r.label(words("Optional offline ambience. Selects only matching scenes; otherwise silence. Demo settings are separate from books.","Ambiente sin conexión. Solo usa sonidos apropiados. Ajustes separados de los libros."),13,MUTED,false);
@@ -272,7 +289,7 @@ final class CastLab extends FolioScreen {
         status.setText(words("Preparing voice sample…","Preparando muestra de voz…"));pulse.active(true);action.setText(words("Loading · Stop","Cargando · Detener"));
         n.neural.demo(parts,previous,index->{
             if(closed||!active||request!=serial)return;
-            pulse.active(false);action.setText(words("Stop test","Detener prueba"));cursor=index;soundUpdate();
+            boolean buffering=n.neural.waiting;pulse.active(buffering);action.setText(buffering?words("Loading · Stop","Cargando · Detener"):words("Stop test","Detener prueba"));cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);
             status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
         },()->{
