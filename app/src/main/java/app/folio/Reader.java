@@ -1085,8 +1085,8 @@ public class Reader extends Activity {
         if(active!=0)outer.addView(new NavigationMini(this),-1,-2);
         LinearLayout bar=box(false);pad(bar,4,4);GlassUI.floatBar(this,bar);
         outer.addView(bar,-1,-2);
-        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir"),"Playlists",Ui.s(R.string.settings)};
-        String[] symbols={"Home","Library","Discover","Playlists","Settings"};
+        String[] names={tr("Home","Inicio","Acasă","Accueil"),tr("Library","Biblioteca","Bibliotecă","Bibliothèque"),tr("Discover","Explorar","Descoperă","Découvrir"),Ui.s(R.string.settings)};
+        String[] symbols={"Home","Library","Discover","Settings"};
         for(int i=0;i<names.length;i++){
             final int dest=i;boolean chosen=i==active;
             LinearLayout item=box(true);item.setGravity(Gravity.CENTER);pad(item,2,5);item.setMinimumHeight(dp(54));
@@ -1097,7 +1097,7 @@ public class Reader extends Activity {
             TextView caption=label(names[i],11,chosen?GlassUI.accent():MUTED,chosen);caption.setSingleLine();caption.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);item.addView(caption,-1,-2);
             item.setSelected(chosen);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{
                 if(dest==active){if(active==0)close.run();return;}if(n==null||n.loading){Ui.notifyUser(Ui.s(R.string.ui_opening));return;}
-                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;case 3:new Playlists(this).show();break;case 4:moreMenu();break;default:break;}
+                close.run();showHomeNow();switch(dest){case 1:library();break;case 2:catalog();break;case 3:moreMenu();break;default:break;}
             });
             GlassUI.pressMotion(item);flex(bar,item);
         }
