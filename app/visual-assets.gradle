@@ -19,15 +19,16 @@ def visualSources = [
     notman: 'Still Life with Books MET DP139567.jpg'
 ]
 def bundledVisuals = layout.buildDirectory.dir('generated/folioVisualAssets')
-def sourceCache = layout.projectDirectory.dir('src/main/assets/visual')
+def sourceCache = layout.projectDirectory.dir('visual-cache')
 def prepareVisuals = tasks.register('prepareBundledVisuals') {
     inputs.property('sources', visualSources)
     inputs.property('formatVersion', 1)
-    inputs.dir(sourceCache).optional()
+    inputs.files(visualSources.keySet().collect { id -> new File(sourceCache.asFile,id+'.jpg') })
     outputs.dir(bundledVisuals)
     doLast {
         File destination = new File(bundledVisuals.get().asFile, 'visual')
         destination.mkdirs()
+        temporaryDir.mkdirs()
         visualSources.each { id, filename ->
             File target = new File(destination, id + '.jpg')
             File cached = new File(sourceCache.asFile, id + '.jpg')
