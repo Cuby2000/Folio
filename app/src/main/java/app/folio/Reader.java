@@ -368,7 +368,8 @@ public class Reader extends Activity {
         if(n.castDownloading)counter.setText(n.castStatus);
         else if(!n.playbackFailure.isEmpty())counter.setText("Playback failed · Settings → Voice test");
         String all=tr("All voices","Todas las voces","Toate vocile","Toutes les voix");
-        if(!all.contentEquals(voice.getText()))voice.setText(all);
+        String voiceButton=all+"\n"+(n.archive!=null?Ui.s(R.string.ui_source):n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):Ui.voice(n.speaker));
+        if(!voiceButton.contentEquals(voice.getText()))voice.setText(voiceButton);
         voice.setContentDescription(all+" · "+voiceLabel);
         if(n.making)counter.setText(n.jobStatus);
         if(bookPages()){
