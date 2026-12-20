@@ -58,7 +58,7 @@ final class DownloadsScreen extends FolioScreen {
     }
     void render(List<WorkInfo> jobs){
         if(closed||rows==null)return;
-        latest=jobs==null?Collections.emptyList():new ArrayList<>(jobs);
+        latest=new ArrayList<>();if(jobs!=null)for(WorkInfo info:jobs)if(!DownloadWork.obsoleteVisual(info))latest.add(info);
         boolean blockedVoice=false;
         for(WorkInfo w:latest)if(!w.getState().isFinished()&&w.getState()!=WorkInfo.State.RUNNING&&DownloadWork.label(w,DownloadWork.ITEM).startsWith("voice:")&&DownloadWork.wifiOnly(w))blockedVoice=true;
         mobileButton.setVisibility(blockedVoice?View.VISIBLE:View.GONE);
@@ -67,8 +67,8 @@ final class DownloadsScreen extends FolioScreen {
         summary.setText(running+" downloading · "+queued+" queued\n"+ready+" completed · "+failed+" failed or cancelled");
         activeTab.setSelected(filter==0);allTab.setSelected(filter==1);doneTab.setSelected(filter==2);
         int oldScroll=scroll.getScrollY();rows.removeAllViews();
-        if(jobs==null||jobs.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
-        ArrayList<WorkInfo> sorted=new ArrayList<>(jobs);
+        if(latest.isEmpty()){rows.addView(r.label(tr("No downloads yet","Sin descargas","Nicio descărcare","Aucun téléchargement"),18,MUTED,false));return;}
+        ArrayList<WorkInfo> sorted=new ArrayList<>(latest);
         sorted.sort(Comparator.comparingInt((WorkInfo w)->w.getState()==WorkInfo.State.RUNNING?0:w.getState().isFinished()?2:1).thenComparingLong(w->w.getState().isFinished()?-DownloadWork.submitted(w):DownloadWork.submitted(w)));
         Set<String> seen=new HashSet<>();
         for(WorkInfo w:sorted){
