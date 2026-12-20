@@ -78,7 +78,7 @@ final class DownloadsScreen extends FolioScreen {
             String title=DownloadWork.label(w,DownloadWork.TITLE);
             LinearLayout card=r.box(true);r.pad(card,14,12);card.setBackground(r.round(android.graphics.Color.WHITE,16));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=r.dp(10);rows.addView(card,lp);
-            String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":"Resource";
+            String kind=item.startsWith("voice:")?"Voice model":item.startsWith("book:")?"Book":item.startsWith("dictionary:")?"Dictionary":item.startsWith("visual:")?"Artwork / texture":item.startsWith("handwriting:")?"Handwriting model":item.startsWith("language:")?"Translation model":item.startsWith("sound:")?"Ambient sound":"Resource";
             card.addView(r.label(kind,12,MUTED,true));card.addView(r.label(title,19,INK,true));
             int p=w.getProgress().getInt("percent",-1);
             String state;
