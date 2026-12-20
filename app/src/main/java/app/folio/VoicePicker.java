@@ -21,6 +21,8 @@ final class VoicePicker extends FolioScreen {
     private boolean phone;
     private boolean installedOnly;
     private int downloading=-1,percent;
+    private androidx.lifecycle.LiveData<java.util.List<androidx.work.WorkInfo>> jobs;
+    private androidx.lifecycle.Observer<java.util.List<androidx.work.WorkInfo>> jobObserver;
     private TextView installed;
 
     private int selected;
@@ -119,6 +121,9 @@ final class VoicePicker extends FolioScreen {
         use=r.chip("",this::apply);use.setTextColor(Color.WHITE);use.setTextSize(16);r.pad(use,12,15);
         use.setBackground(r.round(INK,14));root.addView(use,-1,-2);
         tab(false);
+        jobs=androidx.work.WorkManager.getInstance(r).getWorkInfosByTagLiveData(DownloadWork.TAG);
+        jobObserver=infos->{if(!isShowing()||r.isDestroyed())return;list();};
+        jobs.observeForever(jobObserver);
     }
     private void tab(boolean phoneTab){
         stop();phone=phoneTab;
@@ -242,7 +247,7 @@ final class VoicePicker extends FolioScreen {
         if(!ready){
             Icons down=r.icon(line,"Download",48,MINT,INK,()->{
                 if(downloading>=0){n.message(Ui.s(R.string.ui_a_voice_is_downloading));return;}
-                choose.run();apply();
+                DownloadWork.voice(r,id);n.message("Voice download queued · Downloads");
             });
             down.setContentDescription(Ui.s(R.string.ui_download_216)+name);
         }
@@ -342,6 +347,7 @@ final class VoicePicker extends FolioScreen {
         if(resume)n.play();
     }
     public void dismiss(){
+        if(jobs!=null&&jobObserver!=null)jobs.removeObserver(jobObserver);
         stop();
         n.previewFinished=null;n.voicesUpdated=null;n.choosing=false;
         if(n.engine!=null && n.voice!=null)n.engine.setVoice(n.voice);
