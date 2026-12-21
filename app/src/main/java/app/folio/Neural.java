@@ -30,6 +30,8 @@ final class Neural {
     private String accent;
     private String cacheKey;
     private Recording.Clip cache;
+    private PhoneRender livePhone;
+    private String livePhoneKey;
     private AudioTrack track;
     boolean waiting;
 
@@ -148,12 +150,11 @@ final class Neural {
             try{load(id);}catch(Exception|LinkageError ignored){/* Retry on play. */}
         });
     }
-    private int smoothing(Recording recording){
-        int setting=context.getSharedPreferences("state",0).getInt("spanish.smoothing",0);
-        int expression=context.getSharedPreferences("state",0).getInt("spanish.expression",0);
-        int smooth=recording==null?VoiceSmooth.clamp(setting):VoiceSmooth.fromRecording(recording.voice,setting);
-        int expressive=recording==null?VoiceExpression.clamp(expression):VoiceExpression.fromRecording(recording.voice,expression);
-        return smooth+4*expressive;
+    int smoothing(Recording recording){
+        if(recording!=null)return VoiceStyle.fromRecording(recording.voice);
+        android.content.SharedPreferences prefs=context.getSharedPreferences("state",0);
+        return VoiceStyle.pack(prefs.getInt(VoiceStyle.SMOOTH,prefs.getInt(VoiceStyle.LEGACY_SMOOTH,0)),
+            prefs.getInt(VoiceStyle.EXPRESSION,prefs.getInt(VoiceStyle.LEGACY_EXPRESSION,0)));
     }
     static boolean spanish(int id){
         if(id<0)return false;
@@ -174,8 +175,8 @@ final class Neural {
         boolean es=spanish(id);
         int expression=smoothing/4;
         boolean directed=es||(PremiumVoice.is(id)&&!delivery.isEmpty());
-        float pace=directed?VoiceExpression.pace(text,delivery,speed,expression):speed;
-        if(directed&&expression>0&&!delivery.isEmpty()){
+        float pace=VoiceStyle.pace(text,delivery,speed,smoothing);
+        if(expression>0&&!delivery.isEmpty()){
             // Slight, repeatable timing variation across occurrences, independent of pronunciation.
             pace=Math.max(.6f,Math.min(2f,pace*(1f+(Math.floorMod(delivery.hashCode(),9)-4)*.003f)));
         }
@@ -188,9 +189,7 @@ final class Neural {
         if(es&&!previous&&smoothing==0){
             pcm=SpanishSpeech.transparent(raw);
         }else if(directed){
-            float[] cleaned=es?VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4):raw;
-            float[] shaped=
-                VoiceExpression.envelope(cleaned,VoiceExpression.delivery(text,delivery),expression);
+            float[] shaped=VoiceStyle.filter(raw,audio.getSampleRate(),text,delivery,smoothing);
             pcm=SpanishSpeech.finish(shaped,audio.getSampleRate(),text,speed);
             // Retain intentional quiet delivery after whole-utterance level matching.
             if(expression>0&&VoiceExpression.delivery(text,delivery)==VoiceExpression.Mood.SOFT){
@@ -198,7 +197,9 @@ final class Neural {
                 for(int i=0;i<pcm.length;i++)pcm[i]=(short)Math.round(pcm[i]*gain);
             }
         }
-        else{
+        else if(smoothing!=0){
+            pcm=VoiceStyle.pcm(raw,audio.getSampleRate(),text,delivery,smoothing);
+        }else{
             pcm=new short[Math.max(4800,raw.length)];
             for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
         }
@@ -214,7 +215,7 @@ final class Neural {
         int total=0;
         for(Cast.Part part:parts){
             if(part.direction!=null&&model!=null)unload();
-            Recording.Clip clip=part.direction!=null?Studio.generate(context,part,speed):render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context,previous,speed);
+            Recording.Clip clip=part.direction!=null?Studio.generate(context,part,speed,smoothing):render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context,previous,speed);
             if(clip.rate==rate&&part.pitch==1f){chunks.add(clip.pcm);total+=clip.pcm.length;continue;}
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
@@ -262,10 +263,10 @@ final class Neural {
     long elapsedMs;
     void readBook(Recording rec,int[] order,long skipMs,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
                   int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning){
-        readBook(rec,order,skipMs,from,lines,cast,id,speed,position,words,done,failed,warning,()->false);
+        readBook(rec,order,skipMs,from,lines,cast,id,speed,position,words,done,failed,warning,()->false,null,null);
     }
     void readBook(Recording rec,int[] order,long skipMs,int from,java.util.List<String> lines,java.util.List<java.util.List<Cast.Part>> cast,
-                  int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning,java.util.function.BooleanSupplier growingPhone){
+                  int id,float speed,java.util.function.IntConsumer position,WordListener words,Runnable done,Runnable failed,Runnable warning,java.util.function.BooleanSupplier growingPhone,String phoneEngine,String phoneVoice){
         long ticket=Recording.epoch;
         boolean qwen=cast!=null&&rec.isQwen();
         boolean phone=order==null&&cast==null&&id<0;
@@ -282,7 +283,21 @@ final class Neural {
                 Recording.Clip clip=rec.read(i);
                 if(clip!=null)return clip;
                 if(growingPhone.getAsBoolean())return null;
-                throw new IOException("Device voice audio is not generated yet");
+                if(phoneEngine==null||phoneVoice==null)throw new IOException("Device voice audio is not generated yet");
+                Future<Recording.Clip> task=pending.get(i);
+                if(task==null){
+                    task=queue.submit(()->{
+                        if(request!=generation)return null;
+                        Recording.Clip result=renderPhone(phoneEngine,phoneVoice,lines.get(i),speed,smoothing(rec),()->request!=generation);
+                        if(request!=generation)return null;
+                        try{rec.saveLive(i,result,ticket);rec.saveWords(i,result.words,ticket);}catch(IOException error){main.post(warning);}
+                        return result;
+                    });pending.put(i,task);
+                }
+                if(!task.isDone())return null;
+                pending.remove(i);
+                try{return task.get();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+                catch(java.util.concurrent.ExecutionException e){throw new IOException(e.getCause());}
             }
             if(cast!=null){
                 if(qwen){
@@ -313,6 +328,14 @@ final class Neural {
             return clip;
         },position,words,done,failed,qwen||order!=null||phone);
     }
+    private void closeLivePhone(){if(livePhone!=null){livePhone.close();livePhone=null;livePhoneKey=null;}}
+    private Recording.Clip renderPhone(String engine,String voice,String text,float speed,int style,java.util.function.BooleanSupplier cancelled)throws Exception{
+        String key=engine+"|"+voice;
+        try{
+            if(livePhone==null||!key.equals(livePhoneKey)){closeLivePhone();livePhone=new PhoneRender(context);livePhone.prepare(engine,voice,cancelled);livePhoneKey=key;}
+            return livePhone.preview(text,speed,style,cancelled);
+        }catch(Exception e){closeLivePhone();throw e;}
+    }
     private File previewRoot(){return new File(context.getNoBackupFilesDir(),"generated-voice-previews");}
     private Recording.Clip readPreview(File root,String key){
         GeneratedPreviewCache.Audio audio=GeneratedPreviewCache.read(root,key);
@@ -325,7 +348,7 @@ final class Neural {
         catch(IOException error){android.util.Log.w("Folio","Unable to save preview",error);return false;}
     }
     private String naturalPreviewKey(int id,String text,float speed,int style){
-        return GeneratedPreviewCache.key("natural-sherpa-1.13.8-v1",String.valueOf(id),text,Float.toString(speed),String.valueOf(style));
+        return GeneratedPreviewCache.key(style==0?"natural-sherpa-1.13.8-v1":"natural-global-style-v1",String.valueOf(id),text,Float.toString(speed),String.valueOf(style));
     }
     boolean hasNarratorPreview(int id,String text,float speed){
         return GeneratedPreviewCache.file(previewRoot(),naturalPreviewKey(id,text,speed,smoothing(null))).isFile();
@@ -339,18 +362,27 @@ final class Neural {
     void previewPhone(String text,String engine,String voice,String locale,float speed,java.util.function.Consumer<Boolean> playing,Runnable done,Runnable failed){
         String version="";
         try{version=context.getPackageManager().getPackageInfo(engine,0).versionName;}catch(Exception ignored){}
-        String key=GeneratedPreviewCache.key("android-tts-v1",engine,version,voice,locale,text,Float.toString(speed));
+        int style=smoothing(null);
+        String key=GeneratedPreviewCache.key("android-tts-style-v1",engine,version,voice,locale,text,Float.toString(speed),String.valueOf(style));
         final int request=generation+1;
         previewStream(java.util.Collections.singletonList(key),i->{
             try(PhoneRender phone=new PhoneRender(context)){
                 phone.prepare(engine,voice,()->request!=generation);
-                return phone.preview(text,speed,()->request!=generation);
+                return phone.preview(text,speed,style,()->request!=generation);
             }catch(Exception e){throw new IOException("Device preview unavailable",e);}
+        },false,(i,hit)->{if(!waiting)playing.accept(hit);},done,failed);
+    }
+    void previewSampleFile(File file,int id,String text,float speed,java.util.function.Consumer<Boolean> playing,Runnable done,Runnable failed){
+        int style=smoothing(null);final int request=generation+1;
+        String key=GeneratedPreviewCache.key("downloaded-style-v1",String.valueOf(id),String.valueOf(file.length()),VoicePreviewCache.VERSION,String.valueOf(style));
+        previewStream(java.util.Collections.singletonList(key),i->{
+            Recording.Clip clip=SampleDecode.read(file,()->request!=generation);
+            return new Recording.Clip(VoiceStyle.pcm(clip.pcm,clip.rate,text,"",style),clip.rate);
         },false,(i,hit)->{if(!waiting)playing.accept(hit);},done,failed);
     }
     private java.util.List<String> demoKeys(java.util.List<Cast.Part> parts,boolean previous,int style){
         java.util.ArrayList<String> keys=new java.util.ArrayList<>();
-        for(Cast.Part part:parts)keys.add(GeneratedPreviewCache.key("cast-preview-v2-rate24",
+        for(Cast.Part part:parts)keys.add(GeneratedPreviewCache.key(style==0?"cast-preview-v2-rate24":"cast-global-style-v1-rate24",
             part.direction==null?"sherpa-1.13.8":Studio.previewModelKey(context),
             String.valueOf(part.voice),part.text,part.character,part.language,part.direction,part.context,
             String.valueOf(part.pace),String.valueOf(part.pitch),String.valueOf(previous),String.valueOf(style)));
@@ -565,7 +597,7 @@ final class Neural {
         generation++;waiting=false;if(!backgroundQwen)Studio.stop();
         if(track!=null){track.release();track=null;}
     }
-    void close(){stop();if(!backgroundQwen)queue.execute(this::unload);}
+    void close(){stop();queue.execute(this::closeLivePhone);if(!backgroundQwen)queue.execute(this::unload);}
     void removeVoice(int id,java.util.function.Consumer<String> result){
         stop();queue.execute(()->{String error=null;try{unload();if(id==-2)Studio.removePrepared(context);else VoiceStorage.remove(context,id);}catch(Exception e){error=e.getMessage()==null?"Could not remove voice":e.getMessage();}String status=error;main.post(()->result.accept(status));});
     }

@@ -150,6 +150,11 @@ jobs:
           javac -encoding UTF-8 -d /tmp/folio-demo-test app/src/main/java/app/folio/{ModelVoices,Cast,Director,NaturalVoices,GeneratedPreviewCache,DemoAudioStore}.java tests/{ModelVoicesTest,DemoAudioStoreTest}.java
           java -cp /tmp/folio-demo-test app.folio.ModelVoicesTest
           java -cp /tmp/folio-demo-test app.folio.DemoAudioStoreTest
+      - name: Test model-independent multilingual voice style
+        run: |
+          mkdir -p /tmp/folio-style-test
+          javac -encoding UTF-8 -d /tmp/folio-style-test app/src/main/java/app/folio/{VoiceStyle,VoiceSmooth,VoiceExpression,SpanishSpeech,GeneratedPreviewCache,Catalog,VoiceSampleText}.java tests/VoiceStyleTest.java
+          java -cp /tmp/folio-style-test app.folio.VoiceStyleTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

@@ -219,10 +219,15 @@ public class Narrator extends Service {
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
         String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v3 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        int voiceStyle=neural.smoothing(null);
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
-            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
+            name+=VoiceSmooth.suffix(VoiceStyle.smooth(voiceStyle))+VoiceExpression.suffix(VoiceStyle.expression(voiceStyle));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
         if(studio()){String version="es".equals(studioLanguage())?"Qwen ES v1":"Qwen "+studioLanguage().toUpperCase(java.util.Locale.ROOT)+" v1";name=(studioSingle()?"Single narrator · ":"Character cast · ")+version;Map<String,Integer> choices=assignedVoices();if(!choices.isEmpty())name+=" · custom "+UUID.nameUUIDFromBytes(choices.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        if(voiceStyle!=0){
+            if(!studio()&&(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker)))name+=" · Global voice style v1";
+            else name+=VoiceStyle.suffix(voiceStyle);
+        }
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -741,7 +746,8 @@ public class Narrator extends Service {
         final java.util.function.BooleanSupplier growing=()->{
             QwenJob j=renderJob;return j!=null&&j.phone()&&!j.canceled&&j.recording.dir.equals(rec.dir);
         };
-        savedPhonePlayback=phone&&(growing.getAsBoolean()||rec.hasPart(pos));
+        final boolean styledPhone=phone&&VoiceStyle.fromRecording(rec.voice)!=0;
+        savedPhonePlayback=phone&&(styledPhone||growing.getAsBoolean()||rec.hasPart(pos));
         if(phone){
             if(savedPhonePlayback){if(engine!=null)engine.stop();capture=null;}
             else neural.stop();
@@ -760,9 +766,9 @@ public class Narrator extends Service {
                 refresh();
             },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->{
                 // If a canceled render leaves a gap, continue with live device speech.
-                if(phone&&playing&&("read"+revision).equals(token)&&!growing.getAsBoolean()&&!rec.hasPart(pos)){offsetMs=0;speak();}
+                if(phone&&!styledPhone&&playing&&("read"+revision).equals(token)&&!growing.getAsBoolean()&&!rec.hasPart(pos)){offsetMs=0;speak();}
                 else listener.onError(token);
-            },this::saveWarning,growing);
+            },this::saveWarning,growing,styledPhone&&engine!=null?engine.getDefaultEngine():null,styledPhone&&voice!=null?voice.getName():null);
         }else{
             phoneStarted=0;capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);

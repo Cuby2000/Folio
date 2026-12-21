@@ -39,6 +39,7 @@ final class CastLab extends FolioScreen {
         ScrollView scroll=new ScrollView(r);LinearLayout contents=r.box(true);scroll.addView(contents);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         engineLabel=r.label("",14,GlassUI.accent(),true);r.pad(engineLabel,2,12);contents.addView(engineLabel,-1,-2);
         regenerate=r.actionButton("",this::confirmRegenerate,true);contents.addView(regenerate,-1,-2);
+        VoiceSoundControls.add(r,n,contents,this::stop,this::updateEngine);
         emotionPanel=r.box(true);contents.addView(emotionPanel,-1,-2);
         emotion=r.chip("",()->new FolioSheet.Builder(r).setTitle("Qwen emotion").setSingleChoiceItems(Director.LABELS,mood,(d,i)->{stop();mood=i;settings.edit().putInt("mood."+lang,i).apply();analyze();updateEngine();}).show());emotionPanel.addView(emotion);
         intensity=r.label("",13,MUTED,true);emotionPanel.addView(intensity);
