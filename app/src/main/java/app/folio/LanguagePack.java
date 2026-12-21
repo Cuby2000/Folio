@@ -54,6 +54,24 @@ final class LanguagePack {
         if(dictionary(code)&&!DictionaryPack.installed(c,code))DownloadWork.dictionary(c,code);
         if(translation(code))DownloadWork.language(c,code,"en".equals(code)?"es":"en");
     }
+    static List<Integer> starterModels(String code){
+        Map<Integer,Integer> unique=new LinkedHashMap<>();
+        for(int id:SetupRules.starterVoices(code))unique.putIfAbsent(VoicePacks.pack(id),id);
+        return new ArrayList<>(unique.values());
+    }
+    static long missingStarterVoiceBytes(Context c,String code){
+        long bytes=0;
+        for(int id:starterModels(code))if(!Neural.assetsReady(c,id))bytes+=VoicePacks.size(id);
+        return bytes;
+    }
+    static void enqueueStarter(Context c,String code){
+        if(!SetupRules.needsStarterOffer(code))return;
+        Ui.prefs().edit().remove("pack.removed."+code).apply();
+        for(int id:starterModels(code))DownloadWork.voice(c,id);
+        if(dictionary(code)&&!DictionaryPack.installed(c,code))DownloadWork.dictionary(c,code);
+        // ML Kit shares models across translation directions; downloadModelIfNeeded skips installed models.
+        if(translation(code))DownloadWork.language(c,"en",code);
+    }
     static boolean removed(String code){return Ui.prefs().getBoolean("pack.removed."+code,false);}
     static boolean shared(int id,String code){int key=VoicePacks.pack(id);for(Map.Entry<String,LinkedHashSet<Integer>> entry:voices().entrySet())if(!code.equals(entry.getKey()))for(int other:entry.getValue())if(VoicePacks.pack(other)==key)return true;return false;}
     static boolean included(String code){return "en".equals(code)||"es".equals(code);}

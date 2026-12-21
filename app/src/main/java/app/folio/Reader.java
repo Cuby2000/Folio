@@ -590,7 +590,7 @@ public class Reader extends Activity {
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
-        if(!Ui.prefs().getBoolean("languageSetupComplete",false)||!Ui.prefs().getBoolean("languageOnboardingV2",false))navigationRoot.post(()->languageSetup(true));
+        if(!Ui.prefs().getBoolean("languageSetupComplete",false)||!Ui.prefs().getBoolean("languageOnboardingV3",false))navigationRoot.post(()->languageSetup(true));
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){

@@ -132,6 +132,11 @@ jobs:
           javac -encoding UTF-8 -d /tmp/folio-timeline app/src/main/java/app/folio/{AudioTimeline,Recording,WordTiming}.java tests/AudioTimelineTest.java
           java -cp /tmp/folio-timeline app.folio.AudioTimelineTest
           python3 tests/resources.py
+      - name: Test compact first-launch language resource plan
+        run: |
+          mkdir -p /tmp/folio-starter-test
+          javac -encoding UTF-8 -d /tmp/folio-starter-test app/src/main/java/app/folio/{SetupRules,NaturalVoices,Catalog,DictionarySources}.java tests/StarterLanguageTest.java
+          java -cp /tmp/folio-starter-test app.folio.StarterLanguageTest
       - name: Test persistent voice preview cache
         run: |
           mkdir -p /tmp/folio-preview-test

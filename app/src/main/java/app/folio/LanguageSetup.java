@@ -9,7 +9,7 @@ import static app.folio.Reader.*;
 /** Onboarding uses only supported speech languages, with an accessible themed search. */
 final class LanguageSetup extends FolioScreen {
     final Reader r;final boolean first;final List<String> codes=LanguagePack.codes();
-    String selected;TextView choice;LinearLayout options;CheckBox translate,pack,wifi;
+    String selected;TextView choice;
     boolean completed;
     LanguageSetup(Reader r,boolean first){
         super(r);this.r=r;this.first=first;
@@ -26,19 +26,16 @@ final class LanguageSetup extends FolioScreen {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);scroll.setBackground(GlassUI.backdrop(r));
-        LinearLayout root=r.box(true);r.pad(root,20,20);scroll.addView(root,-1,-2);
+        LinearLayout root=r.box(true);root.setGravity(Gravity.CENTER_VERTICAL);r.pad(root,20,20);scroll.addView(root,-1,-1);
         if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(i.left+r.dp(20),i.top+r.dp(20),i.right+r.dp(20),i.bottom+r.dp(20));return in;});
         TextView brand=r.label("FOLIO",14,GlassUI.accent(),true);brand.setLetterSpacing(.18f);root.addView(brand);
         TextView title=r.label(first?"Welcome to Folio":"Language preferences",28,INK,true);title.setTypeface(r.display);root.addView(title);
         TextView intro=r.label("What is your main language? / ¿Cuál es tu idioma principal?",16,MUTED,false);r.pad(intro,0,12);root.addView(intro);
         choice=r.actionButton("",this::chooseLanguage,false);choice.setTextColor(INK);choice.setBackground(r.round(MINT,14));root.addView(choice,-1,-2);
-        root.addView(new Space(r),1,r.dp(12));
-        options=r.box(true);GlassUI.raised(r,options,20);r.pad(options,14,12);root.addView(options,-1,-2);
-        wifi=new CheckBox(r);wifi.setText("Use Wi-Fi only for optional downloads");wifi.setTextColor(INK);wifi.setChecked(Ui.prefs().getBoolean("wifiDownloads",true));root.addView(wifi,-1,-2);
-        TextView note=r.label("No downloads are required to start. Your books, notes and saved audio stay unchanged. You can change languages and install resources later in Settings.",13,MUTED,false);r.pad(note,0,12);root.addView(note);
-        root.addView(r.actionButton(first?"Continue":"Save language preferences",this::finishSetup,true),-1,-2);
+        root.addView(new Space(r),1,r.dp(20));
+        root.addView(r.actionButton(first?"Continue":"Save language",this::finishSetup,true),-1,-2);
         if(!first)root.addView(r.actionButton("Cancel",this::dismiss,false),-1,-2);
-        setContentView(scroll);renderOptions();
+        setContentView(scroll);renderChoice();
     }
     void chooseLanguage(){
         LinearLayout panel=r.box(true);EditText search=Controls.input(r);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Search languages");r.pad(search,12,8);panel.addView(search,-1,-2);
@@ -54,37 +51,53 @@ final class LanguageSetup extends FolioScreen {
                 if(code.equals(Ui.phone().getLanguage()))text+=" · phone language";
                 if(code.equals(selected))text="✓ "+text;
                 TextView row=r.label(text,16,INK,code.equals(selected));r.pad(row,12,12);row.setMinHeight(r.dp(48));row.setBackground(GlassUI.ripple(r,r.round(code.equals(selected)?MINT:PAPER,12)));row.setFocusable(true);
-                row.setOnClickListener(v->{selected=code;dialog.dismiss();renderOptions();});results.addView(row,-1,-2);
+                row.setOnClickListener(v->{selected=code;dialog.dismiss();renderChoice();});results.addView(row,-1,-2);
             }
             if(results.getChildCount()==0)results.addView(r.label("No supported languages match.",14,MUTED,false));
         };
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}public void afterTextChanged(Editable e){}});
         render.run();dialog.show();
     }
-    CheckBox option(String title,String description,boolean enabled,boolean checked){
-        CheckBox check=new CheckBox(r);check.setText(title);check.setTextColor(INK);check.setEnabled(enabled);check.setChecked(enabled&&checked);options.addView(check,-1,-2);
-        TextView detail=r.label(description,13,MUTED,false);r.pad(detail,32,0);options.addView(detail,-1,-2);return check;
-    }
-    void renderOptions(){
-        String code=selected;String name=LanguagePack.nativeName(code);
-        choice.setText(name+" · "+LanguagePack.englishName(code)+"   ▾");choice.setContentDescription("Main language: "+name+". Choose language.");
-        options.removeAllViews();options.addView(r.label("Make Folio yours",19,INK,true));
-        boolean builtin=UiTranslation.builtIn(code),supported=builtin||UiTranslation.supported(code);
-        boolean previous=code.equals(Ui.interfaceCode())&&Ui.prefs().getBoolean("languageSetupComplete",false);
-        translate=option("Use "+name+" for the interface",builtin?"Built-in translations; newer labels may remain English.":supported?"Optional offline translation model. Some labels may remain English.":"Interface translation unavailable; keep English.",supported,code.equals("en")||code.equals("es")||previous);
-        long bytes=LanguagePack.missingVoiceBytes(r,code);
-        boolean qwen=Arrays.asList(Director.LANGUAGES).contains(code);
-        String detail=(LanguagePack.count(code)>0?LanguagePack.count(code)+" standard voices":"No standard voices")+(qwen?" · Ultra Natural Voices supported":"")+(bytes>0?" · about "+((bytes+999999)/1000000)+" MB of additional voice files":LanguagePack.count(code)>0?" · standard voice models already included or installed":"")+(DictionaryPack.installed(r,code)?"\nOffline dictionary "+(DictionaryPack.bundled(r,code)?"included.":"installed."):LanguagePack.dictionary(code)?"\nOffline dictionary available (may need several GB).":"\nOffline dictionary not offered.")+(LanguagePack.translation(code)?" Offline translation models available.":"");
-        pack=option("Install missing language resources",detail,bytes>0||LanguagePack.dictionary(code)&&!DictionaryPack.installed(r,code)||LanguagePack.translation(code),false);
+    void renderChoice(){
+        String name=LanguagePack.nativeName(selected),english=LanguagePack.englishName(selected);
+        choice.setText(name+(name.equalsIgnoreCase(english)?"":" · "+english)+"   ▾");
+        choice.setContentDescription("Main language: "+name+". Choose language.");
     }
     void finishSetup(){
+        if(completed)return;
+        if(!SetupRules.needsStarterOffer(selected)){save(false);return;}
+        String code=selected,name=LanguagePack.nativeName(code);
+        List<Integer> voices=SetupRules.starterVoices(code);
+        long bytes=LanguagePack.missingStarterVoiceBytes(r,code);
+        boolean dict=LanguagePack.dictionary(code),dictReady=DictionaryPack.installed(r,code),translator=LanguagePack.translation(code);
+        StringBuilder detail=new StringBuilder();
+        detail.append("Offline dictionary: ").append(dictReady?"Already included or installed":dict?(DictionaryPack.bilingual(code)?"Download available · English definitions, translated offline when possible":"Download available"):"Online dictionary only for now");
+        detail.append("\n\nOffline translator: ").append(translator?"English ↔ "+name:"Not available for this language");
+        detail.append("\n\nStandard voices: ");
+        if(voices.isEmpty())detail.append("No standard offline voices available");
+        else{
+            for(int i=0;i<voices.size();i++){if(i>0)detail.append(", ");detail.append(Neural.name(voices.get(i)));}
+            detail.append(bytes>0?" · about "+((bytes+999999)/1000000)+" MB":" · already installed");
+        }
+        if(dict&&!dictReady)detail.append("\n\nThe dictionary may require substantial storage.");
+        if(!voices.isEmpty()||dict||translator)detail.append("\n\nDownloads continue in the background"+(Ui.prefs().getBoolean("wifiDownloads",true)?" over Wi-Fi.":"."));
+        FolioSheet.Builder prompt=new FolioSheet.Builder(r).setTitle("Download "+name+" resources?")
+            .setMessage(detail.toString()).setNegativeButton("Not now",(d,i)->save(false))
+            .setNeutralButton("Change language",(d,i)->chooseLanguage());
+        if(bytes>0||dict&&!dictReady||translator)prompt.setPositiveButton("Download",(d,i)->save(true));
+        prompt.show();
+    }
+    void save(boolean download){
         if(completed)return;completed=true;
-        boolean use=translate.isChecked(),machine=use&&!UiTranslation.builtIn(selected)&&UiTranslation.supported(selected);
-        boolean full=pack.isChecked();
-        Ui.prefs().edit().putString("mainLanguage",selected).putString("interfaceLanguage",use?selected:"en").putBoolean("machineInterface",machine).putBoolean("languageSetupComplete",true).putBoolean("languageOnboardingV2",true).putBoolean("wifiDownloads",wifi.isChecked()).commit();
-        if(machine)DownloadWork.interfaceTranslation(r,selected);
-        if(full)LanguagePack.enqueue(r,selected);
-        if(full||machine)Ui.notifyUser("Optional language resources queued. See Downloads for progress.");
+        String code=selected;
+        boolean builtin=UiTranslation.builtIn(code);
+        boolean machine=!builtin&&UiTranslation.supported(code)&&(download||UiTranslation.ready(r,code));
+        boolean wifi=Ui.prefs().getBoolean("wifiDownloads",true);
+        Ui.prefs().edit().putString("mainLanguage",code).putString("interfaceLanguage",builtin||machine?code:"en")
+            .putBoolean("machineInterface",machine).putBoolean("languageSetupComplete",true)
+            .putBoolean("languageOnboardingV2",true).putBoolean("languageOnboardingV3",true).putBoolean("wifiDownloads",wifi).commit();
+        if(download){LanguagePack.enqueueStarter(r,code);if(machine)DownloadWork.interfaceTranslation(r,code);}
         dismiss();Ui.refresh();r.recreate();
+        if(download)Ui.notifyUser("Language resources queued. See Downloads for progress.");
     }
 }

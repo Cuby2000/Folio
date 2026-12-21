@@ -35,17 +35,27 @@ if __name__ == "__main__":
         time.sleep(3)
         setup = capture("language-setup")
         assert any("main language" in n.get("text", "") for n in setup), "First-launch language prompt missing"
+        assert not any("Install missing language resources" in n.get("text","") or "Make Folio yours" in n.get("text","") or "Wi-Fi only" in n.get("text","") for n in setup), "Old crowded onboarding still visible"
         choice = next(n for n in setup if n.get("content-desc","").startswith("Main language:"))
         tap(setup, choice.get("content-desc"))
         languages = capture("language-search")
         assert any("Search languages" in (n.get("text","")+" "+n.get("hint","")) for n in languages), "Language search is missing"
         assert any("Español" in n.get("text","") for n in languages), "Popular native language labels are missing"
-        tap(languages, "Cancel")
-        setup = capture("language-setup-return")
-        if not any(n.get("text") == "Continue" for n in setup):
-            adb("shell", "input", "swipe", 200, 650, 200, 200, 350)
-            setup = capture("language-setup-options")
-        tap(setup, "Continue")
+        french=next(n.get("text") for n in languages if "Français" in n.get("text","") and "French" in n.get("text",""))
+        tap(languages, french)
+        setup=capture("language-french")
+        assert not any("Offline dictionary:" in n.get("text","") for n in setup), "Download details appeared before language confirmation"
+        tap(setup,"Continue")
+        resources=capture("language-starter-offer")
+        message=" ".join(n.get("text","") for n in resources)
+        assert "Offline dictionary:" in message and "Offline translator:" in message and "Standard voices:" in message, "Missing starter resource details"
+        assert "1129 standard voices" not in message and "Siwis" in message, "Unexpected voice selection"
+        tap(resources,"Change language")
+        languages=capture("language-change")
+        english=next(n.get("text") for n in languages if n.get("text","").startswith("English"))
+        tap(languages,english)
+        setup=capture("language-setup-return")
+        tap(setup,"Continue")
         time.sleep(3)
         home = capture("home")
         assert not any("main language" in n.get("text", "") for n in home), "Setup repeated after save"
