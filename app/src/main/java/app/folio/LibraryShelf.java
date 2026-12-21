@@ -32,6 +32,7 @@ final class LibraryShelf {
             LinearLayout row=r.box(false);row.setGravity(Gravity.BOTTOM|Gravity.LEFT);
             row.setPadding(padding,r.dp(10),padding,0);
             frame.addView(row,-1,height+r.dp(10));
+            LinearLayout statuses=r.box(false);statuses.setGravity(Gravity.TOP|Gravity.LEFT);statuses.setPadding(padding,0,padding,0);
             int end=Math.min(ids.size(),start+columns);
             for(int i=start;i<end;i++){
                 String id=ids.get(i);String title=titles.get(id);
@@ -65,9 +66,20 @@ final class LibraryShelf {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(bookWidth,variedHeight);
                 if(i>start)lp.leftMargin=gap;
                 row.addView(spine,lp);
+                // Keep the status on the same column below the plank; titles retain their full spine.
+                LinearLayout cell=r.box(true);
+                LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(bookWidth,-2);
+                if(i>start)statusLp.leftMargin=gap;
+                statuses.addView(cell,statusLp);
+                TextView status=r.label("",11,GOLD,true);
+                status.setGravity(Gravity.CENTER);status.setMaxLines(4);
+                status.setPadding(r.dp(2),r.dp(3),r.dp(2),r.dp(5));
+                cell.addView(status,-1,-2);
+                r.recorded.bindShelf(status,id);
             }
             View plank=new View(r);plank.setBackground(new Wood(true));plank.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.addView(plank,-1,r.dp(15));
+            frame.addView(statuses,-1,-2);
         }
     }
     private abstract static class Painted extends Drawable {

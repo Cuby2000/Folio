@@ -147,7 +147,7 @@ final class AudioLibrary extends FolioScreen {
         if(item.decoded>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
-        String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
+        String file=n.books.getString(rec.book,rec.title)+" - "+VoiceStorage.display(rec.voice)+" "+r.rate(rec.speed);
         if(item.indices.length!=rec.total)file+=Ui.s(R.string.ui_partial);
         dismiss();
         r.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)

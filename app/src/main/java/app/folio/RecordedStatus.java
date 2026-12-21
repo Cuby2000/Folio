@@ -25,7 +25,7 @@ final class RecordedStatus {
                 if(!f.isFile()||f.length()<=0)continue;
                 if(name.matches("[0-9]{1,7}\\.pcm")){
                     int index=Integer.parseInt(name.substring(0,name.length()-4));
-                    if(index>=rec.total||!rec.hasPart(index))continue;
+                    if(!name.equals(index+".pcm")||index>=rec.total||!rec.hasPart(index))continue;
                     saved++;bytes+=f.length();
                 }else if(name.equals("info")||name.matches("[0-9]{1,7}\\.words"))bytes+=f.length();
             }
@@ -38,22 +38,37 @@ final class RecordedStatus {
     }
     final Reader r;
     private Map<String,Stat> data=Collections.emptyMap();
-    private final WeakHashMap<TextView,String> labels=new WeakHashMap<>();
+    private static final class Binding {
+        final String key;final boolean compact;
+        Binding(String key,boolean compact){this.key=key;this.compact=compact;}
+    }
+    private final WeakHashMap<TextView,Binding> labels=new WeakHashMap<>();
     private long next;
     private boolean scanning;
     RecordedStatus(Reader r){this.r=r;}
     String edition(String id){Stat s=data.get(id);return s==null?"":s.text(r);}
-    String group(String key){
+    String group(String key){return group(key,false);}
+    private String group(String key,boolean compact){
         if(r.n==null)return "";
         long bytes=0;int best=0,complete=0,available=0;
         List<String> members=BookEditions.members(r.n,key);
         for(String id:members){Stat s=data.get(id);if(s==null)continue;available++;bytes+=s.bytes;best=Math.max(best,s.best);if(s.complete)complete++;}
         if(available==0)return "";
         String label=complete>0?(members.size()>1?"✓ "+complete+"/"+members.size()+" languages recorded":"✓ Recorded"):best+"% recorded";
+        if(compact){
+            label=complete>0?(members.size()>1?"✓ "+complete+"/"+members.size()+" recorded":"✓ Recorded"):best+"% recorded";
+            return label+"\n"+android.text.format.Formatter.formatFileSize(r,bytes);
+        }
         return label+" · "+android.text.format.Formatter.formatFileSize(r,bytes);
     }
-    void bind(TextView view,String key){labels.put(view,key);paint(view,key);refresh();}
-    private void paint(TextView view,String key){String label=group(key);view.setText(label);view.setVisibility(label.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);}
+    void bind(TextView view,String key){bind(view,key,false);}
+    void bindShelf(TextView view,String key){bind(view,key,true);}
+    private void bind(TextView view,String key,boolean compact){Binding binding=new Binding(key,compact);labels.put(view,binding);paint(view,binding);refresh();}
+    private void paint(TextView view,Binding binding){
+        String label=group(binding.key,binding.compact);view.setText(label);
+        if(binding.compact)view.setContentDescription(group(binding.key));
+        view.setVisibility(label.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
+    }
     void refresh(){
         if(r.n==null||r.isDestroyed()||scanning)return;
         long now=android.os.SystemClock.elapsedRealtime();if(now<next)return;
@@ -61,7 +76,7 @@ final class RecordedStatus {
         File root=r.n.recordings();
         new Thread(()->{
             Map<String,Stat> result=scan(root);
-            r.runOnUiThread(()->{scanning=false;if(r.isDestroyed())return;data=result;for(Map.Entry<TextView,String> e:new ArrayList<>(labels.entrySet()))if(e.getKey()!=null)paint(e.getKey(),e.getValue());});
+            r.runOnUiThread(()->{scanning=false;if(r.isDestroyed())return;data=result;for(Map.Entry<TextView,Binding> e:new ArrayList<>(labels.entrySet()))if(e.getKey()!=null)paint(e.getKey(),e.getValue());});
         },"Folio recording sizes").start();
     }
 }

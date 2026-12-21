@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.function.BooleanSupplier;
 import org.json.*;
 
-/** Curated, opt-in public-domain/CC0 images. No automatic network requests. */
+/** Curated public-domain/CC0 images included in the APK. Legacy download support is retained for older builds. */
 final class VisualAssets {
     static final class Item {
         final String id,name,file,credit,license;final boolean paper;
@@ -19,18 +19,19 @@ final class VisualAssets {
     }
     static final Item[] ITEMS={
         new Item("paper","Paper fibers","Texture paper.jpg","Paolo Neo","Public domain",true),
-        new Item("vintage","Vintage paper","Old Paper texture.jpg","leonardoai","CC0",true),
-        new Item("linen","Woven fabric","Fabric002 4K Color.jpg","ambientCG","CC0",true),
+        new Item("vintage","Vintage paper","Old Paper texture.jpg","leonardoai","Public domain",true),
+        new Item("linen","Woven fabric","Fabric002 4K Color.jpg","ambientCG / Lennart Demes","CC0",true),
         new Item("marble","Marble","Marble Texture.png","ORIGAMEDIGITAL","CC0",true),
         new Item("wood","Wood grain","Wood Texture Background.jpg","Bango Textures","CC0",true),
         new Item("friends","Library of friends","L Block Still life with books.jpg","L. Block","Public domain",false),
         new Item("openbook","Still life with an open book","Still Life with an Open Book by Jan Vermeulen.jpg","Jan Vermeulen","Public domain",false),
-        new Item("library","Library interior","Jan van der Heyden - Still Life with a Book and Other Objects.jpg","Jan van der Heyden","Public domain",false),
+        new Item("library","Still life with a book and other objects","Jan van der Heyden - Still Life with a Book and Other Objects.jpg","Jan van der Heyden","Public domain",false),
         new Item("notman","Still life with books","Still Life with Books MET DP139567.jpg","Attributed to William Notman / The Met","CC0",false)
     };
     static Item get(String id){for(Item i:ITEMS)if(i.id.equals(id))return i;return null;}
     static File file(Context c,Item i){return new File(c.getFilesDir(),"visual-"+i.id+".jpg");}
-    static boolean bundled(Context c,Item i){if(i==null||!"openbook".equals(i.id))return false;try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){return in.read()!=-1;}catch(IOException ignored){return false;}}
+    static String asset(Item i){return "visual/"+i.id+".jpg";}
+    static boolean bundled(Context c,Item i){if(i==null)return false;try(InputStream in=c.getAssets().open(asset(i))){return in.read()!=-1;}catch(IOException ignored){return false;}}
     static boolean installed(Context c,Item i){return i!=null&&((file(c,i).isFile()&&file(c,i).length()>0)||bundled(c,i));}
     static void download(Context c,Item i,BooleanSupplier stopped)throws Exception{
         if(installed(c,i))return;
@@ -59,7 +60,13 @@ final class VisualAssets {
             Files.move(out.toPath(),file(c,i).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{raw.delete();out.delete();}
     }
-    static Bitmap bitmap(Context c,Item i){if(i==null)return null;if(file(c,i).isFile())return BitmapFactory.decodeFile(file(c,i).getPath());if(bundled(c,i))try(InputStream in=c.getAssets().open("visual/default-openbook.jpg")){BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=2;return BitmapFactory.decodeStream(in,null,o);}catch(IOException ignored){}return null;}
+    static Bitmap bitmap(Context c,Item i){
+        if(i==null)return null;
+        // Included, bounded-size images take priority over outdated downloaded copies.
+        try(InputStream in=c.getAssets().open(asset(i))){Bitmap image=BitmapFactory.decodeStream(in);if(image!=null)return image;}catch(IOException ignored){}
+        if(file(c,i).isFile())return BitmapFactory.decodeFile(file(c,i).getPath());
+        return null;
+    }
     static Drawable paper(Reader r,boolean sepia){
         Item item=get(Ui.prefs().getString("visualPaper",""));
         if(item==null||!item.paper)return null;

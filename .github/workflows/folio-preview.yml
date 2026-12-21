@@ -150,6 +150,8 @@ jobs:
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 tools/bundle_ambience.py
+      - name: Verify offline visual assets
+        run: python3 tests/visual_assets.py
       - name: Compile preview APK
         run: |
           free -h
@@ -170,6 +172,7 @@ jobs:
           python3 tools/bundle_qwen.py --check-apk "$APK"
           python3 tools/bundle_dictionary.py --check-apk "$APK"
           python3 tools/bundle_ambience.py --check-apk "$APK"
+          python3 tests/visual_assets.py "$APK"
           test "$(stat -c%s "$APK")" -lt 2147483648
           cp "$APK" Folio-Reader.apk
       - uses: actions/upload-artifact@v4

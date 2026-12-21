@@ -92,3 +92,10 @@ Outstanding: full preinstalled EN/ES packs, artwork, demo render background
 integration, alignment for unsupported engines with no extra model, ambience for
 remaining voice-catalog languages, and automatic restart of interrupted translation.
 Actual device synthesis speed and quality need on-device measurement.
+
+## Reader 1.32
+
+- Ultra Natural Voices is the display name for the existing high-quality voice engine. Existing internal recording/model IDs remain unchanged.
+- Five reading textures and four original-source library images are included as small offline JPEGs. See [Visual artwork credits](VISUAL_CREDITS.md). No gallery downloads are needed for these assets.
+- Antique shelves show recording completion and saved audio size for each book family.
+- Translation continues as a foreground data-sync job when the translation screen closes or the app is backgrounded. A notification allows pausing. A force-stopped or killed process is not automatically restarted for translation.

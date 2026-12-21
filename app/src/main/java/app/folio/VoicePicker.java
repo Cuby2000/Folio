@@ -218,7 +218,7 @@ final class VoicePicker extends FolioScreen {
         LinearLayout card=r.box(true);GlassUI.raised(r,card,20);r.pad(card,12,12);rows.addView(card,-1,-2);
         card.addView(r.label("ULTRA NATURAL VOICES",12,GlassUI.accent(),true));
         card.addView(r.label("Expressive narration",21,INK,true));
-        card.addView(r.label("Advanced AI voices · Qwen3-TTS · 10 languages",13,MUTED,false));
+        card.addView(r.label("Advanced offline voices · 10 languages",13,MUTED,false));
         card.addView(r.label(Director.languageList(),12,MUTED,false));
         card.addView(r.label(Director.supports(n.studioLanguage())?"This book · "+Director.languageName(n.studioLanguage()):"Not supported for this book’s language",13,GlassUI.accent(),true));
         card.addView(r.label(Studio.installed(r)?"Ready offline · "+Reader.mb(Studio.preparedBytes(r)):Studio.bundled(r)?"Included in app · prepare once":"Model download required · 1.57 GB",12,MUTED,false));

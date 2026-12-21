@@ -385,7 +385,7 @@ public class Narrator extends Service {
                     loading=false;offsetMs=0;savedPhonePlayback=false;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
-                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
+                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
                     lines=parts;chapters=index;ambienceTimeline=cues;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
@@ -599,7 +599,7 @@ public class Narrator extends Service {
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
         if(castEnabled()&&!castReady()){
-            if(studio())message("Download Qwen from the Voice menu first.");else downloadCast(castLang());return;
+            if(studio())message("Prepare Ultra Natural Voices from the Voice menu first.");else downloadCast(castLang());return;
         }
         if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
@@ -655,6 +655,7 @@ public class Narrator extends Service {
         return playing||autoPlay||rendering()||recoveringRender?START_STICKY:START_NOT_STICKY;
     }
     public void onTaskRemoved(Intent root){
+        if(translating()){super.onTaskRemoved(root);return;} // No automatic restart; the active foreground job keeps running.
         if(playing)checkpoint(false);
         if(rendering()){promoteForeground();renderProgress(renderJob);}
         super.onTaskRemoved(root);

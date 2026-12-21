@@ -91,7 +91,7 @@ final class CharacterVoices extends FolioScreen {
     }
     void preview(Cast.Part part){
         if(n.rendering()){status.setText(Ui.t("Pause background generation first to preview a voice."));return;}
-        if(!Studio.installed(r)){status.setText(Ui.t("Download the Qwen model first."));return;}
+        if(!Studio.installed(r)){status.setText(Ui.t("Prepare Ultra Natural Voices first."));return;}
         if(previewing){boolean same=part.character.equals(playingCharacter)&&part.voice==playingVoice;stopPreview();if(same){render();return;}}
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){status.setText(Ui.t("Audio is in use."));return;}
         previewing=true;playingCharacter=part.character;playingVoice=part.voice;int request=++serial;long began=android.os.SystemClock.elapsedRealtime();String estimateKey="preview.ultra."+part.voice;long learned=n.prefs.getLong(estimateKey,-1);sampleFeedback("Preparing sample · "+part.character+" · "+Director.displayVoice(part.voice)+" · "+RemainingTime.format(learned),true);render();

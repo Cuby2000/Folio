@@ -124,7 +124,7 @@ final class TranslateBook extends FolioScreen {
         save.setEnabled(!same);listen.setEnabled(!same&&(voice>=0||localVoices.containsKey(code)));downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
-        r.runOnUiThread(()->{
+        n.main.post(()->{
             if(canceled || !running)return;
             n.translationProgress(label,percent);
             if(!isShowing()||r.isDestroyed())return;
@@ -150,7 +150,7 @@ final class TranslateBook extends FolioScreen {
         if(!n.beginTranslation("Translating · "+base,()->canceled=true)){n.message("Finish the active audiobook or other task before translating.");return;}
         running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
-        from.setEnabled(false);to.setEnabled(false);close.setText("Background");
+        from.setEnabled(false);to.setEnabled(false);close.setText(Reader.tr("Continue in background","Continuar en segundo plano","Continuă în fundal","Continuer en arrière-plan"));
         listen.setVisibility(View.GONE);save.setVisibility(View.GONE);downloadLanguages.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
         
         update(Ui.s(R.string.ui_preparing_language_models),-1);
@@ -177,10 +177,10 @@ final class TranslateBook extends FolioScreen {
                     log.delete();
                 }
                 if(play && !canceled){
-                    if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
+                    if(!VoicePacks.installed(n.getNoBackupFilesDir(),voice)){
                         update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
                         RemainingTime downloadEta=new RemainingTime();downloadEta.progress(SystemClock.elapsedRealtime(),0);
-                        VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
+                        VoicePacks.download(n.getNoBackupFilesDir(),voice,p->{
                             if(canceled)throw new CancellationException();
                             downloadEta.progress(SystemClock.elapsedRealtime(),p);update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"% · "+downloadEta.label(100-p),p);
                         });

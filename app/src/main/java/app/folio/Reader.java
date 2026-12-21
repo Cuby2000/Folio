@@ -757,7 +757,7 @@ public class Reader extends Activity {
         getWindow().getDecorView().post(this::offerBookCast);
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
-        if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Qwen audio buffer…","Preparando audio Qwen…","Se pregătește audio Qwen…","Préparation audio Qwen…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
+        if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Ultra Natural audio buffer…","Preparando audio Ultra Natural…","Se pregătește audio Ultra Natural…","Préparation audio Ultra Natural…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
@@ -1365,8 +1365,8 @@ public class Reader extends Activity {
         if(n==null||n.id==null||n.loading||n.making)return;
         if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
         boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Qwen3-TTS · usar en este libro"}:
-            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Qwen3-TTS · use in this book"};
+        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Ultra Natural Voices · usar en este libro"}:
+            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Ultra Natural Voices · use in this book"};
         new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
@@ -1464,7 +1464,7 @@ public class Reader extends Activity {
                     if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}
                     target.refresh();if(ready==null)target.message("Ultra Natural Voices ready offline. Tap Play.");
                 });
-            }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen: "+e.getMessage()+" · Try again.");});}
+            }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Ultra Natural Voices: "+VoiceStorage.display(e.getMessage())+" · Try again.");});}
         },"Qwen model preparation").start();
     }
 

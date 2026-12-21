@@ -40,7 +40,7 @@ final class CastLab extends FolioScreen {
         if(installing)return;
         if(Studio.installed(r)){studio.setChecked(!studio.isChecked());return;}
         if(Studio.bundled(r)){prepareStudio();return;}
-        new FolioSheet.Builder(r).setTitle("Qwen3-TTS · 1.57 GB")
+        new FolioSheet.Builder(r).setTitle("Ultra Natural Voices · 1.57 GB")
             .setMessage(words("Offline voice model. Allow 1.8 GB of free storage. Use Wi-Fi for this optional download.",
                 "Modelo sin conexión. Necesita 1,8 GB libres. Usa wifi para la descarga opcional."))
             .setNegativeButton(words("Cancel","Cancelar"),null).setPositiveButton(words("Download","Descargar"),(dialog,i)->prepareStudio()).show();
@@ -49,15 +49,15 @@ final class CastLab extends FolioScreen {
         if(installing)return;
         stop();installing=true;
         final boolean local=Studio.bundled(r);
-        final String label=local?words("Preparing included Qwen","Preparando Qwen incluido"):words("Downloading Qwen","Descargando Qwen");
+        final String label=local?words("Preparing included Ultra Natural Voices","Preparando Ultra Natural Voices incluidas"):words("Downloading Ultra Natural Voices","Descargando Ultra Natural Voices");
         download.setText(label+" · 0%");status.setText(label+" · 0%");updateEngine();
         new Thread(()->{
             try{
                 Studio.install(r.getApplicationContext(),pct->main.post(()->{
                     if(!closed){download.setText(label+" · "+pct+"%");status.setText(label+" · "+pct+"%");}
                 }));
-                main.post(()->{if(!closed){installing=false;studio.setChecked(true);updateEngine();status.setText(words("Qwen ready offline","Qwen listo sin conexión"));}});
-            }catch(Exception e){main.post(()->{if(!closed){installing=false;updateEngine();status.setText("Qwen · "+e.getMessage()+" · "+words("Tap to retry","Pulsa para reintentar"));}});}
+                main.post(()->{if(!closed){installing=false;studio.setChecked(true);updateEngine();status.setText(words("Ultra Natural Voices ready offline","Ultra Natural Voices listas sin conexión"));}});
+            }catch(Exception e){main.post(()->{if(!closed){installing=false;updateEngine();status.setText("Ultra Natural Voices · "+VoiceStorage.display(e.getMessage())+" · "+words("Tap to retry","Pulsa para reintentar"));}});}
         },"Qwen model preparation").start();
     }
     private boolean pocket(){return "es".equals(lang)&&!directed()&&lola.isChecked();}
@@ -117,10 +117,10 @@ final class CastLab extends FolioScreen {
         lola.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
         studioPanel=r.box(true);contents.addView(studioPanel,-1,-2);
         download=r.chip("",this::installStudio);studioPanel.addView(download);
-        studio=Controls.toggle(r);studio.setText("Qwen3-TTS · 1.7B · experimental");studio.setTextColor(INK);
+        studio=Controls.toggle(r);studio.setText("Ultra Natural Voices");studio.setTextColor(INK);
         studio.setChecked(Studio.installed(r));studioPanel.addView(studio);
         studio.setOnCheckedChangeListener((v,on)->{stop();analyze();updateEngine();});
-        emotion=r.chip("",()->new FolioSheet.Builder(r).setTitle("Emoción · Qwen")
+        emotion=r.chip("",()->new FolioSheet.Builder(r).setTitle(words("Emotion · Ultra Natural Voices","Emoción · Ultra Natural Voices"))
             .setSingleChoiceItems(Director.LABELS,mood,(dialog,i)->{dialog.dismiss();stop();mood=i;updateEngine();}).show());
         studioPanel.addView(emotion);
         intensity=r.label("",14,INK,true);studioPanel.addView(intensity);
@@ -133,10 +133,10 @@ final class CastLab extends FolioScreen {
         studioPanel.addView(r.chip("Language sample",()->input.setText(Director.sample(lang))));
         studioPanel.addView(r.chip("Usar en el libro actual",()->{
             if(n.id==null||n.making||n.archive!=null||previous){status.setText("Abre un libro editable y desactiva la comparación.");return;}
-            stop();n.useStudio(directed());status.setText(directed()?"Libro · Qwen automático":"Libro · reparto compacto");
+            stop();n.useStudio(directed());status.setText(directed()?words("Book · automatic Ultra Natural Voices","Libro · Ultra Natural Voices automáticas"):words("Book · compact cast","Libro · reparto compacto"));
         }));
-        TextView help=r.label(words("Live generation. Emotion controls require Qwen. Books use automatic direction.",
-            "Síntesis en directo. Las emociones requieren Qwen. Los libros usan dirección automática."),15,MUTED,false);
+        TextView help=r.label(words("Live generation. Emotion controls require Ultra Natural Voices. Books use automatic direction.",
+            "Síntesis en directo. Las emociones requieren Ultra Natural Voices. Los libros usan dirección automática."),15,MUTED,false);
         contents.addView(help);
         input=new EditText(r);input.setTextColor(INK);input.setTextSize(16);
         input.setGravity(android.view.Gravity.TOP);input.setMinLines(7);input.setMaxLines(12);
@@ -213,11 +213,11 @@ final class CastLab extends FolioScreen {
         boolean ready=Studio.installed(r);
         studio.setVisibility(ready?View.VISIBLE:View.GONE);
         studio.setEnabled(!previous&&!multilingualOnly());
-        if(!installing)download.setText(ready?(studio.isChecked()?"Cambiar a voces compactas":"Cambiar a Qwen"):Studio.bundled(r)?words("Use included Qwen · offline","Usar Qwen incluido · sin conexión"):words("Download Qwen · 1.57 GB","Descargar Qwen · 1,57 GB"));
+        if(!installing)download.setText(ready?(studio.isChecked()?words("Switch to compact voices","Cambiar a voces compactas"):words("Switch to Ultra Natural Voices","Cambiar a Ultra Natural Voices")):Studio.bundled(r)?words("Prepare included voices · offline","Preparar voces incluidas · sin conexión"):words("Download Ultra Natural Voices · 1.57 GB","Descargar Ultra Natural Voices · 1,57 GB"));
         download.setEnabled((!previous||multilingualOnly())&&!installing&&(!multilingualOnly()||!ready));
-        emotion.setText("Emoción · "+Director.LABELS[mood]);
+        emotion.setText(words("Emotion · ","Emoción · ")+Director.LABELS[mood]);
         emotion.setEnabled(directed());
-        intensity.setText("Intensidad Qwen · "+level+"%");
+        intensity.setText(words("Emotion intensity · ","Intensidad de emoción · ")+level+"%");
         lola.setVisibility(!previous&&!directed()&&"es".equals(lang)?View.VISIBLE:View.GONE);
         engineLabel.setText((previous?words("Previous · ","Anterior · "):words("Contextual · ","Contextual · "))+(installed?words("Natural neural voices · ready","Voces neuronales naturales · listas"):
             words("Natural voice download required · no robotic voices","Descarga de voces naturales necesaria · sin voces robóticas")));
