@@ -142,6 +142,8 @@ jobs:
           mkdir -p /tmp/folio-preview-test
           javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/VoicePreviewCache.java tests/VoicePreviewCacheTest.java
           java -cp /tmp/folio-preview-test app.folio.VoicePreviewCacheTest
+          javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/GeneratedPreviewCache.java tests/GeneratedPreviewCacheTest.java
+          java -cp /tmp/folio-preview-test app.folio.GeneratedPreviewCacheTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

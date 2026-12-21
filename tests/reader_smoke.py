@@ -59,6 +59,12 @@ if __name__ == "__main__":
         time.sleep(3)
         home = capture("home")
         assert not any("main language" in n.get("text", "") for n in home), "Setup repeated after save"
+        tap(home, "Add document")
+        imports=capture("illustrated-import-menu")
+        for label in ("Open a file","Paste text","Discover books","Scan phone downloads","Import multiple files"):
+            assert any(n.get("text","")==label for n in imports), "Missing import action: "+label
+        adb("shell","input","keyevent",4)
+        home=capture("home-after-import-sheet")
         tap(home, "Continue Listening")
         player = capture("player")
         tap(player, "Read Along")

@@ -1568,7 +1568,7 @@ public class Reader extends Activity {
     }
     void add(){
         if(n==null || busy || n.making)return;
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library)).setImportArt()
             .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Scan phone downloads","Import multiple files"},(d,i)->{
                 if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else if(i==3)DownloadScanner.launch(this);else Imports.prompt(this);
             }).show();

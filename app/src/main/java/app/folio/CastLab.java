@@ -291,11 +291,11 @@ final class CastLab extends FolioScreen {
         updateEngine();
         int request=++serial;
         status.setText(words("Preparing voice sample…","Preparando muestra de voz…"));pulse.active(true);action.setText(words("Loading · Stop","Cargando · Detener"));
-        n.neural.demo(parts,previous&&!directed(),index->{
+        n.neural.demo(parts,previous&&!directed(),(index,hit)->{
             if(closed||!active||request!=serial)return;
             boolean buffering=n.neural.waiting;pulse.active(buffering);action.setText(buffering?words("Loading · Stop","Cargando · Detener"):words("Stop test","Detener prueba"));cursor=index;soundUpdate();
             Cast.Part p=parts.get(index);
-            status.setText(p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
+            status.setText((hit&&!buffering?words("Saved sample · ","Muestra guardada · "):"")+p.character+" · "+(index+1)+"/"+parts.size()+"\n"+p.text);
         },()->{
             if(request!=serial||!active)return;
             stop();status.setText(words("Test complete. Play again or change the text.","Prueba completa. Repite o cambia el texto."));

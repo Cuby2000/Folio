@@ -314,10 +314,82 @@ final class Neural {
             return clip;
         },position,words,done,failed,qwen||order!=null||phone);
     }
-    void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.IntConsumer position,Runnable done,Runnable failed){
+    private File previewRoot(){return new File(context.getNoBackupFilesDir(),"generated-voice-previews");}
+    private Recording.Clip readPreview(String key){
+        GeneratedPreviewCache.Audio audio=GeneratedPreviewCache.read(previewRoot(),key);
+        return audio==null?null:new Recording.Clip(audio.pcm,audio.rate);
+    }
+    private boolean savePreview(String key,Recording.Clip clip){
+        // Save before audio is delivered to the player, not after listening finishes.
+        // Full storage must not prevent the user hearing the voice.
+        try{GeneratedPreviewCache.save(previewRoot(),key,new GeneratedPreviewCache.Audio(clip.rate,clip.pcm));return true;}
+        catch(IOException error){android.util.Log.w("Folio","Unable to save preview",error);return false;}
+    }
+    private String naturalPreviewKey(int id,String text,float speed,int style){
+        return GeneratedPreviewCache.key("natural-sherpa-1.13.8-v1",String.valueOf(id),text,Float.toString(speed),String.valueOf(style));
+    }
+    boolean hasNarratorPreview(int id,String text,float speed){
+        return GeneratedPreviewCache.file(previewRoot(),naturalPreviewKey(id,text,speed,smoothing(null))).isFile();
+    }
+    void preview(String text,int id,float speed,java.util.function.Consumer<Boolean> playing,Runnable done,Runnable failed){
+        int style=smoothing(null);
+        String key=naturalPreviewKey(id,text,speed,style);
+        previewStream(java.util.Collections.singletonList(key),i->render(text,id,speed,style),false,
+            (i,hit)->{if(!waiting)playing.accept(hit);},done,failed);
+    }
+    void previewPhone(String text,String engine,String voice,String locale,float speed,java.util.function.Consumer<Boolean> playing,Runnable done,Runnable failed){
+        String version="";
+        try{version=context.getPackageManager().getPackageInfo(engine,0).versionName;}catch(Exception ignored){}
+        String key=GeneratedPreviewCache.key("android-tts-v1",engine,version,voice,locale,text,Float.toString(speed));
+        final int request=generation+1;
+        previewStream(java.util.Collections.singletonList(key),i->{
+            try(PhoneRender phone=new PhoneRender(context)){
+                phone.prepare(engine,voice,()->request!=generation);
+                return phone.preview(text,speed,()->request!=generation);
+            }catch(Exception e){throw new IOException("Device preview unavailable",e);}
+        },false,(i,hit)->{if(!waiting)playing.accept(hit);},done,failed);
+    }
+    void demo(java.util.List<Cast.Part> parts,boolean previous,java.util.function.BiConsumer<Integer,Boolean> position,Runnable done,Runnable failed){
         int style=previous?9:smoothing(null);
         boolean qwen=!parts.isEmpty()&&parts.get(0).direction!=null;
-        stream(0,parts.size(),qwen,0,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),position,null,done,failed,false);
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>();
+        for(Cast.Part part:parts)keys.add(GeneratedPreviewCache.key("cast-preview-v1",
+            part.direction==null?"sherpa-1.13.8":Studio.previewModelKey(context),
+            String.valueOf(part.voice),part.text,part.character,part.language,part.direction,part.context,
+            String.valueOf(part.pace),String.valueOf(part.pitch),String.valueOf(previous),String.valueOf(style)));
+        previewStream(keys,i->renderCast(java.util.Collections.singletonList(parts.get(i)),1f,style,previous),qwen,position,done,failed);
+    }
+    /** Cached clips use disk playback, never wait behind a native model load. Misses synthesize on the
+     * existing serialized worker and save there, so a completed clip survives stopping or changing voices. */
+    private void previewStream(java.util.List<String> keys,Source generate,boolean qwen,java.util.function.BiConsumer<Integer,Boolean> position,Runnable done,Runnable failed){
+        final int request=generation+1;
+        final java.util.Map<Integer,Future<Recording.Clip>> pending=new java.util.HashMap<>();
+        final java.util.concurrent.ConcurrentHashMap<Integer,Boolean> hits=new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.concurrent.atomic.AtomicBoolean warned=new java.util.concurrent.atomic.AtomicBoolean();
+        stream(0,keys.size(),qwen,0,i->{
+            String key=keys.get(i);
+            Future<Recording.Clip> task=pending.get(i);
+            if(task==null){
+                Recording.Clip saved=readPreview(key);
+                if(saved!=null){hits.put(i,true);return saved;}
+                task=queue.submit(()->{
+                    if(request!=generation)return null;
+                    // Another just-completed request may have saved the same sample in the meantime.
+                    Recording.Clip clip=readPreview(key);
+                    if(clip!=null){hits.put(i,true);return clip;}
+                    clip=generate.read(i);
+                    if(clip!=null&&(!qwen||request==generation)&&!savePreview(key,clip)&&warned.compareAndSet(false,true))
+                        main.post(()->{if(request==generation)Ui.notifyUser("Could not save voice sample. Check device storage.");});
+                    hits.put(i,false);return clip;
+                });
+                pending.put(i,task);
+            }
+            if(!task.isDone())return null;
+            pending.remove(i);
+            try{return task.get();}
+            catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+            catch(ExecutionException e){throw new IOException(e.getCause());}
+        },i->position.accept(i,Boolean.TRUE.equals(hits.get(i))),null,done,failed,true);
     }
     // All stream state lives on the main looper. Only synthesis and disk IO
     // use the worker. A seek invalidates both pending renders and writes.

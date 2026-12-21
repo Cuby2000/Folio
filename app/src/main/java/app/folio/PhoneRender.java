@@ -40,19 +40,27 @@ final class PhoneRender implements AutoCloseable {
         while(!canceled.getAsBoolean()){if(latch.await(250,TimeUnit.MILLISECONDS))return;if(System.nanoTime()>=deadline)throw new IOException("Device voice timed out");}
         throw new CancellationException();
     }
-    void generate(Recording rec,int index,String text,BooleanSupplier canceled)throws Exception{
+    private Recording.Clip synthesize(Recording rec,int index,String text,float speed,BooleanSupplier canceled)throws Exception{
         File temp=File.createTempFile("folio-phone-",".wav",context.getCacheDir());
         PhoneAudio audio=new PhoneAudio("render"+System.nanoTime(),rec,index);
         try{
-            active=audio;engine.setSpeechRate(rec.speed);
+            active=audio;engine.setSpeechRate(speed);
             if(canceled.getAsBoolean()||engine.synthesizeToFile(text,null,temp,audio.token)!=TextToSpeech.SUCCESS)throw new IOException("Device synthesis could not start");
             waitFor(audio.done,120,canceled);
-            if(!canceled.getAsBoolean()){
-                Recording.Clip clip;
-                try{clip=audio.clip();}catch(IOException e){if(!audio.success)throw e;clip=PhoneWave.read(temp);clip.words=audio.timings(clip.pcm.length);}
-                rec.save(index,clip,audio.ticket);rec.saveWords(index,clip.words,audio.ticket);
+            if(canceled.getAsBoolean())throw new CancellationException();
+            try{return audio.clip();}catch(IOException e){
+                if(!audio.success)throw e;
+                Recording.Clip clip=PhoneWave.read(temp);clip.words=audio.timings(clip.pcm.length);return clip;
             }
         }finally{active=null;temp.delete();}
+    }
+    void generate(Recording rec,int index,String text,BooleanSupplier canceled)throws Exception{
+        long ticket=Recording.epoch;
+        Recording.Clip clip=synthesize(rec,index,text,rec.speed,canceled);
+        if(!canceled.getAsBoolean()){rec.save(index,clip,ticket);rec.saveWords(index,clip.words,ticket);}
+    }
+    Recording.Clip preview(String text,float speed,BooleanSupplier canceled)throws Exception{
+        return synthesize(null,-1,text,speed,canceled);
     }
     @Override public void close(){if(engine!=null){try{engine.stop();engine.shutdown();}catch(RuntimeException ignored){}engine=null;}}
 }

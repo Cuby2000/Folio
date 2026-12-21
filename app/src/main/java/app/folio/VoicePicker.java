@@ -336,7 +336,7 @@ final class VoicePicker extends FolioScreen {
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
     private String sampleText(int id){
-        String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():NaturalVoices.language(id);
+        String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():id==103?"ro":id>=100?"es":NaturalVoices.language(id);
         if(id==230||PremiumVoice.studio(id))return "La noche era tranquila. De pronto, oyó un ruido. ¿Estás ahí? ¡Qué alegría volver a verte! Al fin, sonrió y cerró los ojos.";
         if(lang.equals(n.language(n.id))&&!n.lines.isEmpty())return n.lines.get(n.pos);
         switch(lang){
@@ -344,6 +344,10 @@ final class VoicePicker extends FolioScreen {
             case "pt":return "Quando abriu a janela, uma brisa suave entrou no quarto. Que aventuras o esperavam hoje?";
             case "fr":return "Elle ouvrit la fenêtre. Une brise légère traversa la pièce. Que lui réservait cette journée ?";
             case "it":return "Aprì la finestra e una brezza leggera entrò nella stanza. Che cosa sarebbe successo oggi?";
+            case "ro":return "Dimineața era liniștită. A deschis fereastra și a zâmbit simțind adierea ușoară.";
+            case "ar":return "كان الصباح هادئًا. فتحت النافذة وابتسمت حين شعرت بالنسيم اللطيف.";
+            case "de":return "Der Morgen war still. Sie öffnete das Fenster und lächelte im sanften Wind.";
+            case "ru":return "Утро было тихим. Она открыла окно и улыбнулась, почувствовав лёгкий ветер.";
             case "hi":return "सुबह बहुत शांत थी। उसने खिड़की खोली और हल्की हवा महसूस करके मुस्कराई।";
             case "zh":return "那是一个宁静的早晨。她打开窗户，感受着微风，露出了微笑。";
             default:return "She opened the window and felt the gentle morning breeze. What adventures would today bring?";
@@ -356,26 +360,26 @@ final class VoicePicker extends FolioScreen {
         previewBegan=android.os.SystemClock.elapsedRealtime();previewEstimateKey="preview.time."+id+"."+(voice==null?"local":"phone");
         long learned=n.prefs.getLong(previewEstimateKey,-1);feedback("Preparing voice · "+selection+" · "+RemainingTime.format(learned),true);
         n.main.postDelayed(()->{if(request==previewSerial&&previewLoading&&active!=null)feedback("Still preparing "+selection+" · "+(learned>12000?RemainingTime.format(learned-12000):"Estimating time…")+" · tap Pause to cancel",true);},12000);
-        n.previewStarted=()->previewPlaying(request);
-        if(voice==null && id>=0 && !local(id)){
-            previewUndownloaded(id,request);
+        java.util.function.Consumer<Boolean> playing=hit->{
+            if(request==previewSerial&&active!=null){playingCachedSample=hit;previewPlaying(request);}
+        };
+        Runnable done=()->{if(request==previewSerial)stop();};
+        Runnable failed=()->{if(request==previewSerial)previewFailed(Ui.s(R.string.ui_could_not_preview_this_voice));};
+        if(voice!=null){
+            if(n.engine==null){failed.run();return;}
+            String passage=n.lines.isEmpty()?"Hello, welcome to Folio.":n.lines.get(n.pos);
+            if(passage.length()>200)passage=passage.substring(0,200);
+            n.neural.previewPhone(passage,n.engine.getDefaultEngine(),voice.getName(),voice.getLocale().toLanguageTag(),n.speed,playing,done,failed);
             return;
         }
-        if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
-            String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
-            if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
-            n.neural.speak(null,0,false,passage,null,id,n.speed,()->previewPlaying(request),()->{if(request==previewSerial)stop();},
-                ()->{if(request==previewSerial)previewFailed(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
-            return;
-        }
-        if(voice==null){previewUndownloaded(id,request);return;}
-        n.previewError=()->previewFailed(Ui.s(R.string.ui_preview_unavailable));
-        n.previewToken="preview"+System.nanoTime();
-        String passage=n.lines.isEmpty()?"Hello, welcome to Folio.":n.lines.get(n.pos);
-        n.engine.setSpeechRate(n.speed);
-        if(n.engine.setVoice(voice)!=0 || n.engine.speak(passage,TextToSpeech.QUEUE_FLUSH,null,n.previewToken)!=0){
-            previewFailed(Ui.s(R.string.ui_preview_unavailable));
-        }
+        if(id<0){failed.run();return;}
+        String passage=sampleText(id);
+        if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
+        if(!local(id)&&!n.neural.hasNarratorPreview(id,passage,n.speed)){previewUndownloaded(id,request);return;}
+        n.neural.preview(passage,id,n.speed,playing,done,()->{
+            if(request!=previewSerial)return;
+            if(!local(id))previewUndownloaded(id,request);else failed.run();
+        });
     }
     private File previewDirectory(){return new File(r.getNoBackupFilesDir(),"voice-preview-cache");}
     private void previewUndownloaded(int id,int request){
