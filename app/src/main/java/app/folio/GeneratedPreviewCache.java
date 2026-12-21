@@ -48,7 +48,8 @@ final class GeneratedPreviewCache {
             f.setLastModified(System.currentTimeMillis());return new Audio(rate,pcm);
         }catch(IOException e){f.delete();return null;}
     }
-    static synchronized void save(File root,String key,Audio audio)throws IOException{
+    static synchronized void save(File root,String key,Audio audio)throws IOException{save(root,key,audio,BUDGET);}
+    static synchronized void save(File root,String key,Audio audio,long budget)throws IOException{
         if(!valid(audio.rate,audio.pcm.length))throw new IOException("Invalid preview bounds");
         if(!root.isDirectory()&&!root.mkdirs()&&!root.isDirectory())throw new IOException("Preview cache unavailable");
         File dest=file(root,key),tmp=File.createTempFile("sample-",".part",root);
@@ -60,12 +61,12 @@ final class GeneratedPreviewCache {
                 out.flush();raw.getFD().sync();
             }
             Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            dest.setLastModified(System.currentTimeMillis());trim(root,dest);
+            dest.setLastModified(System.currentTimeMillis());trim(root,dest,budget);
         }finally{tmp.delete();}
     }
-    private static void trim(File root,File keep){
+    private static void trim(File root,File keep,long budget){
         File[] files=root.listFiles(f->f.isFile()&&f.getName().endsWith(".fvp"));if(files==null)return;
         Arrays.sort(files,Comparator.comparingLong(File::lastModified));long bytes=0;for(File f:files)bytes+=f.length();
-        for(File f:files){if(bytes<=BUDGET)break;if(f.equals(keep))continue;long n=f.length();if(f.delete())bytes-=n;}
+        for(File f:files){if(bytes<=budget)break;if(f.equals(keep))continue;long n=f.length();if(f.delete())bytes-=n;}
     }
 }

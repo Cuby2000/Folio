@@ -21,7 +21,8 @@ final class VoicePicker extends FolioScreen {
     private final boolean resume;
     private boolean phone;
     private boolean installedOnly;
-    private boolean lastKokoroReady;
+    private boolean lastKokoroReady, qwenPreparing;
+    private String qwenLanguage;
     private int downloading=-1,percent;private boolean deleting;
     private TextView installed;
 
@@ -52,6 +53,7 @@ final class VoicePicker extends FolioScreen {
         this.r=r;this.n=n;
         resume=n.playing;
         selected=n.speaker;device=n.voice;
+        qwenLanguage=Director.supports(n.studioLanguage())?n.studioLanguage():"en";
         selection=selected<0?Ui.s(R.string.ui_phone_voice):Neural.name(selected);
     }
     protected void onCreate(Bundle saved){
@@ -172,6 +174,7 @@ final class VoicePicker extends FolioScreen {
                     if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact · included":" · Supertonic 3 · included"),id,null);
                 }
             }
+            boolean qwenShown=qwenVoicesSection();
             kokoroSection();
             for(int id:new int[]{101,100,102,103}){
                 String region=id==103?Ui.s(R.string.ui_romanian_rom_n):Ui.s(R.string.ui_spanish_spain_espa_a);
@@ -187,7 +190,7 @@ final class VoicePicker extends FolioScreen {
                 row(a.count>1 && !local(id)?a.name:Neural.name(id),
                     region+(a.count>1?" · "+a.count+Ui.s(R.string.ui_speakers):""),id,null);
             }
-            if(options.isEmpty()){
+            if(options.isEmpty()&&!qwenShown){
                 TextView empty=r.label(installedOnly?Ui.s(R.string.ui_no_matching_downloads_browse_explore):Ui.s(R.string.ui_no_match_try_a_language_or_a_region),15,MUTED,false);
                 r.pad(empty,6,24);rows.addView(empty);
             }
@@ -214,6 +217,67 @@ final class VoicePicker extends FolioScreen {
             }
         }
         paint();
+    }
+    private boolean qwenVoicesSection(){
+        boolean ready=Studio.installed(r);
+        if(installedOnly&&!ready)return false;
+        List<Integer> voices=new ArrayList<>();
+        for(int ref:ModelVoices.options(ModelVoices.QWEN,qwenLanguage))
+            if(matches(ModelVoices.label(ref)+" Qwen Ultra Natural "+Director.languageList()))voices.add(ref);
+        if(voices.isEmpty())return false;
+        LinearLayout card=r.box(true);r.pad(card,12,12);GlassUI.raised(r,card,18);rows.addView(card,-1,-2);
+        card.addView(r.label("Qwen · Ultra Natural voices",20,INK,true));
+        card.addView(r.label("9 voices · "+(ready?"Ready offline":Studio.bundled(r)?"Included · prepare once":"Shared model · 1.57 GB download"),13,MUTED,false));
+        card.addView(r.actionButton("Sample language · "+Director.languageName(qwenLanguage)+" ▾",()->{
+            String[] labels=Arrays.stream(Director.LANGUAGES).map(Director::languageName).toArray(String[]::new);
+            new FolioSheet.Builder(r).setTitle("Qwen preview language").setItems(labels,(d,i)->{stop();qwenLanguage=Director.LANGUAGES[i];list();}).show();
+        },false),-1,-2);
+        if(!ready)card.addView(r.actionButton(qwenPreparing?"Preparing Qwen…":"Prepare Qwen model",this::prepareQwenVoices,false),-1,-2);
+        for(int ref:voices){
+            LinearLayout line=r.box(false);line.setGravity(Gravity.CENTER_VERTICAL);r.pad(line,8,10);rows.addView(line,-1,-2);
+            LinearLayout words=r.box(true);r.flex(line,words);String name=ModelVoices.name(ref);
+            words.addView(r.label(name,17,INK,true));words.addView(r.label(ModelVoices.gender(ref)+" · Qwen · "+Director.languageName(qwenLanguage),13,MUTED,false));
+            if(!global&&n.archive==null&&Director.supports(n.studioLanguage())){
+                TextView select=r.chip("Use",()->{
+                    if(n.rendering()||n.making){n.message("Stop generation before switching voices.");return;}
+                    stop();dismiss();r.chooseQwenMode(true,()->n.assignQwenVoice("Narrator",ref));
+                });r.pad(select,5,5);line.addView(select);
+            }
+            Icons play=r.icon(line,"Play",48,0,INK,null);play.setContentDescription("Preview "+name+" (Qwen)");
+            play.setOnClickListener(v->{if(active==play){stop();return;}stop();if(n.rendering()){n.message("Pause book generation before previewing.");return;}previewQwen(play,ref);});
+            View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
+        }
+        return true;
+    }
+    private void prepareQwenVoices(){
+        if(qwenPreparing||Studio.installed(r))return;
+        if(n.rendering()||n.castDownloading){n.message("Wait for current model activity to finish.");return;}
+        new FolioSheet.Builder(r).setTitle("Prepare Qwen voices?")
+            .setMessage("Allow at least 1.8 GB of free storage. All nine Qwen voices share a model; no book settings will change.")
+            .setPositiveButton("Prepare",(d,i)->{
+                stop();qwenPreparing=true;n.castDownloading=true;list();feedback("Preparing Qwen model…",true);
+                new Thread(()->{
+                    try{
+                        Studio.install(r.getApplicationContext(),pct->n.main.post(()->{if(isShowing())feedback("Preparing Qwen · "+pct+"%",true);}));
+                        n.main.post(()->{qwenPreparing=false;n.castDownloading=false;if(isShowing()){list();feedback("Qwen ready. Tap Play to preview.",false);}n.refresh();});
+                    }catch(Exception|LinkageError e){n.main.post(()->{qwenPreparing=false;n.castDownloading=false;if(isShowing()){list();feedback("Qwen preparation failed · "+VoiceStorage.display(e.getMessage()),false);}n.refresh();});}
+                },"Qwen library model preparation").start();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void previewQwen(Icons icon,int ref){
+        String lang=qwenLanguage;String passage=ModelVoices.sample(lang);
+        if(passage.length()>180){int end=passage.lastIndexOf('.',180);passage=passage.substring(0,end>40?end+1:180);}
+        Cast.Part part=ModelVoices.withRef(new Cast.Part(passage,"Narrator",ModelVoices.raw(ref),1f,1f),ref,lang);
+        List<Cast.Part> parts=Collections.singletonList(part);
+        if(!Studio.installed(r)&&!n.neural.hasCastPreview(parts)){prepareQwenVoices();return;}
+        if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message("Audio is in use.");return;}
+        active=icon;int request=++previewSerial;previewLoading=true;playingCachedSample=false;icon.type="Pause";icon.invalidate();
+        icon.setContentDescription("Loading Qwen sample · tap to cancel");
+        previewBegan=android.os.SystemClock.elapsedRealtime();previewEstimateKey="preview.time.qwen."+ref+"."+lang;
+        final String voiceName=ModelVoices.name(ref)+" · Qwen";feedback("Preparing "+voiceName+" · "+RemainingTime.format(n.prefs.getLong(previewEstimateKey,-1)),true);
+        n.neural.demo(parts,false,(index,hit)->{
+            if(request==previewSerial&&active!=null&&!n.neural.waiting){playingCachedSample=hit;previewPlaying(request);feedback((hit?"Playing saved sample · ":"Playing · ")+voiceName,false);}
+        },()->{if(request==previewSerial)stop();},()->{if(request==previewSerial)previewFailed("Qwen sample failed · retry");});
     }
     private void kokoroSection(){
         ArrayList<Integer> voices=new ArrayList<>();
@@ -338,7 +402,6 @@ final class VoicePicker extends FolioScreen {
     private String sampleText(int id){
         String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():id==103?"ro":id>=100?"es":NaturalVoices.language(id);
         if(id==230||PremiumVoice.studio(id))return "La noche era tranquila. De pronto, oyó un ruido. ¿Estás ahí? ¡Qué alegría volver a verte! Al fin, sonrió y cerró los ojos.";
-        if(lang.equals(n.language(n.id))&&!n.lines.isEmpty())return n.lines.get(n.pos);
         switch(lang){
             case "es":return "Cuando abrió la ventana, una brisa suave llenó la habitación. ¿Qué aventuras le esperaban hoy?";
             case "pt":return "Quando abriu a janela, uma brisa suave entrou no quarto. Que aventuras o esperavam hoje?";

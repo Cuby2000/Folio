@@ -1518,7 +1518,7 @@ public class Reader extends Activity {
     }
     void prepareCastForReading(){
         if(n==null)return;
-        if(n.studio()){chooseQwen();return;}
+        if(n.studio()){if(n.queueMissingCharacterVoices())downloads();else chooseQwen();return;}
         String lang=n.castLang();
         n.downloadCast(lang);downloads();
     }

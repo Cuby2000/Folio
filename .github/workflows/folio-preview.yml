@@ -144,6 +144,12 @@ jobs:
           java -cp /tmp/folio-preview-test app.folio.VoicePreviewCacheTest
           javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/GeneratedPreviewCache.java tests/GeneratedPreviewCacheTest.java
           java -cp /tmp/folio-preview-test app.folio.GeneratedPreviewCacheTest
+      - name: Test demo model selection and isolated saved audio
+        run: |
+          mkdir -p /tmp/folio-demo-test
+          javac -encoding UTF-8 -d /tmp/folio-demo-test app/src/main/java/app/folio/{ModelVoices,Cast,Director,NaturalVoices,GeneratedPreviewCache,DemoAudioStore}.java tests/{ModelVoicesTest,DemoAudioStoreTest}.java
+          java -cp /tmp/folio-demo-test app.folio.ModelVoicesTest
+          java -cp /tmp/folio-demo-test app.folio.DemoAudioStoreTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

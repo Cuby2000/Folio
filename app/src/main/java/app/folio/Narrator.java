@@ -148,23 +148,39 @@ public class Narrator extends Service {
     }
     String voiceAssignmentKey(){return "qwen.assign."+(studioSingle()?"single.":"cast.")+id;}
     Map<String,Integer> assignedVoices(){
-        Map<String,Integer> choices=new TreeMap<>();try{org.json.JSONObject json=new org.json.JSONObject(prefs.getString(voiceAssignmentKey(),"{}"));java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next();int voice=json.optInt(key,-1);for(int v:Director.selectable)if(v==voice)choices.put(key,voice);}}catch(Exception ignored){}return choices;
+        Map<String,Integer> choices=new TreeMap<>();try{org.json.JSONObject json=new org.json.JSONObject(prefs.getString(voiceAssignmentKey(),"{}"));java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next();int voice=json.optInt(key,-1);if(ModelVoices.valid(ModelVoices.normalized(voice),studioLanguage()))choices.put(key,voice);}}catch(Exception ignored){}return choices;
     }
     void assignQwenVoice(String character,int voice){
         if(!studio()||loading||making||rendering()){message("Stop audiobook generation before changing voices.");return;}
-        Map<String,Integer> choices=assignedVoices();if(voice<0)choices.remove(character);else choices.put(character,voice);
+        Map<String,Integer> choices=assignedVoices();if(voice<0)choices.remove(character);else if(ModelVoices.valid(ModelVoices.normalized(voice),studioLanguage()))choices.put(character,voice);else return;
         org.json.JSONObject json=new org.json.JSONObject();for(Map.Entry<String,Integer> e:choices.entrySet())try{json.put(e.getKey(),e.getValue());}catch(org.json.JSONException ignored){}
         pause();prefs.edit().putString(voiceAssignmentKey(),json.toString()).apply();plannedLines=null;refresh();
     }
     List<List<Cast.Part>> castPlan(){
         String lang=studio()?studioLanguage():castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.applyVoices(castParts,assignedVoices());Director.plan(castParts,0,72);}plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.plan(castParts,0,72);ModelVoices.applyOverrides(castParts,assignedVoices(),lang);}plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
-        if(studio())return Studio.installed(this);
+        if(studio()){
+            if(!Studio.installed(this))return false;
+            for(int saved:assignedVoices().values()){
+                int ref=ModelVoices.normalized(saved);
+                if(ModelVoices.model(ref)!=ModelVoices.QWEN&&!VoicePacks.installed(getNoBackupFilesDir(),ModelVoices.raw(ref)))return false;
+            }
+            return true;
+        }
         for(int voice:Cast.packs(castLang(),pocketCastDemo()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
         return true;
+    }
+    boolean queueMissingCharacterVoices(){
+        boolean queued=false;
+        for(int saved:assignedVoices().values()){
+            int ref=ModelVoices.normalized(saved),raw=ModelVoices.raw(ref);
+            if(ModelVoices.model(ref)!=ModelVoices.QWEN&&!VoicePacks.installed(getNoBackupFilesDir(),raw)){DownloadWork.voice(this,raw);queued=true;}
+        }
+        if(queued)message("Selected character voices queued. See Downloads.");
+        return queued;
     }
     void setCast(boolean enabled,String lang){
         if(id==null||archive!=null||making)return;
@@ -441,7 +457,7 @@ public class Narrator extends Service {
         if(loading||making||choosing||lines.isEmpty()||archive!=null||id==null)return;
         if(rendering()){if(!renderJob.recording.dir.equals(edition().dir))message("Another audiobook is generating. Stop it first or let it finish.");return;}
         boolean phone=!castEnabled()&&speaker<0;
-        if(castEnabled()&&!castReady()){if(studio())message("Prepare Ultra Natural Voices first.");else downloadCast(castLang());return;}
+        if(castEnabled()&&!castReady()){if(studio()){if(!queueMissingCharacterVoices())message("Prepare Ultra Natural Voices first.");}else downloadCast(castLang());return;}
         if(!castEnabled()&&!phone&&!Neural.assetsReady(this,speaker)){DownloadWork.voice(this,speaker);message("Voice download queued. Tap Generate Audio once ready.");return;}
         if(phone&&(!ready||engine==null||voice==null||voice.isNetworkConnectionRequired())){message("Choose an installed offline device voice first.");return;}
         if(phone&&!language(id).isEmpty()&&!voice.getLocale().getLanguage().equals(language(id))){message("Choose an offline device voice in the book's language.");return;}
@@ -599,7 +615,7 @@ public class Narrator extends Service {
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
         if(castEnabled()&&!castReady()){
-            if(studio())message("Prepare Ultra Natural Voices from the Voice menu first.");else downloadCast(castLang());return;
+            if(studio()){if(!queueMissingCharacterVoices())message("Prepare Ultra Natural Voices from the Voice menu first.");}else downloadCast(castLang());return;
         }
         if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
