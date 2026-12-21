@@ -22,6 +22,7 @@ final class Bookshelf extends FolioScreen {
     private Icons playingIcon;
     private TextView playingStatus;
     private View gauge;
+    private LibraryLayoutSwitch layouts;
 
     Bookshelf(Reader r,Narrator n){
         super(r);
@@ -63,8 +64,12 @@ final class Bookshelf extends FolioScreen {
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
         collectionButton=r.chip("Collections",this::chooseCollection);
         r.pad(collectionButton,4,6);r.flex(tabs,collectionButton);
+        layouts=new LibraryLayoutSwitch(r);LinearLayout.LayoutParams layoutParams=new LinearLayout.LayoutParams(-1,-2);layoutParams.bottomMargin=r.dp(7);root.addView(layouts,layoutParams);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        list.addOnLayoutChangeListener((v,l,t,right,bottom,oldL,oldT,oldRight,oldBottom)->{
+            if(right-l!=oldRight-oldL&&right-l>0)list.post(()->{if(isShowing())render();});
+        });
         LinearLayout nav=r.mainNavigation(1,this::dismiss);root.addView(nav,-1,-2);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -92,6 +97,7 @@ final class Bookshelf extends FolioScreen {
             boolean on=i++==mode;
             t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:MUTED);t.setSelected(on);
         }
+        layouts.refresh();
         playingIcon=null;playingStatus=null;gauge=null;
         list.removeAllViews();scroll.scrollTo(0,0);
         String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -100,16 +106,21 @@ final class Bookshelf extends FolioScreen {
         Comparator<String> byTitle=Comparator.comparing(this::title,String.CASE_INSENSITIVE_ORDER);
         if(mode==2)ids.sort(byTitle);
         else ids.sort(Comparator.comparingLong((String k)->BookEditions.recentTime(n,k)).reversed().thenComparing(byTitle));
-        boolean antique=Ui.prefs().getBoolean("antiqueShelf",false);
-        if(!antique&&mode==0 && query.isEmpty() && n.archive==null&&ids.remove(BookEditions.representative(n,n.id)))feature();
+        String layout=LibraryLayoutSwitch.selected();
+        boolean antique=LibraryArrangement.SHELF.equals(layout),grid=LibraryArrangement.GRID.equals(layout);
+        boolean featured=!antique&&!grid&&mode==0&&query.isEmpty()&&n.archive==null&&ids.remove(BookEditions.representative(n,n.id));
+        if(featured)feature();
         if(!ids.isEmpty()){
-            TextView count=r.label(mode==0 && query.isEmpty()?Ui.s(R.string.ui_more_to_read):Ui.s(R.string.ui_books)+ids.size(),11,MUTED,true);
+            TextView count=r.label(featured?Ui.s(R.string.ui_more_to_read):ids.size()+(ids.size()==1?" book":" books"),11,MUTED,true);
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
+            int width=list.getWidth()>0?list.getWidth():r.getResources().getDisplayMetrics().widthPixels-r.dp(36);
             if(antique){
-                int width=list.getWidth()>0?list.getWidth():r.getResources().getDisplayMetrics().widthPixels-r.dp(36);
                 LibraryShelf.fill(r,list,ids,width,this::title,this::starred,BookEditions.representative(n,n.id),id->{dismiss();r.selectBook(id,false);},this::spineOptions);
+            }else if(grid){
+                LibraryShelf.grid(r,list,ids,width,this::title,this::starred,BookEditions.representative(n,n.id),
+                    id->{dismiss();r.selectBook(id,false);},id->{dismiss();r.selectBook(id,true);},this::spineOptions);
             }else for(String id:ids)book(id);
-        }else{
+        }else if(!featured){
             String hint=!query.isEmpty()?Ui.s(R.string.ui_no_local_match_tap_discover_books_to):mode==1?
                 Ui.s(R.string.ui_tap_the_star_on_a_book_to_save_it_he):Ui.s(R.string.ui_open_a_pdf_epub_or_text_document_or);
             TextView t=r.label(hint,16,MUTED,false);r.pad(t,12,26);t.setGravity(Gravity.CENTER);list.addView(t);

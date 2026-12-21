@@ -155,6 +155,11 @@ jobs:
           mkdir -p /tmp/folio-style-test
           javac -encoding UTF-8 -d /tmp/folio-style-test app/src/main/java/app/folio/{VoiceStyle,VoiceSmooth,VoiceExpression,SpanishSpeech,GeneratedPreviewCache,Catalog,VoiceSampleText}.java tests/VoiceStyleTest.java
           java -cp /tmp/folio-style-test app.folio.VoiceStyleTest
+      - name: Test responsive library layout preferences and shelf geometry
+        run: |
+          mkdir -p /tmp/folio-layout-test
+          javac -encoding UTF-8 -d /tmp/folio-layout-test app/src/main/java/app/folio/LibraryArrangement.java tests/LibraryArrangementTest.java
+          java -cp /tmp/folio-layout-test app.folio.LibraryArrangementTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets

@@ -83,5 +83,19 @@ if __name__ == "__main__":
         tap(capture("landscape-home"), "Library")
         library = capture("landscape-library")
         assert any("Lighthouse" in n.get("text", "") for n in library), "Library list hidden"
+        for layout in ("Grid", "Bookshelf", "List"):
+            assert any(n.get("content-desc") == layout+" layout" for n in library), "Missing layout switch: "+layout
+        tap(library, "Bookshelf layout")
+        spines = capture("library-bookshelf")
+        assert any("Lighthouse" in (n.get("text","")+" "+n.get("content-desc","")) for n in spines), "Real book spine missing"
+        assert any(n.get("content-desc") == "Bookshelf layout" and n.get("selected") == "true" for n in spines), "Bookshelf not selected"
+        tap(spines, "Grid layout")
+        grid = capture("library-grid")
+        assert any("Lighthouse" in (n.get("text","")+" "+n.get("content-desc","")) for n in grid), "Grid book missing"
+        assert any(n.get("content-desc") == "Grid layout" and n.get("selected") == "true" for n in grid), "Grid not selected"
+        tap(grid, "List layout")
+        restored = capture("library-list-restored")
+        assert any("Lighthouse" in n.get("text","") for n in restored), "List book missing"
+        assert any(n.get("content-desc") == "List layout" and n.get("selected") == "true" for n in restored), "List not selected"
     finally:
         Path("screens/crash.txt").write_bytes(adb("logcat", "-d", "-b", "crash"))

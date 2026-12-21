@@ -43,7 +43,7 @@ final class SettingsScreen extends Dialog {
         row("Download",tr("Offline languages","Idiomas sin conexión","Limbi offline","Langues hors ligne"),tr("Dictionaries, translator and voice packs","Diccionarios, traductor y voces","Dicționare, traducător și voci","Dictionnaires, traduction et voix"),r::languageResources);
 
         section(tr("Library & audio","Biblioteca y audio","Bibliotecă și audio","Bibliothèque et audio"));
-        row("Book","Library layout",Ui.prefs().getBoolean("antiqueShelf",false)?"Antique bookshelf":"Book list",r::libraryLayout);
+        row("Book","Library layout",LibraryArrangement.LABELS[LibraryArrangement.index(LibraryLayoutSwitch.selected())],r::libraryLayout);
         row("Download",tr("Downloads","Descargas","Descărcări","Téléchargements"),tr("Books, voices and resources","Libros, voces y recursos","Cărți, voci și resurse","Livres, voix et ressources"),r::downloads);
         row("Storage",tr("Manage storage","Gestionar almacenamiento","Gestionează stocarea","Gérer le stockage"),tr("Space used and removable resources","Espacio usado y recursos eliminables","Spațiu și resurse detașabile","Espace et ressources supprimables"),()->sub(tr("Manage storage","Gestionar almacenamiento","Gestionează stocarea","Gérer le stockage"),new String[]{"Storage overview","Manage language packs","Voice downloads","Manage books and saved audio"},new Runnable[]{r::storageSummary,r::languageResources,r::voices,r::manageStorage}));
         row("Voice","All voices","Browse standard and Ultra Natural Voices",r::allVoices);

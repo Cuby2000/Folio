@@ -9,6 +9,7 @@ import static app.folio.Reader.*;
 final class HomeScreen extends LinearLayout {
     final Reader r;
     TextView shelfTitle;
+    final LibraryLayoutSwitch layouts;
     final ArrayList<BookSource> included=new ArrayList<>();
     final LinearLayout content, shelf, generation, filters, antiqueShelf;
     final TextView book,author,position,renderStatus,renderStop,recordedInfo;
@@ -64,8 +65,12 @@ final class HomeScreen extends LinearLayout {
             }
         }catch(java.io.IOException ignored){}
         space(content,22);heading(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"),r::library);
+        layouts=new LibraryLayoutSwitch(r);content.addView(layouts,-1,-2);space(content,8);
         shelf=strip();
         antiqueShelf=r.box(true);content.addView(antiqueShelf,-1,-2);
+        content.addOnLayoutChangeListener((v,l,t,right,b,oldL,oldT,oldRight,oldB)->{
+            if(right-l!=oldRight-oldL&&right-l>0&&r.n!=null)content.post(()->{if(isAttachedToWindow())populate();});
+        });
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
@@ -118,7 +123,7 @@ final class HomeScreen extends LinearLayout {
     }
     private void rounded(View v){v.setBackground(GlassUI.solid(r,MINT,9));v.setClipToOutline(true);v.setElevation(r.dp(2));}
     private void single(TextView t){t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);}
-    private void selectFilter(int index){if(filter!=index){filter=index;populate();FolioMotion.reveal(shelf,0,6);}}
+    private void selectFilter(int index){if(filter!=index){filter=index;populate();FolioMotion.reveal(antiqueShelf.getVisibility()==VISIBLE?antiqueShelf:shelf,0,6);}}
     void refreshLibrary(){populate();}
     private void populate(){
         for(int i=0;i<filters.getChildCount();i++){
@@ -138,8 +143,9 @@ final class HomeScreen extends LinearLayout {
         });
         ids.sort(Comparator.comparingLong((String id)->BookEditions.recentTime(n,id)).reversed());
         shelf.removeAllViews();((HorizontalScrollView)shelf.getParent()).scrollTo(0,0);
-        antiqueShelf.removeAllViews();boolean antique=Ui.prefs().getBoolean("antiqueShelf",false)&&!ids.isEmpty();
-        ((View)shelf.getParent()).setVisibility(antique?GONE:VISIBLE);antiqueShelf.setVisibility(antique?VISIBLE:GONE);
+        antiqueShelf.removeAllViews();layouts.refresh();String layout=LibraryLayoutSwitch.selected();
+        boolean hasBooks=!ids.isEmpty();
+        ((View)shelf.getParent()).setVisibility(hasBooks?GONE:VISIBLE);antiqueShelf.setVisibility(hasBooks?VISIBLE:GONE);
         shelfTitle.setText(tr("Your Library","Tu biblioteca","Biblioteca ta","Votre bibliothèque"));
         if(ids.isEmpty()&&filter==0){
             for(BookSource b:included){
@@ -157,27 +163,23 @@ final class HomeScreen extends LinearLayout {
             if(shelf.getChildCount()>0){shelfTitle.setText(Ui.t("Included with Folio"));return;}
         }
         if(ids.isEmpty())shelf.addView(r.actionButton(q.isEmpty()&&filter==0?"Add a book":"No matches · Discover books",q.isEmpty()&&filter==0?r::add:r::catalog,false));
-        if(antique){
+        if(hasBooks){
             int width=content.getWidth()>r.dp(36)?content.getWidth()-r.dp(36):r.getResources().getDisplayMetrics().widthPixels-r.dp(36);
-            LibraryShelf.fill(r,antiqueShelf,ids,width,id->BookEditions.title(n,id),id->BookEditions.members(n,id).stream().anyMatch(k->n.prefs.getBoolean("star."+k,false)),BookEditions.representative(n,n.id),id->r.selectBook(id,false),id->r.library());
-        }else append(ids,0);
+            int limit=LibraryArrangement.LIST.equals(layout)?6:24;
+            List<String> visible=ids.subList(0,Math.min(ids.size(),limit));
+            LibraryShelf.Title titles=id->BookEditions.title(n,id);
+            LibraryShelf.Favorite favorites=id->BookEditions.members(n,id).stream().anyMatch(k->n.prefs.getBoolean("star."+k,false));
+            LibraryShelf.Open open=id->r.selectBook(id,false),play=id->r.selectBook(id,true),options=this::bookOptions;
+            String active=BookEditions.representative(n,n.id);
+            if(LibraryArrangement.SHELF.equals(layout))LibraryShelf.fill(r,antiqueShelf,visible,width,titles,favorites,active,open,options);
+            else if(LibraryArrangement.GRID.equals(layout))LibraryShelf.grid(r,antiqueShelf,visible,width,titles,favorites,active,open,play,options);
+            else LibraryShelf.compactList(r,antiqueShelf,visible,titles,open,play,options);
+            if(ids.size()>visible.size())antiqueShelf.addView(r.actionButton("View all "+ids.size()+" books",r::library,false),-1,-2);
+        }
     }
-    private void append(List<String> ids,int start){
-        int end=Math.min(ids.size(),start+16);
-        for(String id:ids.subList(start,end)){
-            LinearLayout tile=r.box(true);LayoutParams lp=new LayoutParams(r.dp(110),-2);lp.rightMargin=r.dp(14);shelf.addView(tile,lp);
-            View art=CoverArt.saved(r,id);rounded(art);tile.addView(art,-1,r.dp(150));space(tile,7);
-            tile.addView(title(BookEditions.title(r.n,id),15),-1,-2);
-            if(BookEditions.members(r.n,id).size()>1){TextView languages=r.label(BookEditions.languages(r.n,id),11,GlassUI.accent(),true);languages.setMaxLines(2);tile.addView(languages,-1,-2);}
-            TextView saved=r.label("",11,GlassUI.accent(),true);tile.addView(saved,-1,-2);r.recorded.bind(saved,id);
-            String by=CoverArt.author(id);
-            if(!by.isEmpty()){TextView t=r.label(by,12,MUTED,false);single(t);tile.addView(t,-1,-2);}
-            GlassUI.pressMotion(tile);tile.setOnClickListener(v->{if(r.n==null||r.n.loading)return;r.selectBook(id,false);});
-        }
-        if(end<ids.size()){
-            TextView more=r.chip(Ui.t("More"),()->{shelf.removeViewAt(shelf.getChildCount()-1);append(ids,end);});
-            shelf.addView(more);
-        }
+    private void bookOptions(String id){
+        r.library();
+        if(r.shelf!=null&&r.shelf.isShowing())r.shelf.spineOptions(id);
     }
     void refresh(){
         Narrator n=r.n;

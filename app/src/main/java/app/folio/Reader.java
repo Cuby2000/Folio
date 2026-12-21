@@ -1154,10 +1154,12 @@ public class Reader extends Activity {
     void moreMenu(){new SettingsScreen(this).show();}
     void libraryLayout(){
         new FolioSheet.Builder(this).setTitle("Library layout")
-            .setSingleChoiceItems(new String[]{"Book list","Antique bookshelf"},Ui.prefs().getBoolean("antiqueShelf",false)?1:0,(d,i)->{
-                Ui.prefs().edit().putBoolean("antiqueShelf",i==1).apply();d.dismiss();
-                if(home!=null)home.refreshLibrary();if(shelf!=null&&shelf.isShowing())shelf.refreshLayout();
-            }).setNegativeButton("Cancel",null).show();
+            .setSingleChoiceItems(new String[]{"Grid · original covers","Bookshelf · leather-bound spines","List · details and recordings"},LibraryArrangement.index(LibraryLayoutSwitch.selected()),(d,i)->setLibraryLayout(LibraryArrangement.VALUES[i]))
+            .setNegativeButton("Cancel",null).show();
+    }
+    void setLibraryLayout(String layout){
+        if(!LibraryLayoutSwitch.selected().equals(layout))LibraryLayoutSwitch.save(layout);
+        if(home!=null)home.refreshLibrary();if(shelf!=null&&shelf.isShowing())shelf.refreshLayout();
     }
     void allVoices(){
         if(n==null||busy||n.choosing||n.making||n.loading)return;
