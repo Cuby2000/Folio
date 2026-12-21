@@ -74,12 +74,12 @@ final class DictionaryScreen extends FolioScreen {
             try{result=WordLookup.find(r.getApplicationContext(),lang,word);}
             catch(Exception e){error=tr("Could not connect. Check your internet.","No se pudo conectar. Comprueba internet.","Verifică internetul.","Vérifiez votre connexion.");}
             String text=result==null?null:result.text,problem=error;boolean cached=result!=null&&result.offline;
-            String entry=result==null?word:result.sourceWord;
+            String entry=result==null?word:result.sourceWord,sourceLanguage=result==null?lang:result.sourceLang;
             r.runOnUiThread(()->{
                 if(!isShowing()||token!=generation||r.isDestroyed())return;
                 if(text==null){status.setText(problem!=null?problem:tr("No entry found in this language. Try the base form or another language.","No se encontró una entrada. Prueba la forma básica u otro idioma.","Nu s-a găsit cuvântul.","Aucune entrée. Essayez une autre forme."));return;}
                 status.setText(cached?tr("Offline entry","Entrada sin conexión","Intrare offline","Entrée hors ligne"):"Wiktionary · "+lang.toUpperCase(Locale.ROOT));refreshDownload();
-                answer.setText(text);saveWord.setVisibility(View.VISIBLE);saveWord.setOnClickListener(v->VocabularyScreen.save(r,lang,word,text));source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,"https://"+lang+".wiktionary.org/wiki/"+android.net.Uri.encode(entry)));
+                answer.setText(text);saveWord.setVisibility(View.VISIBLE);saveWord.setOnClickListener(v->VocabularyScreen.save(r,lang,word,text));source.setVisibility(View.VISIBLE);source.setOnClickListener(v->Discover.openExternal(r,"https://"+sourceLanguage+".wiktionary.org/wiki/"+android.net.Uri.encode(entry)));
             });
         });
     }

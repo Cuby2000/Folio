@@ -35,7 +35,7 @@ final class BreathGroup {
     static Recording.Clip narrate(Neural engine,Recording rec,List<String> lines,int i,int voice,
                                   float speed,int style,long ticket,Runnable warning)throws java.io.IOException{
         String a=lines.get(i),scene=Cast.scene(lines,i,"","Narrator");
-        if(PremiumVoice.studio(voice)&&i+1<lines.size()&&!rec.part(i+1).exists()){
+        if(PremiumVoice.studio(voice)&&i+1<lines.size()&&!rec.hasPart(i+1)){
             String b=lines.get(i+1);
             if(eligible(a,b)&&VoiceExpression.delivery(a,scene)==VoiceExpression.Mood.NARRATIVE
                     &&VoiceExpression.delivery(b,Cast.scene(lines,i+1,"","Narrator"))==VoiceExpression.Mood.NARRATIVE){
@@ -43,7 +43,7 @@ final class BreathGroup {
                 int cut=boundary(pair.pcm,pair.rate,a,b);
                 if(cut>0){
                     try{
-                        rec.save(i+1,new Recording.Clip(java.util.Arrays.copyOfRange(pair.pcm,cut,pair.pcm.length),pair.rate),ticket);
+                        rec.saveLive(i+1,new Recording.Clip(java.util.Arrays.copyOfRange(pair.pcm,cut,pair.pcm.length),pair.rate),ticket);
                         return new Recording.Clip(java.util.Arrays.copyOf(pair.pcm,cut),pair.rate);
                     }catch(java.io.IOException e){warning.run();}
                 }

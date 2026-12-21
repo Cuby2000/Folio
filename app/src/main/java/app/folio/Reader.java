@@ -203,7 +203,7 @@ public class Reader extends Activity {
     void highlight(SpannableString text,int base,int sentenceLength){
         int mode=highlightMode();
         if(mode==0||!n.playing)return;
-        boolean sentence=mode==2||mode==1&&n.studio()&&n.end<=n.start;
+        boolean sentence=mode==2||mode==1&&n.end<=n.start;
         int a=sentence?0:n.start,b=sentence?sentenceLength:n.end;
         if(b<=a||a<0||b>sentenceLength)return;
         int from=Math.max(0,base+a),to=Math.min(text.length(),base+b);
@@ -237,11 +237,11 @@ public class Reader extends Activity {
     void updateQwenGeneration(){
         if(qwenGeneration==null)return;
         boolean source=n!=null&&n.id!=null&&n.archive==null&&!n.loading&&!n.making;
-        boolean visible=source&&(audio||sidePanel||playerLevel==2&&(n.studio()||n.rendering()));
+        boolean visible=source&&(audio||sidePanel||playerLevel==2);
         qwenGeneration.setVisibility(visible?View.VISIBLE:View.GONE);
         if(!source||!visible)return;
         QwenJob job=n.renderJob;
-        Recording rec=n.studio()?n.edition():null;
+        Recording rec=n.edition();
         boolean active=job!=null&&rec!=null&&job.recording.dir.equals(rec.dir);
         boolean other=job!=null&&!active;
         int total=n.lines.size();
@@ -264,7 +264,7 @@ public class Reader extends Activity {
         qwenActivity.setText(active?(working>=0?Ui.t("Processing sentence")+" "+(working+1)+" / "+total+" · "+job.estimate():Ui.t("Checking saved audio…")+" · "+job.estimate()):other?Ui.t("Finish the other generation job first."):saved>0?Ui.t("Saved audio can be played without regeneration."):Ui.t("Generate audio to listen offline."));
         qwenGenerate.setText(Ui.t(active?(job.canceled?"Stopping…":"Stop generation"):other?"Other book generating":saved==total&&total>0?"Optimize audio":saved>0?"Resume generation":"Generate Audio"));
         qwenGenerate.setEnabled(!n.castDownloading&&!other&&(!active||!job.canceled));
-        qwenListen.setText(Ui.t(n.studio()&&n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
+        qwenListen.setText(Ui.t(n.playing?(n.neural.waiting?"Buffering · Pause":"Pause listening"):"Listen Now"));
         qwenListen.setEnabled(!n.castDownloading);
     }
     void requestQwenNotifications(){
@@ -276,15 +276,14 @@ public class Reader extends Activity {
     void qwenQuick(boolean listen){
         if(n==null||n.loading||n.making||n.archive!=null)return;
         if(!n.rendering())requestQwenNotifications();
-        if(n.studio()&&Studio.installed(this)){
-            if(listen){if(n.playing)n.pause();else listenNow();}
-            else if(n.rendering()){if(n.renderJob.recording.dir.equals(n.edition().dir))n.stopQwenRender();else n.message("Another audiobook is generating.");}
-            else n.startQwenRender();
-            return;
+        if(n.studio()&&!Studio.installed(this)){
+            chooseQwenMode(n.studioSingle(),()->{if(listen)listenNow();else n.startRender();});return;
         }
-        Runnable ready=()->{if(listen)listenNow();else n.startQwenRender();};
-        if(n.studio()){chooseQwenMode(n.studioSingle(),ready);return;}
-        new FolioSheet.Builder(this).setTitle(Ui.t("Ultra Natural narration mode")).setItems(new String[]{"Single narrator","Character voices"},(d,i)->chooseQwenMode(i==0,ready)).setNegativeButton(Ui.t("Cancel"),null).show();
+        if(listen){if(n.playing)n.pause();else listenNow();}
+        else if(n.rendering()){
+            if(n.renderJob.recording.dir.equals(n.edition().dir))n.stopQwenRender();
+            else n.message("Another audiobook is generating.");
+        }else n.startRender();
     }
     int playerLevel=0;
     float playerDragY;
@@ -563,7 +562,7 @@ public class Reader extends Activity {
         qwenGeneration=box(true);pad(qwenGeneration,10,8);GlassUI.raised(this,qwenGeneration,18);panel.addView(qwenGeneration,-1,-2);
         LinearLayout generationHeader=box(false);generationHeader.setGravity(Gravity.CENTER_VERTICAL);qwenGeneration.addView(generationHeader,-1,-2);
         LinearLayout generationTitle=box(true);flex(generationHeader,generationTitle);
-        generationTitle.addView(label(Ui.t("Ultra Natural · Voice generation"),14,INK,true),-1,-2);
+        generationTitle.addView(label(Ui.t("Audiobook generation"),14,INK,true),-1,-2);
         LinearLayout stateRow=box(false);stateRow.setGravity(Gravity.CENTER_VERTICAL);generationTitle.addView(stateRow,-1,-2);
         generationPulse=new ActivityPulse(this);stateRow.addView(generationPulse,dp(30),dp(16));
         qwenState=label("",12,GlassUI.accent(),true);flex(stateRow,qwenState);
@@ -571,7 +570,7 @@ public class Reader extends Activity {
         qwenCount=label("",12,MUTED,false);qwenGeneration.addView(qwenCount,-1,-2);
         qwenGenerationBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         qwenGenerationBar.setIndeterminate(false);qwenGenerationBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));
-        qwenGenerationBar.setContentDescription("Qwen audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(10));
+        qwenGenerationBar.setContentDescription("Audiobook generation progress");qwenGeneration.addView(qwenGenerationBar,-1,dp(10));
         qwenMap=new GenerationMap(this);qwenGeneration.addView(qwenMap,-1,dp(28));
         qwenGeneration.addView(label(Ui.t("Gold: saved · Line: listening position · Dot: processing"),10,MUTED,false),-1,-2);
         LinearLayout generationStats=box(false);pad(generationStats,0,4);qwenGeneration.addView(generationStats,-1,-2);
@@ -591,7 +590,7 @@ public class Reader extends Activity {
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
         if(b==null||b.getBoolean("homeVisible",true)){showHomeNow();}else{focusedReading=b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
-        if(!Ui.prefs().getBoolean("languageSetupComplete",false))navigationRoot.post(()->languageSetup(true));
+        if(!Ui.prefs().getBoolean("languageSetupComplete",false)||!Ui.prefs().getBoolean("languageOnboardingV3",false))navigationRoot.post(()->languageSetup(true));
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -758,7 +757,7 @@ public class Reader extends Activity {
         getWindow().getDecorView().post(this::offerBookCast);
         if(dragging)return;
         bar.setMax(n.lines.size()-1);bar.setProgress(n.pos);progress(n.pos);
-        if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Qwen audio buffer…","Preparando audio Qwen…","Se pregătește audio Qwen…","Préparation audio Qwen…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
+        if(n.neural.waiting && n.archive==null)counter.setText(n.studio()?tr("Preparing Ultra Natural audio buffer…","Preparando audio Ultra Natural…","Se pregătește audio Ultra Natural…","Préparation audio Ultra Natural…"):Ui.s(R.string.ui_preparing)+Ui.voice(n.speaker)+"…");
         if(n.prefs.getStringSet("marks."+n.id,Collections.emptySet()).contains(""+n.pos))counter.setText("★ "+counter.getText());
         if(n.sleepAt>0 || n.afterSentence)percent.setText(Ui.s(R.string.ui_timer)+percent.getText());
         String voiceLabel=n.archive!=null?Ui.s(R.string.ui_source):n.studio()?n.studioLabel():n.castEnabled()?tr("Character cast","Personajes","Personaje","Personnages"):tr("Voice","Voz","Voce","Voix")+" · "+Ui.voice(n.speaker);
@@ -830,7 +829,7 @@ public class Reader extends Activity {
         t.setFocusable(true);GlassUI.pressMotion(t);MenuArt.attach(this,t,MenuArt.type(label),primary?GlassUI.onAccent():INK);return t;
     }
     void homeMenu(){
-        if(n==null||n.loading||busy||n.making||n.id==null)return;
+        if(n==null||n.loading||busy||n.making&&!n.translating()||n.id==null)return;
         showHomeNow();
     }
     private void showHomeNow(){
@@ -974,31 +973,7 @@ public class Reader extends Activity {
     }
     void allTools(){
         if(n==null||busy||n.loading||n.making)return;if(audio)readAlong();openReader();
-        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
-        if(n.archive==null){labels.add("Reading layout");actions.add(this::readingLayout);}
-        labels.add("Chapters / sections");actions.add(this::sections);
-        labels.add("Background sounds");actions.add(()->new ReadingTools(this).soundscape());
-        labels.add("Search this book");actions.add(()->new ReadingTools(this).find());
-        labels.add(downloadsLabel());actions.add(this::downloads);
-        if(n.archive==null){labels.add("Reading language");actions.add(this::bookLanguages);}
-        labels.add("Reading history");actions.add(this::readingHistoryMenu);
-        if(n.archive==null){labels.add("Voices · narrator and characters");actions.add(this::voiceHub);labels.add("Qwen audiobook");actions.add(this::qwenBookMenu);}
-        labels.add("Bookmarks");actions.add(()->new ReadingTools(this).bookmarks());
-        labels.add("Notes and highlights");actions.add(()->notes.open(Notebook.LIST));
-        if(n.archive==null){labels.add("Draw on page");actions.add(()->ink.setDrawing(true));labels.add("Saved drawings");actions.add(this::drawings);}
-        labels.add("Dictionary");actions.add(()->dictionary(""));
-        labels.add("Vocabulary");actions.add(this::vocabulary);
-        if(n.archive==null){labels.add("Character voices · Demo");actions.add(this::castMenu);
-            labels.add("Translate book");actions.add(this::translate);
-            labels.add("Compare translations");actions.add(this::compareTranslation);
-            labels.add("Other language editions");actions.add(()->Discover.editions(this,n.books.getString(n.family(n.id),n.title)));}
-        labels.add("Study this book");actions.add(()->new StudyScreen(this).show());
-        if(OriginalPdf.available(this,n.archive==null?n.id:n.archive.book)){labels.add("Original PDF");actions.add(this::originalPdf);}
-        labels.add("Sleep timer");actions.add(()->new ReadingTools(this).timer());
-        labels.add("Go to sentence");actions.add(()->new ReadingTools(this).go());
-        labels.add("Focus reading");actions.add(this::focusReading);
-        labels.add("Reading settings");actions.add(this::tools);
-        new FolioSheet.Builder(this).setTitle(Ui.t("Reading tools")).setMenuArt(true).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+        new BookToolsMenu(this).open(0);
     }
     void help(){if(guide!=null&&guide.isShowing())return;guide=new FeatureGuide(this,false);guide.show();}
     void tutorial(){if(guide!=null&&guide.isShowing())guide.dismiss();guide=new FeatureGuide(this,true);guide.show();}
@@ -1176,10 +1151,20 @@ public class Reader extends Activity {
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
-    void moreMenu(){
-        String[] items={"Appearance","App language","Default voice","Voice test / playback help","Downloads","Offline languages","Manage storage","Motion and animations","Backup and restore","Diagnostics"};
-        Runnable[] actions={this::interfaceStyle,()->Ui.languages(this),this::defaultVoiceMenu,this::voiceTestMenu,this::downloads,this::languageResources,this::manageStorage,this::motionSettings,this::backup,()->Diagnostics.show(this)};
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.settings)).setItems(Arrays.stream(items).map(Ui::t).toArray(String[]::new),(d,i)->actions[i].run()).setNegativeButton(Ui.s(R.string.ui_close),null).show();
+    void moreMenu(){new SettingsScreen(this).show();}
+    void libraryLayout(){
+        new FolioSheet.Builder(this).setTitle("Library layout")
+            .setSingleChoiceItems(new String[]{"Grid · original covers","Bookshelf · leather-bound spines","List · details and recordings"},LibraryArrangement.index(LibraryLayoutSwitch.selected()),(d,i)->setLibraryLayout(LibraryArrangement.VALUES[i]))
+            .setNegativeButton("Cancel",null).show();
+    }
+    void setLibraryLayout(String layout){
+        if(!LibraryLayoutSwitch.selected().equals(layout))LibraryLayoutSwitch.save(layout);
+        if(home!=null)home.refreshLibrary();if(shelf!=null&&shelf.isShowing())shelf.refreshLayout();
+    }
+    void allVoices(){
+        if(n==null||busy||n.choosing||n.making||n.loading)return;
+        if(n.archive!=null){defaultVoiceMenu();return;}
+        picker=new VoicePicker(this,n);picker.show();
     }
     void manageStorage(){new FolioSheet.Builder(this).setTitle("Manage storage").setItems(new String[]{"Books · delete or restore","Voices · remove local models","Saved audio · delete recordings","Recently removed books","Storage usage"},(d,i)->{if(i==0)library();else if(i==1)voices();else if(i==2)audioLibrary();else if(i==3)bookTrash();else storageSummary();}).setNegativeButton("Close",null).show();}
     void motionSettings(){new FolioSheet.Builder(this).setTitle("Motion and animations").setSingleChoiceItems(new String[]{"Smooth animations","Reduce motion"},Ui.prefs().getBoolean("reduceMotion",false)?1:0,(d,i)->{Ui.prefs().edit().putBoolean("reduceMotion",i==1).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();}
@@ -1382,8 +1367,8 @@ public class Reader extends Activity {
         if(n==null||n.id==null||n.loading||n.making)return;
         if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
         boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Qwen3-TTS · usar en este libro"}:
-            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Qwen3-TTS · use in this book"};
+        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Ultra Natural Voices · usar en este libro"}:
+            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Ultra Natural Voices · use in this book"};
         new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
             .setMenuArt(true).setItems(items,(d,i)->{
                 if(i==0||i==1)testCast(i==0?"en":"es");
@@ -1481,7 +1466,7 @@ public class Reader extends Activity {
                     if(book.equals(target.id)&&!target.making&&target.archive==null){target.useStudio(true,single);if(ready!=null)ready.run();}
                     target.refresh();if(ready==null)target.message("Ultra Natural Voices ready offline. Tap Play.");
                 });
-            }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Qwen: "+e.getMessage()+" · Try again.");});}
+            }catch(Exception e){target.main.post(()->{target.castDownloading=false;target.castStatus="";target.refresh();target.message("Ultra Natural Voices: "+VoiceStorage.display(e.getMessage())+" · Try again.");});}
         },"Qwen model preparation").start();
     }
 
@@ -1535,7 +1520,7 @@ public class Reader extends Activity {
     }
     void prepareCastForReading(){
         if(n==null)return;
-        if(n.studio()){chooseQwen();return;}
+        if(n.studio()){if(n.queueMissingCharacterVoices())downloads();else chooseQwen();return;}
         String lang=n.castLang();
         n.downloadCast(lang);downloads();
     }
@@ -1566,7 +1551,7 @@ public class Reader extends Activity {
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
         if(picker!=null && picker.isShowing())picker.dismiss();
-        if(recordings!=null && recordings.isShowing() && recordings.running)recordings.dismiss();
+        // Background audio generation is owned by Narrator, not the saved-audio dialog.
         if(notes!=null)BackupTools.automatic(this);
         super.onStop();
     }
@@ -1585,7 +1570,7 @@ public class Reader extends Activity {
     }
     void add(){
         if(n==null || busy || n.making)return;
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library))
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library)).setImportArt()
             .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Scan phone downloads","Import multiple files"},(d,i)->{
                 if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else if(i==3)DownloadScanner.launch(this);else Imports.prompt(this);
             }).show();

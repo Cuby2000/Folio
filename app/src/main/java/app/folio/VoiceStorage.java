@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit;
 /** Removes local model files, never generated recordings or APK assets. */
 final class VoiceStorage {
     static final String NAME="Ultra Natural Voices";
-    static String display(String value){return value.replace("Qwen ES v1",NAME).replace("Qwen3-TTS",NAME).replace("Qwen",NAME);}
+    static String display(String value){return value==null?"":value.replaceAll("Qwen [A-Z]{2} v1",NAME).replace("Qwen3-TTS",NAME).replace("Qwen",NAME);}
     static File[] paths(Context c,int id){
         File root=c.getNoBackupFilesDir();
         if(id==230)return new File[]{new File(root,"pocket-es-d92afeb")};

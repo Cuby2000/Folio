@@ -7,7 +7,7 @@ import java.util.*;
 /** Sparse, versioned cue sheet. Positions are source sentence boundaries, never baked-in audio.
  * The same cues work for any voice, playback speed, or partial saved recording. */
 final class AmbienceTimeline {
-    private static final int MAGIC=0x46414D31,VERSION=1;
+    private static final int MAGIC=0x46414D31,VERSION=2;
     static final class Cue {
         final int start,end;
         final SoundScenes.Track track;

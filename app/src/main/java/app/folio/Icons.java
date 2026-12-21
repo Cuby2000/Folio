@@ -78,6 +78,10 @@ class Icons extends View {
         }else if(type.equals("Text")){
             p.setStyle(Paint.Style.STROKE);c.drawLine(-10,9,-3,-9,p);c.drawLine(-3,-9,4,9,p);c.drawLine(-7,2,1,2,p);
             c.drawLine(5,9,8,0,p);c.drawLine(8,0,11,9,p);
+        }else if(type.equals("Grid")){
+            p.setStyle(Paint.Style.STROKE);for(int x:new int[]{-9,1})for(int y:new int[]{-9,1})c.drawRoundRect(x,y,x+8,y+8,1.7f,1.7f,p);
+        }else if(type.equals("List layout")){
+            for(int y:new int[]{-7,0,7}){c.drawCircle(-8,y,1.4f,p);c.drawLine(-3,y,9,y,p);}
         }else if(type.equals("Library")){
             for(int x=-9;x<=2;x+=5)c.drawLine(x,-8,x,8,p);
             c.drawLine(6,-8,10,8,p);

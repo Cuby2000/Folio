@@ -43,3 +43,89 @@ To sign any successful later CI build and smoke test with the existing Reader ke
 `bash tools/sign_reader.sh BUILD_RUN SMOKE_RUN /secure/reader.p12 --publish`
 
 The script verifies both runs refer to the same revision, verifies the existing certificate and package, and will not publish a mismatched signer. The key is not stored in the repository. Never uninstall Reader to bypass a signature mismatch.
+
+## Reader 1.29 stability candidate
+
+Based on the Qwen-enabled Reader 1.28 revision 8844cdf (successful Android build and smoke test). Validate and repair structurally incomplete cached audio segments instead of treating empty, truncated, or malformed files as complete. Protect intact audio and reject out-of-range filenames. Report successful generation only when all sentences are saved. Four JVM suites passed locally: invalid audio recovery, recording concurrency, saved-audio timeline, and Qwen job resumption. Android build, emulator smoke test, full Qwen synthesis and persistent Reader signing remain pending for 1.29. This is a targeted port, not a full merge of the divergent background-jobs branch. Preserve the Reader app ID and certificate; do not publish a temporary CI signature as an update.
+
+### Reader 1.30 candidate
+- Searchable, contrast-aware main language setup with native names, supported speech
+  languages, and popular languages first. The updated prompt is offered once on upgrade
+  without erasing previously stored reading progress or recordings.
+- Full available language packs can be requested in onboarding or Offline languages.
+  Missing models are deduplicated; the large dictionary and extra voice models are
+  optional downloads. Qwen remains the included shared multilingual model.
+- Settings and reading tools are grouped by purpose; voice library is directly
+  accessible from Home. The antique bookshelf is optional, grows vertically,
+  and keeps edition grouping and the existing list view.
+- Translation runs as a foreground service task with notification progress and
+  pause, including when the translation dialog is closed. Same-language-pair
+  translation resumes from the existing checkpoint if interrupted. It does not
+  automatically restart after Android kills the process.
+- Recorded status excludes structurally invalid audio parts. No change to existing
+  Qwen generation, recording format or signing process.
+
+Not included in this candidate: all English/Spanish resources baked into the APK,
+all-voice-engine background synthesis/compression, or a new bundled artwork set.
+
+### Reader 1.31 candidate
+- Generate Audio now uses the selected voice (Ultra Natural, ordinary neural narrator,
+  character cast, or an installed offline Android device voice). The same foreground
+  job, checkpoint, notification and progress controls apply to all four. The device
+  voice job uses a separate TTS session; generated sentences are played from disk,
+  with live device narration used at ungenerated boundaries if generation stops.
+- All voice engines can use the existing Ogg/Opus format on Android 10+ with an
+  encoder that supports it. The original sample rate and frame count are preserved;
+  PCM is retained on unsupported devices or failures. Live speech first saves PCM
+  and schedules bounded asynchronous compression rather than delaying playback.
+  Generate/Optimize also compresses earlier raw segments without changing their
+  recording keys, book positions, or word-timing files.
+- Android TTS range callbacks are saved as genuine word timing when provided.
+  Untimed speech falls back to sentence highlighting; no approximate letter timings
+  are invented. Qwen's separate optional alignment model remains available.
+- Offline ambience detection now has conservative environmental cues for English,
+  Spanish, French, German, Italian, Portuguese, Russian, Chinese, Japanese, Korean,
+  Romanian, and Arabic. Existing cached cue sheets are rebuilt on opening a book.
+  The 13 sound loops, user toggle and separate timeline format are preserved.
+
+Outstanding: full preinstalled EN/ES packs, artwork, demo render background
+integration, alignment for unsupported engines with no extra model, ambience for
+remaining voice-catalog languages, and automatic restart of interrupted translation.
+Actual device synthesis speed and quality need on-device measurement.
+
+## Reader 1.32
+
+- Ultra Natural Voices is the display name for the existing high-quality voice engine. Existing internal recording/model IDs remain unchanged.
+- Five reading textures and four original-source library images are included as small offline JPEGs. See [Visual artwork credits](VISUAL_CREDITS.md). No gallery downloads are needed for these assets.
+- Antique shelves show recording completion and saved audio size for each book family.
+- Translation continues as a foreground data-sync job when the translation screen closes or the app is backgrounded. A notification allows pausing. A force-stopped or killed process is not automatically restarted for translation.
+
+## Reader 1.33
+
+- The Kokoro library exposes 49 upstream v1.0 voices across seven languages (eight regional/language groups). The existing model and speaker IDs remain stable; download the shared model once to unlock all. Native Mandarin uses the supplied lexicons and normalization rules. Japanese speaker IDs are reserved because the Android frontend cannot yet reliably read kanji.
+- Every exposed Kokoro voice has a real, bundled comparison MP3 synthesized with the pinned Android runtime version; the first preview requires no network/model installation. Undownloaded Piper voices fetch the upstream speaker-specific audio sample when available, not the full model. Preview MP3s are saved atomically in a bounded persistent device cache, across dialog/app restarts. Installed voice previews still synthesize the current text/settings.
+
+### Reader 1.34: streamlined first launch
+- One language chooser and Continue. English and Spanish skip the resources prompt; other languages get a separate confirmation with a dictionary, English ↔ selected-language translation, and up to two normal offline voices. Choosing Not now skips optional downloads. Shared models are downloaded just once; full libraries remain in Offline languages. The simplified onboarding is shown once on upgrade without changing books or saved audio.
+- Native dictionaries are preferred. In 20 additional languages, the currently available Kaikki English-Wiktionary language-specific subsets provide offline bilingual entries; English definitions can be translated locally if the translation model is already installed, with the original definition retained for attribution. These subset endpoints are deprecated upstream and may cease to be available; the app fails and offers retry rather than fetching the huge aggregate file. Languages without a supported dictionary, translator or second voice are disclosed instead of claiming full availability.
+- Added JVM tests for the starter voice and dictionary-source rules, and emulator smoke assertions for the new conditional prompt and English direct entry.
+
+### Reader 1.35: illustrated import menu and persistent synthesized previews
+- Add to library has five distinctive native illustrations (file folder, clipboard, open book, phone scan, stack of files), matching the current Folio colors in light and dark mode; all existing import actions remain unchanged.
+- Generated audio is now cached before first playback, separately from books. Installed Kokoro, Piper, Supertonic, Pocket Spanish, Android offline TTS, Qwen character previews, and individual character-demo segments share a persistent validated PCM cache. Keys include the exact spoken passage, speaker, speed, engine/model revision, and applicable delivery settings. Replaying an unchanged sample reads disk immediately, without loading or running the synthesizer. Stock downloadable previews keep the existing MP3 cache.
+- Cache entries are atomically saved, checked for corruption, and limited to 120 MB of least-recently-used generated audio (separate from the existing 80 MB stock MP3 cache). A completed normal-engine clip may be saved even if the user switches away while it finishes. Canceled Qwen synthesis is not cached. A cache-write error does not block playback and displays a storage warning. Books and recording editions are untouched.
+
+### 1.36 — saved three-engine voice comparisons
+- The voice demo has independent Supertonic, Kokoro and Qwen selections (only compatible engines for each language), persistent custom text, mood and model-specific character assignments. The first play generates missing segments; replays read the same audio from disk. Explicit **Regenerate all models** stages and saves each compatible model's version, then replaces only that language's demo audio. Cancellation or generation failure leaves the previous comparison intact. Individual library previews, book recordings and reading positions are separate.
+- Individual named Qwen voices now appear in the Explore/Downloaded voice library with a sample-language selector and saved preview playback. A model must be prepared once to generate a sample that isn't cached. Character voice assignments in Ultra Natural mode can mix engines; suggestions match supported language and gender, not acoustic voice cloning.
+- The demo's isolated cache is new in this version, so old demo audio may need to be generated once. Demo generation is still device-dependent; preparing Qwen can need at least 1.8 GB storage. Other voices are subject to the normal bounded preview cache.
+
+### 1.37 — model-first voice library and global voice sound
+- Explore and Downloaded open with model categories (Qwen, Kokoro, Supertonic, Pocket TTS and Piper). Model and language filters combine with voice searches, and individual models have their own grouped language/region lists. Phone voices have the same language filter. Qwen preparation, book narration modes and individual previews are together. Native comparison sample text covers each Piper catalog language.
+- Voice smoothing and voice expression are global rather than Spanish-only. Both controls are accessible in the library and model demo. The existing Spanish preferences are read as defaults on upgrade. Future generated book/audio samples apply shared bounded filtering and expression contours for all offline engines, with native pacing or Qwen directions where supported. Android device voices with a nonzero setting synthesize and filter PCM before playback to preserve accurate word timing; this can add initial buffering.
+- Pregenerated downloadable samples are decoded and processed locally without requiring model installation; their expression is a gentle audio envelope, not new emotional synthesis. Processed samples persist in the existing bounded preview cache, and settings are part of cache/recording identity. Changing settings creates a fresh rendition for new synthesis, not a destructive overwrite of saved books; previous style samples and recordings remain accessible subject to preview storage limits.
+
+### 1.38 — visible Grid / Bookshelf / List layout
+- The three-way layout selector is directly visible in My Library and on Home, following the user's bookshelf concept. Grid displays real saved covers, Bookshelf draws individually titled leather-bound spines and wood shelves, and List retains detailed library cards. The remembered layout is shared between screens; existing antiqueShelf selections migrate without changing existing list users' default.
+- Real books fill responsive rows with varying, deterministic spine widths and heights. Empty slots stay empty; adding books automatically creates more shelf rows. Long-press opens book actions, and grid/list include visible play and options controls. Search, favorites, sorting, collections, recording status and language editions continue working.
+- Home shows a manageable preview of the library and a View all button for larger collections. The complete My Library screen displays all matching books. No book contents, audio, or metadata are altered.

@@ -15,8 +15,8 @@ import java.util.function.IntConsumer;
 
 /** Optional native-language dictionaries from Wiktextract/Kaikki, indexed locally. */
 final class DictionaryPack {
-    static final String[] NATIVE={"en","es","fr","de","ru","zh","pl","ja","nl","ko","pt","it","th","ku","el","tr","id","ms","vi","cs"};
-    static boolean available(String code){return Arrays.asList(NATIVE).contains(code);}
+    static boolean available(String code){return DictionarySources.available(code);}
+    static boolean bilingual(String code){return DictionarySources.bilingual(code);}
     static File file(Context c,String code){return new File(c.getFilesDir(),"dictionary-pack-"+code+".sqlite");}
     private static volatile Boolean includedSpanish;
     static boolean bundled(Context c,String code){
@@ -57,15 +57,24 @@ final class DictionaryPack {
         }catch(Exception e){return null;}
     }
     static String normalize(String s){return java.text.Normalizer.normalize(s.trim().toLowerCase(Locale.ROOT),java.text.Normalizer.Form.NFC);}
-    static String page(String code){return "https://kaikki.org/"+("en".equals(code)?"dictionary":code+"wiktionary")+"/rawdata.html";}
+    static String page(String code){if(bilingual(code))return DictionarySources.subsetPage(code);return "https://kaikki.org/"+("en".equals(code)?"dictionary":code+"wiktionary")+"/rawdata.html";}
     static String archive(String code)throws Exception{
         String page=page(code),html=BookSource.get(page,3000000,15000);
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("href=[\"']([^\"']+\\.jsonl\\.gz)[\"']",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(html);
+        String suffix=bilingual(code)?"(?:\\.gz)?":"\\.gz";
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("href=[\"']([^\"']+\\.jsonl"+suffix+")[\"']",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(html);
         while(m.find()){
             URL url=new URL(new URL(page),m.group(1));
-            if("https".equals(url.getProtocol())&&"kaikki.org".equals(url.getHost()))return url.toString();
+            if(!"https".equals(url.getProtocol())||!"kaikki.org".equals(url.getHost()))continue;
+            if(bilingual(code)&&(!url.getPath().startsWith(new URL(page).getPath().replace("index.html",""))||!url.getPath().contains("kaikki.org-dictionary-")))continue;
+            return url.toString();
         }
         throw new IOException("Dictionary archive unavailable");
+    }
+    static InputStream dictionaryStream(InputStream source)throws IOException{
+        PushbackInputStream in=new PushbackInputStream(new BufferedInputStream(source,65536),2);
+        int first=in.read(),second=in.read();
+        if(second!=-1)in.unread(second);if(first!=-1)in.unread(first);
+        return first==0x1f&&second==0x8b?new GZIPInputStream(in,65536):in;
     }
     static void download(Context c,String code,BooleanSupplier stopped,IntConsumer progress)throws Exception{
         if(!available(code))throw new IOException("Offline dictionary not offered for this language");
@@ -90,7 +99,7 @@ final class DictionaryPack {
                             if(length>0){int p=(int)Math.min(99,bytes*99/length);if(p!=last){last=p;progress.accept(p);}}return read;
                         }
                     };
-                    BufferedReader in=new BufferedReader(new InputStreamReader(new GZIPInputStream(counted,65536),StandardCharsets.UTF_8),65536)){
+                    BufferedReader in=new BufferedReader(new InputStreamReader(dictionaryStream(counted),StandardCharsets.UTF_8),65536)){
                     db.execSQL("CREATE TABLE entries(word TEXT NOT NULL, definition TEXT NOT NULL)");
                     db.beginTransaction();int inserted=0;
                     try{
@@ -98,7 +107,7 @@ final class DictionaryPack {
                             if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
                             if(line.length()>2000000)continue;
                             JSONObject obj;try{obj=new JSONObject(line);}catch(JSONException malformed){continue;}
-                            if(!code.equals(obj.optString("lang_code")))continue;
+                            if(!DictionarySources.matches(code,obj.optString("lang_code")))continue;
                             String word=obj.optString("word");JSONArray senses=obj.optJSONArray("senses");if(word.isEmpty()||senses==null)continue;
                             StringBuilder def=new StringBuilder();String pos=obj.optString("pos");if(!pos.isEmpty())def.append(pos).append("\n");
                             int count=0;for(int i=0;i<senses.length()&&count<12;i++){
