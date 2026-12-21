@@ -99,3 +99,8 @@ Actual device synthesis speed and quality need on-device measurement.
 - Five reading textures and four original-source library images are included as small offline JPEGs. See [Visual artwork credits](VISUAL_CREDITS.md). No gallery downloads are needed for these assets.
 - Antique shelves show recording completion and saved audio size for each book family.
 - Translation continues as a foreground data-sync job when the translation screen closes or the app is backgrounded. A notification allows pausing. A force-stopped or killed process is not automatically restarted for translation.
+
+## Reader 1.33
+
+- The Kokoro library exposes 49 upstream v1.0 voices across seven languages (eight regional/language groups). The existing model and speaker IDs remain stable; download the shared model once to unlock all. Native Mandarin uses the supplied lexicons and normalization rules. Japanese speaker IDs are reserved because the Android frontend cannot yet reliably read kanji.
+- Every exposed Kokoro voice has a real, bundled comparison MP3 synthesized with the pinned Android runtime version; the first preview requires no network/model installation. Undownloaded Piper voices fetch the upstream speaker-specific audio sample when available, not the full model. Preview MP3s are saved atomically in a bounded persistent device cache, across dialog/app restarts. Installed voice previews still synthesize the current text/settings.

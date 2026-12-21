@@ -85,7 +85,7 @@ final class Neural {
     }
     private File installVocabulary() throws IOException {
         File dir=new File(context.getNoBackupFilesDir(),"kokoro-v1-en8");
-        File flag=new File(dir,"ready-voices-v2");
+        File flag=new File(dir,"ready-voices-v3");
         if(flag.isFile())return dir;
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
         try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("speech/english.zip"))){
@@ -109,7 +109,10 @@ final class Neural {
         k.setVoices(root+"voices.bin");
         k.setTokens(root+"tokens.txt");
         k.setDataDir(root+"espeak-ng-data");
-        k.setLang(language);
+        if("zh".equals(language)){
+            k.setLexicon(root+"lexicon-us-en.txt,"+root+"lexicon-zh.txt");
+            config.setRuleFsts(root+"date-zh.fst,"+root+"phone-zh.fst,"+root+"number-zh.fst");
+        }else k.setLang(language);
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {

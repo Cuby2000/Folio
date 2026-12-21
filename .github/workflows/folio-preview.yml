@@ -7,6 +7,7 @@ on:
       - 'app/**'
       - 'gradle.properties'
       - 'tools/voices.py'
+      - 'tools/kokoro_previews.py'
       - 'tools/bundle_qwen.py'
       - 'tools/bundle_dictionary.py'
       - 'tools/bundle_ambience.py'
@@ -131,6 +132,11 @@ jobs:
           javac -encoding UTF-8 -d /tmp/folio-timeline app/src/main/java/app/folio/{AudioTimeline,Recording,WordTiming}.java tests/AudioTimelineTest.java
           java -cp /tmp/folio-timeline app.folio.AudioTimelineTest
           python3 tests/resources.py
+      - name: Test persistent voice preview cache
+        run: |
+          mkdir -p /tmp/folio-preview-test
+          javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/VoicePreviewCache.java tests/VoicePreviewCacheTest.java
+          java -cp /tmp/folio-preview-test app.folio.VoicePreviewCacheTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets
@@ -142,6 +148,12 @@ jobs:
         run: |
           python -m pip install sherpa-onnx==2.0.1 soundfile numpy
           python tests/pocket_spanish_smoke.py
+      - name: Generate genuine multilingual Kokoro comparison samples
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -m venv /tmp/folio-kokoro-preview
+          /tmp/folio-kokoro-preview/bin/pip install sherpa-onnx==1.13.8 numpy
+          /tmp/folio-kokoro-preview/bin/python tools/kokoro_previews.py
       - name: Bundle verified offline Qwen voice model
         run: python3 tools/bundle_qwen.py
       - name: Bundle Spanish offline dictionary
@@ -173,6 +185,7 @@ jobs:
           python3 tools/bundle_dictionary.py --check-apk "$APK"
           python3 tools/bundle_ambience.py --check-apk "$APK"
           python3 tests/visual_assets.py "$APK"
+          python3 tools/kokoro_previews.py --check-apk "$APK"
           test "$(stat -c%s "$APK")" -lt 2147483648
           cp "$APK" Folio-Reader.apk
       - uses: actions/upload-artifact@v4
