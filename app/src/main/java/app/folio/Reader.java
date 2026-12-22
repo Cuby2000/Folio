@@ -1364,20 +1364,13 @@ public class Reader extends Activity {
     }
     void multilingualDemo(){String[] labels=Arrays.stream(Director.LANGUAGES).map(lang->Locale.forLanguageTag(lang).getDisplayLanguage(Locale.forLanguageTag(lang))).toArray(String[]::new);new FolioSheet.Builder(this).setTitle("Ultra Natural Voices · demo language").setItems(labels,(dialog,i)->testCast(Director.LANGUAGES[i])).setNegativeButton("Cancel",null).show();}
     void castMenu(){
-        if(n==null||n.id==null||n.loading||n.making)return;
-        if(n.archive!=null){testCast(Ui.locale().getLanguage().equals("es")?"es":"en");return;}
+        if(n==null||n.id==null||n.loading||n.making||n.choosing)return;
         boolean es=Ui.locale().getLanguage().equals("es");
-        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español","Activar voces en inglés","Activar voces en español","Descargar ambos idiomas","Abrir demo en inglés","Abrir demo en español","Desactivar · una voz","Ultra Natural Voices · usar en este libro"}:
-            new String[]{"Test now · English","Test now · Spanish","Enable English cast","Enable Spanish cast","Download both languages","Open English demo book","Open Spanish demo book","Turn off · one narrator","Ultra Natural Voices · use in this book"};
-        new FolioSheet.Builder(this).setTitle((es?"Voces de personajes":"Character voices")+(n.castEnabled()?" · ON":" · OFF"))
-            .setMenuArt(true).setItems(items,(d,i)->{
-                if(i==0||i==1)testCast(i==0?"en":"es");
-                else if(i==2||i==3){String lang=i==2?"en":"es";if(castBytes(lang)==0){n.setCast(true,lang);if(!n.castReady()){n.downloadCast(lang);downloads();}}else new FolioSheet.Builder(this).setTitle(Ui.t("Enable character voices?")).setMessage(((castBytes(lang)+999999)/1000000)+" MB of additional models.").setPositiveButton(Ui.t("Enable & download"),(sheet,which)->{n.setCast(true,lang);n.downloadCast(lang);downloads();}).setNegativeButton(Ui.t("Cancel"),null).show();}
-                else if(i==4)confirmCastDownload("both");
-                else if(i==5||i==6){openReader();n.open(i==5?Cast.EN:Cast.ES);}
-                else if(i==8)chooseQwen();
-                else{n.setCast(false,n.castLang());Ui.notifyUser("Single narrator enabled for this book.");}
-            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        String[] items=es?new String[]{"Probar ahora · inglés","Probar ahora · español"}:
+            new String[]{"Test now · English","Test now · Spanish"};
+        new FolioSheet.Builder(this).setTitle(es?"Demo de voces de personajes":"Character voices demo")
+            .setMenuArt(true).setItems(items,(d,i)->testCast(i==0?"en":"es"))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     CharacterVoices characterScreen;
     void voiceHub(){
