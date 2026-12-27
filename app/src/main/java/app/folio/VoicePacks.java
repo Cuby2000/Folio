@@ -33,7 +33,10 @@ final class VoicePacks {
         URL url=new URL(pack!=null?pack.source()+"/resolve/main/"+pack.key+".onnx":
             "https://raw.githubusercontent.com/Cuby2000/Folio/"+
             (id<100?"v1.4/downloads/voices/english.xz":"v1.2/downloads/voices/"+key+".onnx"));
-        if(dir.getUsableSpace()<size(id)+(id<100?150000000L:35000000L))
+        File partial=new File(dir,"pack-"+key+".part");
+        if(partial.length()>=size(id))Files.deleteIfExists(partial.toPath());
+        long resume=partial.length();
+        if(dir.getUsableSpace()<size(id)-resume+(id<100?150000000L:35000000L))
             throw new IOException("Not enough free storage");
         for(int hop=0;hop<7;hop++){
             if(!"https".equals(url.getProtocol()))throw new IOException("Unsafe redirect");
@@ -41,13 +44,31 @@ final class VoicePacks {
             con.setConnectTimeout(15000);con.setReadTimeout(35000);
             con.setInstanceFollowRedirects(false);
             con.setRequestProperty("Accept-Encoding","identity");
+            if(resume>0)con.setRequestProperty("Range","bytes="+resume+"-");
             try{
                 int code=con.getResponseCode();
                 if(code>=300 && code<400 && con.getHeaderField("Location")!=null){
                     url=new URL(url,con.getHeaderField("Location"));continue;
                 }
-                if(code!=200)throw new IOException("Host returned HTTP "+code);
-                try(InputStream stream=con.getInputStream()){store(dir,id,stream,progress);}
+                if(code==416&&resume>0){Files.deleteIfExists(partial.toPath());resume=0;continue;}
+                boolean append=code==206&&resume>0&&String.valueOf(con.getHeaderField("Content-Range")).startsWith("bytes "+resume+"-");
+                if(!append&&code!=200)throw new IOException("Host returned HTTP "+code);
+                try(InputStream stream=con.getInputStream();FileOutputStream out=new FileOutputStream(partial,append)){
+                    long total=append?resume:0;
+                    byte[] buffer=new byte[65536];int last=-1;
+                    for(int n;(n=stream.read(buffer))!=-1;){
+                        total+=n;
+                        if(total>size(id))throw new IOException("Voice file exceeds expected size");
+                        out.write(buffer,0,n);
+                        int pct=(int)(total*98/size(id));
+                        if(last!=pct){progress.accept(pct);last=pct;}
+                    }
+                    if(total!=size(id))throw new IOException("Voice file incomplete");
+                }
+                // Publish only after verifying the entire resumed file against the pinned hash.
+                try(InputStream full=new FileInputStream(partial)){store(dir,id,full,pct->{});}
+                finally{Files.deleteIfExists(partial.toPath());}
+                progress.accept(100);
                 return;
             }finally{con.disconnect();}
         }

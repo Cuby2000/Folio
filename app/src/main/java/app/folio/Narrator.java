@@ -112,11 +112,35 @@ public class Narrator extends Service {
     }
     int defaultSpeaker(){return prefs.getInt("defaultNaturalVoice",Ui.preferredVoice());}
     int castNarrator(){return Cast.narrator(castLang());}
+    int bestModel(String lang,boolean characters){
+        return ModelVoices.best(lang,characters,m->m==ModelVoices.QWEN?Studio.installed(this):
+            VoicePacks.installed(getNoBackupFilesDir(),ModelVoices.raw(ModelVoices.options(m,lang).get(0))));
+    }
+    String bookCode(String key){
+        String lang=Locale.forLanguageTag(language(key)).getLanguage();
+        return lang.isEmpty()?Ui.preferred().getLanguage():lang;
+    }
     int defaultFor(String key){
+        String lang=bookCode(key);
         int preferred=defaultSpeaker();
-        String lang=language(key);
-        return lang.isEmpty()||Locale.forLanguageTag(lang).getLanguage().equals(voiceLanguage(preferred))?
-            preferred:SetupRules.narrator(Locale.forLanguageTag(lang));
+        if((prefs.contains("defaultNaturalVoice")||!prefs.getBoolean("autoVoice",true))&&lang.equals(voiceLanguage(preferred))&&Neural.assetsReady(this,preferred))return preferred;
+        int model=bestModel(lang,false);
+        if(model>=0&&model!=ModelVoices.QWEN)return ModelVoices.raw(ModelVoices.options(model,lang).get(0));
+        if("en".equals(lang)||"es".equals(lang))return Cast.narrator(lang);
+        int fallback=SetupRules.narrator(Locale.forLanguageTag(lang));
+        return lang.equals(voiceLanguage(fallback))&&Neural.assetsReady(this,fallback)?fallback:-1;
+    }
+    boolean detecting(){return castEnabled()&&!studioSingle();}
+    void detect(boolean enabled){
+        if(studio()){useStudio(true,!enabled);return;}
+        String lang=bookCode(id);
+        boolean manual=prefs.getBoolean("voice.manual."+id,prefs.getBoolean("manualSpeaker."+id,false));
+        if(enabled&&!manual&&bestModel(lang,true)==ModelVoices.QWEN){useStudio(true,false);return;}
+        if(enabled&&!manual&&!prefs.contains("defaultNaturalVoice")){
+            int best=bestModel(lang,true);
+            if(best>=0) prefs.edit().putInt("cast.model."+id,best).apply();
+        }
+        setCast(enabled,lang);
     }
     void setDefaultSpeaker(int value){
         if(value<0)prefs.edit().remove("defaultNaturalVoice").apply();
@@ -130,7 +154,6 @@ public class Narrator extends Service {
     private String plannedLang="";
     private List<String> plannedLines;
     private List<List<Cast.Part>> castParts;
-    boolean pocketCastDemo(){return Cast.ES.equals(id)&&"es".equals(castLang());}
     String studioLanguage(){String known=Director.code(language(id));return known.isEmpty()?Director.code(prefs.getString("cast.lang."+id,Ui.preferred().getLanguage())):known;}
     boolean studio(){return castEnabled()&&Director.supports(studioLanguage())&&prefs.getBoolean("qwen."+id,false);}
     boolean studioSingle(){return studio()&&prefs.getBoolean("qwen.single."+id,false);}
@@ -156,9 +179,39 @@ public class Narrator extends Service {
         org.json.JSONObject json=new org.json.JSONObject();for(Map.Entry<String,Integer> e:choices.entrySet())try{json.put(e.getKey(),e.getValue());}catch(org.json.JSONException ignored){}
         pause();prefs.edit().putString(voiceAssignmentKey(),json.toString()).apply();plannedLines=null;refresh();
     }
+    String planId="";
     List<List<Cast.Part>> castPlan(){
         String lang=studio()?studioLanguage():castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.plan(castParts,0,72);ModelVoices.applyOverrides(castParts,assignedVoices(),lang);}plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){
+            int model=studio()?ModelVoices.QWEN:ModelVoices.SUPER;
+            Map<String,Integer> choices=studio()?assignedVoices():new TreeMap<>();
+            if(studio()&&!choices.containsKey("Narrator")){
+                String other="qwen.assign."+(studioSingle()?"cast.":"single.")+id;
+                try{
+                    int ref=new org.json.JSONObject(prefs.getString(other,"{}")).optInt("Narrator",-1);
+                    if(ModelVoices.valid(ModelVoices.normalized(ref),lang))choices.put("Narrator",ref);
+                }catch(org.json.JSONException ignored){}
+            }
+            if(!studio()&&speaker>=0&&speaker<100&&lang.equals(voiceLanguage(speaker)))model=ModelVoices.KOKORO;
+            if(!studio()&&prefs.getInt("cast.model."+id,-1)==ModelVoices.KOKORO&&ModelVoices.supports(ModelVoices.KOKORO,lang)&&VoicePacks.installed(getNoBackupFilesDir(),3))model=ModelVoices.KOKORO;
+            if(!studio()&&speaker>=0&&(model==ModelVoices.KOKORO?speaker<100:speaker>=200&&speaker<220)){
+                int ref=ModelVoices.encode(model,speaker);
+                if(ModelVoices.valid(ref,lang))choices.put("Narrator",ref);
+            }
+            castParts=ModelVoices.plan(lines,lang,model,studioSingle(),0,72,choices);
+            // A selected Piper or Pocket narrator can read prose alongside the cast.
+            if(!studio()&&speaker>=100&&!PremiumVoice.is(speaker)&&Neural.assetsReady(this,speaker)){
+                for(List<Cast.Part> row:castParts)for(int i=0;i<row.size();i++){
+                    Cast.Part p=row.get(i);
+                    if("Narrator".equals(p.character))row.set(i,Director.withVoice(p,speaker));
+                }
+            }
+            Map<String,String> identity=new TreeMap<>();
+            for(List<Cast.Part> row:castParts)for(Cast.Part p:row)
+                identity.putIfAbsent(p.character,ModelVoices.partRef(p)+"/"+p.voice+"/"+p.pitch+"/"+p.pace);
+            planId=ModelVoices.MODELS[model]+" v2 "+UUID.nameUUIDFromBytes(identity.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            plannedLang=lang;plannedLines=lines;
+        }
         return castParts;
     }
     boolean castReady(){
@@ -170,7 +223,7 @@ public class Narrator extends Service {
             }
             return true;
         }
-        for(int voice:Cast.packs(castLang(),pocketCastDemo()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
+        for(int voice:Cast.packs(castLang()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
         return true;
     }
     boolean queueMissingCharacterVoices(){
@@ -195,7 +248,7 @@ public class Narrator extends Service {
             try{
                 LinkedHashSet<Integer> ids=new LinkedHashSet<>();
                 if(!"es".equals(lang))for(int v:Cast.packs("en"))ids.add(v);
-                if(!"en".equals(lang))for(int v:Cast.packs("es",pocketCastDemo()))ids.add(v);
+                if(!"en".equals(lang))for(int v:Cast.packs("es"))ids.add(v);
                 int i=0,total=ids.size();
                 for(int voice:ids){
                     final int current=++i;
@@ -207,18 +260,9 @@ public class Narrator extends Service {
             }catch(Exception ex){main.post(()->{castDownloading=false;castStatus="";refresh();message("Character voices: "+VoicePacks.failure(ex));});}
         },"Folio cast downloads").start();
     }
-    void installCastDemos(){
-        String[] keys={Cast.EN,Cast.ES}, texts={Cast.EN_TEXT,Cast.ES_TEXT}, titles={"The Lighthouse · Voice demo","El faro · Demostración de voces"};
-        for(int i=0;i<keys.length;i++){
-            if(!new File(getFilesDir(),keys[i]).exists())try(FileOutputStream out=openFileOutput(keys[i],MODE_PRIVATE)){
-                out.write(texts[i].getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }catch(IOException ex){continue;}
-            if(!books.contains(keys[i]))books.edit().putString(keys[i],titles[i]).apply();
-        }
-    }
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
-        String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v3 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        String name=castEnabled()?("es".equals(castLang())?"Character cast · ": "Character cast · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
         int voiceStyle=neural.smoothing(null);
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
             name+=VoiceSmooth.suffix(VoiceStyle.smooth(voiceStyle))+VoiceExpression.suffix(VoiceStyle.expression(voiceStyle));
@@ -228,6 +272,7 @@ public class Narrator extends Service {
             if(!studio()&&(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker)))name+=" · Global voice style v1";
             else name+=VoiceStyle.suffix(voiceStyle);
         }
+        if(castEnabled()){castPlan();name+=" · "+planId;}
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -324,7 +369,7 @@ public class Narrator extends Service {
             if(phonePending){phonePending=false;if(ready)play();else message(error);}
             refresh();
         }));
-        installCastDemos();
+
         String resume=prefs.getString(RENDER_BOOK,"");
         open(resume.isEmpty()?prefs.getString("last",SAMPLE):resume);
     }
@@ -415,6 +460,12 @@ public class Narrator extends Service {
                     boolean manual=prefs.getBoolean("voice.manual."+key,prefs.getBoolean("manualSpeaker."+key,false));
                     int previousChoice=prefs.getInt("speaker."+key,defaultVoice);
                     speaker=manual||rec!=null?previousChoice:defaultVoice;
+                    if(rec==null&&!manual&&!prefs.contains("cast.on."+key)&&!prefs.contains("qwen."+key)
+                            &&!prefs.contains("defaultNaturalVoice")&&prefs.getBoolean("autoVoice",true)
+                            &&bestModel(bookCode(key),false)==ModelVoices.QWEN){
+                        prefs.edit().putBoolean("cast.on."+key,true).putBoolean("qwen."+key,true)
+                            .putBoolean("qwen.single."+key,true).putString("cast.lang."+key,bookCode(key)).apply();
+                    }
                     if(rec!=null){speaker=-2;speed=rec.speed;}
                     if(speaker==-1 && engine!=null)scanVoices();
                     if(speaker>=0 && previous!=speaker)neural.warm(speaker);

@@ -36,6 +36,31 @@ public class ModelVoicesTest {
         }
         check(ModelVoices.supported("hi").equals(Collections.singletonList(ModelVoices.KOKORO)),"Hindi coverage incorrect");
         check(ModelVoices.supported("ja").equals(Collections.singletonList(ModelVoices.QWEN)),"Japanese coverage incorrect");
+        for(int size:new int[]{2,9,10,16}){
+            List<String> lines=new ArrayList<>();
+            lines.add("Night fell.");
+            for(int i=0;i<size;i++)lines.add("Person"+(char)('a'+i)+" said, “Yes.”");
+            lines.add("Person"+(char)('a'+size-1)+" said, “Again.”");
+            List<Cast.Part> sample=ModelVoices.demo(lines,"en",0,0,72,Collections.emptyMap());
+            List<List<Cast.Part>> book=ModelVoices.plan(lines,"en",0,false,0,72,Collections.emptyMap());
+            Set<Integer> voices=new HashSet<>();
+            Map<String,String> unique=new HashMap<>();
+            int index=0;
+            for(List<Cast.Part> row:book)for(Cast.Part p:row){
+                Cast.Part test=sample.get(index++);
+                check(p.voice==test.voice&&p.pitch==test.pitch&&p.pace==test.pace,"Test/book mismatch");
+                if(p.character.equals("Narrator"))continue;
+                check(p.voice!=200,"Narrator reused");
+                voices.add(p.voice);
+                unique.put(p.character,p.voice+"/"+p.pitch+"/"+p.pace);
+            }
+            check(voices.size()==Math.min(size,9),"Base voice allocation");
+            check(new HashSet<>(unique.values()).size()==size,"Repeated variations");
+            check(sample.get(sample.size()-1).pitch==1,"Frequent speaker should have a base voice");
+        }
+        check(ModelVoices.best("en",true,m->false)==-1,"Unavailable model");
+        check(ModelVoices.best("en",true,m->m!=2)==1,"Tie breaker");
+        check(ModelVoices.best("en",false,m->true)==2,"Qwen preference");
         System.out.println("Three model plans, stable IDs, language coverage, saved assignments and compatible cross-model suggestions passed");
     }
 }

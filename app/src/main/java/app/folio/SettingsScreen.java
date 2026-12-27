@@ -36,6 +36,9 @@ final class SettingsScreen extends Dialog {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
         section(tr("Everyday","Uso diario","Zilnic","Au quotidien"));
+        row("People",tr("Test character voices","Probar voces de personajes","Testează vocile personajelor","Tester les voix des personnages"),
+            "English · Español",()->r.testCast("es".equals(Ui.locale().getLanguage())?"es":"en"));
+        new ReadingTools(r).toggle(group,tr("Automatic voice selection","Selección automática de voz","Selecție automată a vocii","Sélection automatique de la voix"),"autoVoice",true);
         row("Appearance",tr("Appearance","Apariencia","Aspect","Apparence"),tr("Theme, colors and visual style","Tema, colores y estilo visual","Temă, culori și stil vizual","Thème, couleurs et style visuel"),r::interfaceStyle);
         row("Translate",tr("App language","Idioma de la aplicación","Limba aplicației","Langue de l’application"),Ui.locale().getDisplayLanguage(Ui.locale()),()->Ui.languages(r));
         row("Voice",tr("Default voice","Voz predeterminada","Voce implicită","Voix par défaut"),r.n==null||r.n.defaultSpeaker()<0?tr("Automatic narrator","Narrador automático","Narator automat","Narrateur automatique"):Neural.name(r.n.defaultSpeaker()),r::defaultVoiceMenu);
@@ -47,13 +50,14 @@ final class SettingsScreen extends Dialog {
         row("Download",tr("Downloads","Descargas","Descărcări","Téléchargements"),tr("Books, voices and resources","Libros, voces y recursos","Cărți, voci și resurse","Livres, voix et ressources"),r::downloads);
         row("Storage",tr("Manage storage","Gestionar almacenamiento","Gestionează stocarea","Gérer le stockage"),tr("Space used and removable resources","Espacio usado y recursos eliminables","Spațiu și resurse detașabile","Espace et ressources supprimables"),()->sub(tr("Manage storage","Gestionar almacenamiento","Gestionează stocarea","Gérer le stockage"),new String[]{"Storage overview","Manage language packs","Voice downloads","Manage books and saved audio"},new Runnable[]{r::storageSummary,r::languageResources,r::voices,r::manageStorage}));
         row("Voice","All voices","Browse standard and Ultra Natural Voices",r::allVoices);
-        row("Saved audio",tr("Voice library & help","Voces y ayuda","Voci și ajutor","Voix et aide"),tr("Browse voices, demos and playback tests","Explorar voces, demos y pruebas","Voci, demonstrații și teste","Voix, démos et tests"),()->sub("Voices & audio",new String[]{"All voices","Voice demo","Voice test / playback help","Voice downloads"},new Runnable[]{r::allVoices,r::multilingualDemo,r::voiceTestMenu,r::voices}));
+        row("Saved audio",Ui.t("Voice test / playback help"),null,r::voiceTestMenu);
         row("Note",tr("Vocabulary","Vocabulario","Vocabular","Vocabulaire"),tr("Saved words and definitions","Palabras y definiciones guardadas","Cuvinte și definiții salvate","Mots et définitions enregistrés"),r::vocabulary);
 
         section(tr("Advanced","Avanzado","Avansat","Avancé"));
         row("Motion",tr("Motion & animations","Movimiento y animaciones","Mișcare și animații","Mouvement et animations"),tr("Reduce visual effects","Reducir efectos visuales","Redu efectele vizuale","Réduire les effets visuels"),this::motion);
         row("Backup",tr("Backup & restore","Copia y restauración","Copie și restaurare","Sauvegarde et restauration"),tr("Save or import your data","Guardar o importar tus datos","Salvează sau importă datele","Sauvegarder ou importer vos données"),r::backup);
         row("Info",tr("Diagnostics","Diagnóstico","Diagnosticare","Diagnostic"),tr("Troubleshooting and technical info","Solución de problemas e información","Depanare și informații tehnice","Dépannage et informations techniques"),()->Diagnostics.show(r));
+        row("Info",tr("Credits and licenses","Créditos y licencias","Credite și licențe","Crédits et licences"),null,this::credits);
         TextView close=r.label(Ui.s(R.string.ui_close),16,ink,true);close.setGravity(Gravity.CENTER);close.setMinHeight(r.dp(50));
         GradientDrawable outline=GlassUI.solid(r,surface,13);outline.setStroke(r.dp(1),line);
         close.setBackground(GlassUI.ripple(r,outline));close.setOnClickListener(v->dismiss());close.setFocusable(true);
@@ -64,6 +68,14 @@ final class SettingsScreen extends Dialog {
         super.onStart();
         android.content.res.Configuration cfg=r.getResources().getConfiguration();
         getWindow().setLayout(r.dp(Math.min(540,Math.max(1,cfg.screenWidthDp-24))),r.dp(Math.max(180,(int)(cfg.screenHeightDp*.9f))));
+    }
+    void credits(){
+        String[] files={"Voice-Credits.txt","studio-licenses.txt","studio/Qwen-NOTICE.txt","studio/Qwen-LICENSE.txt","ONNX-License.txt","Apache-2.0.txt","GPL-3.txt","BouncyCastle.txt"};
+        new FolioSheet.Builder(r).setTitle("Folio").setItems(files,(d,i)->{
+            try(java.util.Scanner in=new java.util.Scanner(r.getAssets().open(files[i]),"UTF-8")){
+                new FolioSheet.Builder(r).setTitle(files[i]).setMessage(in.useDelimiter("\\A").next()).setPositiveButton(Ui.t("Close"),null).show();
+            }catch(Exception e){Ui.notifyUser(files[i]+" · "+e.getMessage());}
+        }).show();
     }
     void section(String title){
         LinearLayout heading=r.box(false);heading.setGravity(Gravity.CENTER_VERTICAL);r.pad(heading,5,12);

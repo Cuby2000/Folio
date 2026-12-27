@@ -26,7 +26,7 @@ public class CastTest {
                 Cast.Part part=newDemo.get(i).get(j), old=oldDemo.get(i).get(j);
                 check(part.text.equals(old.text)&&part.character.equals(old.character));
                 if(part.character.equals("Mara")){
-                    check(part.voice==230&&part.pace==1f&&part.pitch==1f&&old.voice!=230);
+                    check(part.voice==old.voice&&part.voice!=230);
                     pocket++;
                 }else{
                     check(part.voice==old.voice&&part.voice!=230);
@@ -38,9 +38,10 @@ public class CastTest {
         check(whisper.get(0).get(1).context.contains("susurró"));
         check(whisper.get(0).get(1).text.equals("Ven conmigo."));
         check(pocket>=2&&other>0);
-        check(Arrays.stream(Cast.packs("es",true)).anyMatch(v->v==230));
+        check(Arrays.stream(Cast.packs("es",true)).noneMatch(v->v==230));
         check(Arrays.stream(Cast.packs("es")).noneMatch(v->v==230));
         check(Cast.plan(Arrays.asList("Mara said, “Hello!”"),"en",true).get(0).get(1).voice!=230);
+        check(Cast.plan(Arrays.asList("“An unidentified voice.”"),"en").get(0).get(0).character.equals("Narrator"));
         System.out.println("Cast checks passed");
     }
 }

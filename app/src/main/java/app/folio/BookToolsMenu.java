@@ -33,35 +33,41 @@ final class BookToolsMenu {
         if(!valid())return;
         panel=r.box(true);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(false);scroll.addView(panel,-1,-2);
-        String[] titles={t("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"),t("Reading & display","Lectura y pantalla","Lectură și afișare","Lecture et affichage"),t("Listen & audio","Escuchar y audio","Ascultare și audio","Écoute et audio"),t("Notes & study","Notas y estudio","Notițe și studiu","Notes et étude"),t("Language & editions","Idioma y ediciones","Limbă și ediții","Langue et éditions"),t("Navigation","Navegación","Navigare","Navigation")};
+        String[] titles={t("Tools","Herramientas","Instrumente","Outils"),t("Reading & display","Lectura y pantalla","Lectură și afișare","Lecture et affichage"),t("Listen & audio","Escuchar y audio","Ascultare și audio","Écoute et audio"),t("Notes & study","Notas y estudio","Notițe și studiu","Notes et étude"),t("Language & editions","Idioma y ediciones","Limbă și ediții","Langue et éditions"),t("Navigation","Navegación","Navigare","Navigation")};
         TextView title=r.label(titles[category],26,ink,true);title.setTypeface(r.display);r.pad(title,4,7);panel.addView(title,-1,-2);
         if(category==0){
             TextView subtitle=r.label(r.n.title,14,muted,false);subtitle.setMaxLines(2);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);r.pad(subtitle,4,3);panel.addView(subtitle,-1,-2);
-            section(t("QUICK ACCESS","ACCESO RÁPIDO","ACCES RAPID","ACCÈS RAPIDE"));
-            row("Book",t("Chapters / sections","Capítulos / secciones","Capitole / secțiuni","Chapitres / sections"),null,r::sections);
+            section(t("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"));
+            if(!r.n.chapters.isEmpty())row("Book",t("Chapters / sections","Capítulos / secciones","Capitole / secțiuni","Chapitres / sections"),null,r::sections);
             row("Search",t("Search this book","Buscar en el libro","Caută în carte","Rechercher dans le livre"),null,tools::find);
             row("Bookmark",t("Bookmarks","Marcadores","Semne de carte","Signets"),null,tools::bookmarks);
-            section(t("MORE TOOLS","MÁS HERRAMIENTAS","MAI MULTE INSTRUMENTE","PLUS D’OUTILS"));
-            row("Text",titles[1],t("Layout, text and focus","Diseño, texto y enfoque","Aspect, text și focalizare","Mise en page, texte et lecture"),()->open(1));
-            row("Saved audio",titles[2],t("Voices, audiobook, ambience, timer","Voces, audiolibro, ambiente y temporizador","Voci, audiobook, ambianță, temporizator","Voix, livre audio, ambiance, minuterie"),()->open(2));
-            row("Note",titles[3],t("Highlights, drawings and study","Resaltados, dibujos y estudio","Evidențieri, desene și studiu","Surlignages, dessins et étude"),()->open(3));
-            row("Translate",titles[4],t("Dictionary, translations and versions","Diccionario, traducciones y versiones","Dicționar, traduceri și versiuni","Dictionnaire, traductions et versions"),()->open(4));
-            row("Clock",titles[5],t("History and go to sentence","Historial e ir a una frase","Istoric și salt la propoziție","Historique et aller à une phrase"),()->open(5));
+
+            row("Note",titles[3],null,()->open(3));
+            row("Translate",titles[4],null,()->open(4));
+            row("Search",t("Go to sentence","Ir a una frase","Mergi la propoziție","Aller à une phrase"),null,tools::go);
+            row("Clock",Ui.t("Reading history"),null,r::readingHistoryMenu);
+            section(t("Appearance","Apariencia","Aspect","Apparence"));
+            row("Text",titles[1],null,()->open(1));
+            row("Appearance",Ui.t("Theme"),null,r::interfaceStyle);
+            section(t("Playback","Reproducción","Redare","Lecture audio"));
+            row("Saved audio",Ui.t("Audio player"),null,r::audioMode);
+            if(source)row("Brand",t("Generate audiobook","Generar audiolibro","Generează audiobook","Générer le livre audio"),null,r::qwenBookMenu);
+            row("Sound",t("Background sounds","Sonidos del entorno","Sunete ambientale","Sons ambiants"),null,tools::soundscape);
+            row("Clock",t("Sleep timer","Temporizador","Temporizator","Minuterie"),null,tools::timer);
+            tools.toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
+            tools.toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
+            section(Ui.t("Voices"));
+            if(source)row("Voice",t("Narrator voice","Voz del narrador","Voce narator","Voix du narrateur"),null,r::voiceHub);
+            row("Download",Ui.t("Downloads"),null,r::downloads);
+            row("Voice",Ui.t("All voices"),null,r::allVoices);
+            row("Settings",Ui.s(R.string.settings),null,r::moreMenu);
+            row("Home",t("Overview","Resumen","Prezentare","Aperçu"),null,r::homeMenu);
         }else if(category==1){
             if(source)row("Book",t("Reading layout","Diseño de lectura","Aspect lectură","Mise en page"),r.layoutName(),r::readingLayout);
             row("Text",t("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),null,r::appearance);
             row("Focus",t("Focus reading","Lectura enfocada","Lectură concentrată","Lecture concentrée"),null,r::focusReading);
             if(OriginalPdf.available(r,source?book:r.n.archive.book))row("Article",t("Original PDF","PDF original","PDF original","PDF original"),null,r::originalPdf);
             row("Reading tools",t("Reading preferences","Preferencias de lectura","Preferințe de lectură","Préférences de lecture"),null,tools::show);
-        }else if(category==2){
-            if(source){
-                row("Voice",t("Narrator voice","Voz del narrador","Voce narator","Voix du narrateur"),Ui.voice(r.n.speaker),r::voices);
-                row("People",t("Character voices","Voces de personajes","Voci de personaje","Voix des personnages"),r.n.castEnabled()?"On":"Off",r::voiceHub);
-                row("Brand",t("Generate audiobook","Generar audiolibro","Generează audiobook","Générer le livre audio"),null,r::qwenBookMenu);
-            }
-            row("Saved audio",t("Saved audio","Audio guardado","Audio salvat","Audio enregistré"),null,r::audioLibrary);
-            row("Sound",t("Background sounds","Sonidos del entorno","Sunete ambientale","Sons ambiants"),r.n.prefs.getBoolean(Soundscape.AMBIENCE,false)?"On":"Off",tools::soundscape);
-            row("Clock",t("Sleep timer","Temporizador","Temporizator","Minuterie"),null,tools::timer);
         }else if(category==3){
             row("Note",t("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),null,()->r.notes.open(Notebook.LIST));
             row("Note",t("Add a note","Añadir nota","Adaugă o notiță","Ajouter une note"),null,()->r.notes.open(r.n.pos));
@@ -76,10 +82,6 @@ final class BookToolsMenu {
                 row("Translate",t("Compare translations","Comparar traducciones","Compară traduceri","Comparer les traductions"),null,r::compareTranslation);
                 row("Translate",t("Other language editions","Otras ediciones","Alte ediții","Autres éditions"),null,()->Discover.editions(r,r.n.books.getString(r.n.family(book),r.n.title)));
             }
-        }else{
-            row("Book",t("Chapters / sections","Capítulos / secciones","Capitole / secțiuni","Chapitres / sections"),null,r::sections);
-            row("Clock",t("Reading history","Historial de lectura","Istoric lectură","Historique de lecture"),null,r::readingHistoryMenu);
-            row("Search",t("Go to sentence","Ir a una frase","Mergi la propoziție","Aller à une phrase"),null,tools::go);
         }
         sheet=new FolioSheet.Builder(r).setView(scroll).setNegativeButton(category==0?Ui.s(R.string.ui_close):t("Back to tools","Volver a herramientas","Înapoi la instrumente","Retour aux outils"),category==0?null:(d,i)->open(0)).create();
         sheet.show();

@@ -16,7 +16,7 @@ final class BookEditions {
     }
     static List<String> groups(Narrator n,boolean sample){
         Set<String> ids=new LinkedHashSet<>();
-        for(String key:n.books.getAll().keySet())if(!Cast.demo(key))ids.add(representative(n,key));
+        for(String key:n.books.getAll().keySet())ids.add(representative(n,key));
         if(sample)ids.add(Narrator.SAMPLE);
         return new ArrayList<>(ids);
     }

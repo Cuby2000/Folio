@@ -43,25 +43,13 @@ final class Bookshelf extends FolioScreen {
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
         TextView heading=r.label(Ui.s(R.string.ui_my_library),29,INK,true);heading.setTypeface(r.display);
         r.flex(top,heading);
-        r.icon(top,"Add document",38,0,INK,()->{dismiss();r.add();});
-        r.icon(top,"More",38,0,INK,()->new FolioSheet.Builder(r).setTitle("Library")
-            .setItems(new String[]{"Open file","Paste text","Scan phone downloads","Saved audiobooks","Online library","Library layout"},(d,i)->{
-                if(i!=5)dismiss();
-                switch(i){
-                    case 0:r.pickFile();break;
-                    case 1:r.pasteText();break;
-                    case 2:DownloadScanner.launch(r);break;
-                    case 3:r.audioLibrary();break;
-                    case 4:r.catalog();break;
-                    case 5:r.libraryLayout();break;
-                }
-            }).show());
+        r.icon(top,"More",48,0,INK,r::libraryLayout).setContentDescription(Ui.t("Library layout"));
         r.icon(top,"Close",36,0,INK,this::dismiss);
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,4);root.addView(tabs,-1,-2);
-        recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
+        recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Reader.tr("Favorites","Favoritos","Favorite","Favoris"),1);az=filter(tabs,"A–Z",2);
         collectionButton=r.chip("Collections",this::chooseCollection);
         r.pad(collectionButton,4,6);r.flex(tabs,collectionButton);
         layouts=new LibraryLayoutSwitch(r);LinearLayout.LayoutParams layoutParams=new LinearLayout.LayoutParams(-1,-2);layoutParams.bottomMargin=r.dp(7);root.addView(layouts,layoutParams);

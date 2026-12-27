@@ -575,7 +575,7 @@ final class VoicePicker extends FolioScreen {
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
         if(global){n.setDefaultSpeaker(selected);dismiss();if(resume)n.play();return;}
-        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
+        n.speaker=selected;n.prefs.edit().remove("cast.model."+n.id).putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();
     }

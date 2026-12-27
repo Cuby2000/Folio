@@ -215,7 +215,17 @@ final class Neural {
         int total=0;
         for(Cast.Part part:parts){
             if(part.direction!=null&&model!=null)unload();
-            Recording.Clip clip=part.direction!=null?Studio.generate(context,part,speed,smoothing):render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context,previous,speed);
+            Recording.Clip clip=part.direction!=null?Studio.generate(context,part,speed*part.pace/part.pitch,smoothing):render(part.text,part.voice,speed*part.pace/part.pitch,smoothing,part.context,previous,speed);
+            if(part.pitch!=1f){
+                // Gentle spectral tilt around the low midrange, before pitch resampling.
+                float low=0,alpha=1f-(float)Math.exp(-2*Math.PI*520/clip.rate);
+                for(int j=0;j<clip.pcm.length;j++){
+                    float sample=clip.pcm[j];
+                    low+=alpha*(sample-low);
+                    float shaped=sample+(part.pitch-1f)*2f*(sample-2f*low);
+                    clip.pcm[j]=(short)Math.max(-32768,Math.min(32767,shaped));
+                }
+            }
             if(clip.rate==rate&&part.pitch==1f){chunks.add(clip.pcm);total+=clip.pcm.length;continue;}
             double step=clip.rate*(double)part.pitch/rate;
             int count=Math.max(1,(int)Math.ceil(clip.pcm.length/step));
@@ -529,6 +539,7 @@ final class Neural {
             public void run(){
                 scheduled=false;
                 if(generation!=request)return;
+                if(previewPaused){schedule(50);return;}
                 try{
                     if(track!=null){
                         long raw=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
@@ -593,7 +604,15 @@ final class Neural {
         try{recording.saveLive(index,clip,ticket);}catch(IOException ex){main.post(warning);}
         return clip;
     }
+    private boolean previewPaused;
+    void pausePreview(boolean paused){
+        previewPaused=paused;
+        if(track!=null&&track.getState()==AudioTrack.STATE_INITIALIZED){
+            if(paused)track.pause();else track.play();
+        }
+    }
     void stop(){
+        previewPaused=false;
         generation++;waiting=false;if(!backgroundQwen)Studio.stop();
         if(track!=null){track.release();track=null;}
     }

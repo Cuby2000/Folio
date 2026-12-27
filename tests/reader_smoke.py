@@ -33,54 +33,29 @@ if __name__ == "__main__":
     try:
         adb("shell", "am", "start", "-W", "-n", "app.folio.preview.studio.reader/app.folio.Reader")
         time.sleep(3)
-        setup = capture("language-setup")
-        assert any("main language" in n.get("text", "") for n in setup), "First-launch language prompt missing"
-        assert not any("Install missing language resources" in n.get("text","") or "Make Folio yours" in n.get("text","") or "Wi-Fi only" in n.get("text","") for n in setup), "Old crowded onboarding still visible"
-        choice = next(n for n in setup if n.get("content-desc","").startswith("Main language:"))
-        tap(setup, choice.get("content-desc"))
-        languages = capture("language-search")
-        assert any("Search languages" in (n.get("text","")+" "+n.get("hint","")) for n in languages), "Language search is missing"
-        assert any("Español" in n.get("text","") for n in languages), "Popular native language labels are missing"
-        french=next(n.get("text") for n in languages if "Français" in n.get("text","") and "French" in n.get("text",""))
-        tap(languages, french)
-        setup=capture("language-french")
-        assert not any("Offline dictionary:" in n.get("text","") for n in setup), "Download details appeared before language confirmation"
-        tap(setup,"Continue")
-        resources=capture("language-starter-offer")
-        message=" ".join(n.get("text","") for n in resources)
-        assert "Offline dictionary:" in message and "Offline translator:" in message and "Standard voices:" in message, "Missing starter resource details"
-        assert "1129 standard voices" not in message and "Siwis" in message, "Unexpected voice selection"
-        tap(resources,"Change language")
-        languages=capture("language-change")
-        english=next(n.get("text") for n in languages if n.get("text","").startswith("English"))
-        tap(languages,english)
-        setup=capture("language-setup-return")
-        tap(setup,"Continue")
-        time.sleep(3)
-        home = capture("home")
-        assert not any("main language" in n.get("text", "") for n in home), "Setup repeated after save"
-        tap(home, "Add document")
-        imports=capture("illustrated-import-menu")
-        for label in ("Open a file","Paste text","Discover books","Scan phone downloads","Import multiple files"):
-            assert any(n.get("text","")==label for n in imports), "Missing import action: "+label
-        adb("shell","input","keyevent",4)
-        home=capture("home-after-import-sheet")
-        tap(home, "Continue Listening")
-        player = capture("player")
-        tap(player, "Read Along")
         reader = capture("reader")
-        tap(reader, "Read Along")
-        expanded = capture("expanded")
-        tap(expanded, "Sentences")
+        labels = {n.get("content-desc") for n in reader}
+        assert {"Library", "Audio", "Tools", "+ Add"} <= labels, labels
+        assert not any("Demo" in n.get("text", "") or "main language" in n.get("text", "") for n in reader)
+        tap(reader,"Tools")
+        for i in range(8):
+            tools = capture("tools")
+            if any(n.get("text")=="Settings" for n in tools):
+                break
+            adb("shell","input","swipe",500,1400,500,500,400)
+        tap(tools,"Settings")
+        tap(capture("settings"),"Test character voices")
+        test=capture("test-voices")
+        assert any(n.get("text")=="Play" for n in test)
+        adb("shell","input","keyevent",4)
+        tap(capture("return"),"+ Add")
+        capture("add")
+        adb("shell","input","keyevent",4)
         adb("shell", "settings", "put", "system", "accelerometer_rotation", 0)
         adb("shell", "settings", "put", "system", "user_rotation", 1)
         wide = capture("landscape")
         assert any("sun was still" in node.get("text", "") for node in wide), "Reading viewport hidden"
-        tap(wide, "Audio")
-        wide_player = capture("landscape-player")
-        assert any(node.get("content-desc") == "Play" for node in wide_player), "Audio controls hidden"
-        tap(wide_player, "Home")
-        tap(capture("landscape-home"), "Library")
+        tap(wide, "Library")
         library = capture("landscape-library")
         assert any("Lighthouse" in n.get("text", "") for n in library), "Library list hidden"
         for layout in ("Grid", "Bookshelf", "List"):

@@ -83,7 +83,7 @@ final class BackupTools {
             SharedPreferences.Editor settings=prefs.edit();
             for(String id:added){
                 putIfMissing(settings,prefs,state,id);
-                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
+                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.model.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
             }
             settings.commit();
             NoteStore live=new NoteStore(c.getFilesDir());
@@ -143,6 +143,7 @@ final class BackupTools {
         else if(key.startsWith("readingHistory.")||key.startsWith("pdfHistory.")){if(value instanceof String)out.putString(key,PositionHistory.encode(PositionHistory.decode((String)value,4000001)));}
         else if(key.startsWith("pdfPage.")||key.startsWith("count.")||key.matches("[0-9a-fA-F-]{36}")){if(value instanceof Number){int n=((Number)value).intValue();if(n>=0&&n<=4000000)out.putInt(key,n);}}
         else if(key.startsWith("qwen.assign.")){if(value instanceof String&&((String)value).length()<100000)try{new JSONObject((String)value);out.putString(key,(String)value);}catch(JSONException ignored){}}
+        else if(key.startsWith("cast.model.")){if(value instanceof Number)out.putInt(key,((Number)value).intValue());}
         else if(key.startsWith("cast.lang.")){if("en".equals(value)||"es".equals(value))out.putString(key,(String)value);}
         else if(key.startsWith("readingMode.")){if(value instanceof Number){int mode=((Number)value).intValue();if(mode>=0&&mode<=2)out.putInt(key,mode);}}
         else if(key.startsWith("speaker.")){if(value instanceof Number){int voice=((Number)value).intValue();if(voice>=-1&&voice<10000000)out.putInt(key,voice);}}

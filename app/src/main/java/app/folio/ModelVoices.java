@@ -77,18 +77,80 @@ final class ModelVoices {
             }plan.set(i,row);
         }
     }
-    static List<Cast.Part> demo(List<String> lines,String lang,int model,int mood,int strength,Map<String,Integer> overrides){
-        if(!supports(model,lang))return Collections.emptyList();
-        List<List<Cast.Part>> plan=model==QWEN?Director.multilingualCast(lines,lang,false):Cast.plan(lines,lang,false);
-        if(model==QWEN)Director.plan(plan,mood,strength);
-        List<Cast.Part> out=new ArrayList<>();Map<String,Integer> assigned=new HashMap<>();
-        for(List<Cast.Part> line:plan)for(Cast.Part p:line){
-            int source=partRef(p);
-            int ref=overrides.getOrDefault(p.character,-1);
-            if(model(ref)!=model||!valid(ref,lang))ref=assigned.computeIfAbsent(p.character,role->preferred(model,lang,source,role));
-            if(ref>=0)out.add(withRef(p,ref,lang));
+    // Curated priority tiers. Voice count only breaks a tie within a tier.
+    static int best(String lang,boolean cast,java.util.function.IntPredicate ready){
+        int best=-1,score=-1;
+        for(int m:supported(lang)){
+            if(!ready.test(m))continue;
+            int quality=m==QWEN?3:m==SUPER?2:1;
+            if("en".equals(lang)&&m==KOKORO)quality=2;
+            if("es".equals(lang)&&m==SUPER)quality=3;
+            int rank=quality*100+(cast?options(m,lang).size():0);
+            if(rank>score){best=m;score=rank;}
         }
-        return out;
+        return best;
+    }
+    static List<List<Cast.Part>> plan(List<String> lines,String lang,int model,boolean single,int mood,int strength,Map<String,Integer> overrides){
+        if(!supports(model,lang))return Collections.emptyList();
+        List<List<Cast.Part>> rows=model==QWEN?Director.multilingualCast(lines,lang,single):Cast.plan(lines,lang);
+        if(model==QWEN)Director.plan(rows,mood,strength);
+        Map<String,Integer> counts=new LinkedHashMap<>(),roles=new HashMap<>(),variants=new HashMap<>();
+        Map<String,String> genders=new HashMap<>();
+        for(List<Cast.Part> row:rows)for(Cast.Part p:row){
+            counts.merge(p.character,1,Integer::sum);
+            genders.putIfAbsent(p.character,gender(partRef(p)));
+        }
+        List<Integer> free=options(model,lang);
+        for(Map.Entry<String,Integer> entry:overrides.entrySet()){
+            int ref=normalized(entry.getValue());
+            if(valid(ref,lang)){
+                roles.put(entry.getKey(),ref);
+                free.remove(Integer.valueOf(ref));
+            }
+        }
+        int narrator=model==QWEN?encode(QWEN,Director.narrator(lang)):options(model,lang).get(0);
+        if(!roles.containsKey("Narrator"))roles.put("Narrator",free.contains(narrator)||free.isEmpty()?narrator:free.get(0));
+        narrator=roles.get("Narrator");
+        free.remove(Integer.valueOf(narrator));
+        List<Integer> pool=options(model,lang);
+        if(pool.size()>1)pool.remove(Integer.valueOf(narrator));
+        List<String> order=new ArrayList<>(counts.keySet());
+        order.sort((a,b)->Integer.compare(counts.get(b),counts.get(a)));
+        int overflow=0;
+        for(String name:order){
+            if(roles.containsKey(name))continue;
+            if(free.isEmpty()){
+                roles.put(name,pool.get(overflow%pool.size()));
+                variants.put(name,1+overflow++/pool.size());
+            }else{
+                int match=0;
+                for(int i=0;i<free.size();i++)if(gender(free.get(i)).equals(genders.get(name))){match=i;break;}
+                roles.put(name,free.remove(match));
+            }
+        }
+        for(int i=0;i<rows.size();i++){
+            List<Cast.Part> rendered=new ArrayList<>();
+            for(Cast.Part source:rows.get(i)){
+                Cast.Part p=withRef(source,roles.get(source.character),lang);
+                int variation=variants.getOrDefault(p.character,0);
+                if(variation>0){
+                    float tone=(variation%2==0?1:-1)*(.022f+.004f*((variation/2)%8));
+                    float pace=1f+((variation*7)%17-8)*.004f;
+                    Cast.Part v=new Cast.Part(p.text,p.character,p.voice,Math.max(.92f,Math.min(1.08f,p.pace*pace)),1f+tone,p.context);
+                    v.language=lang;
+                    if(p.direction!=null)v.direction=p.direction+(tone<0?" Use a slightly warmer, relaxed tone.":" Use a slightly brighter, lively tone.");
+                    p=v;
+                }
+                rendered.add(p);
+            }
+            rows.set(i,rendered);
+        }
+        return rows;
+    }
+    static List<Cast.Part> demo(List<String> lines,String lang,int model,int mood,int strength,Map<String,Integer> overrides){
+        List<Cast.Part> parts=new ArrayList<>();
+        for(List<Cast.Part> row:plan(lines,lang,model,false,mood,strength,overrides))parts.addAll(row);
+        return parts;
     }
     static String sample(String lang){return "hi".equals(lang)?"सुबह बहुत शांत थी। उसने खिड़की खोली और हल्की हवा महसूस करके मुस्कराई।":Director.sample(lang);}
 }
