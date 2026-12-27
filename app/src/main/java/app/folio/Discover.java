@@ -106,7 +106,6 @@ final class Discover extends FolioScreen {
         problem=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_book_sources))
             .setMessage(s(R.string.ui_search_checks_a_local_project_gutenb)+"\n\n"+s(R.string.ui_search_sends_your_query_to_gutendex))
             .setNegativeButton(Ui.s(R.string.ui_close),null)
-            .setNeutralButton(Ui.s(R.string.ui_open_file_239),(d,i)->{dismiss();r.pickFile();})
             .setPositiveButton(Ui.s(R.string.ui_visit_welib),(d,i)->{
                 try{r.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://welib.org/")));}
                 catch(android.content.ActivityNotFoundException e){n.message(Ui.s(R.string.ui_no_browser_available_242));}

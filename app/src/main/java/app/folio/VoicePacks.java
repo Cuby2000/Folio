@@ -33,7 +33,10 @@ final class VoicePacks {
         URL url=new URL(pack!=null?pack.source()+"/resolve/main/"+pack.key+".onnx":
             "https://raw.githubusercontent.com/Cuby2000/Folio/"+
             (id<100?"v1.4/downloads/voices/english.xz":"v1.2/downloads/voices/"+key+".onnx"));
-        if(dir.getUsableSpace()<size(id)+(id<100?150000000L:35000000L))
+        File partial=new File(dir,key+".download");
+        if(partial.length()>=size(id))Files.deleteIfExists(partial.toPath());
+        long offset=partial.length();
+        if(dir.getUsableSpace()<size(id)-offset+(id<100?150000000L:35000000L))
             throw new IOException("Not enough free storage");
         for(int hop=0;hop<7;hop++){
             if(!"https".equals(url.getProtocol()))throw new IOException("Unsafe redirect");
@@ -41,13 +44,20 @@ final class VoicePacks {
             con.setConnectTimeout(15000);con.setReadTimeout(35000);
             con.setInstanceFollowRedirects(false);
             con.setRequestProperty("Accept-Encoding","identity");
+            if(offset>0)con.setRequestProperty("Range","bytes="+offset+"-");
             try{
                 int code=con.getResponseCode();
                 if(code>=300 && code<400 && con.getHeaderField("Location")!=null){
                     url=new URL(url,con.getHeaderField("Location"));continue;
                 }
-                if(code!=200)throw new IOException("Host returned HTTP "+code);
-                try(InputStream stream=con.getInputStream()){store(dir,id,stream,progress);}
+                if(code==416&&offset>0){offset=0;continue;}
+                if(code==206){
+                    String range=con.getHeaderField("Content-Range");
+                    if(range==null||!range.startsWith("bytes "+offset+"-"))throw new IOException("Unexpected range");
+                }else if(code!=200)throw new IOException("Host returned HTTP "+code);
+                try(InputStream stream=con.getInputStream()){
+                    receive(dir,id,partial,code==206,stream,progress);
+                }
                 return;
             }finally{con.disconnect();}
         }
@@ -63,25 +73,36 @@ final class VoicePacks {
     }
     static void store(File dir,int id,InputStream in,IntConsumer progress) throws Exception {
         File temp=File.createTempFile("voice",".part",dir);
-        try{
-            MessageDigest md=MessageDigest.getInstance("SHA-256");
-            int read=0,percent=-1;
-            try(FileOutputStream out=new FileOutputStream(temp)){
-                byte[] bytes=new byte[65536];
-                for(int n;(n=in.read(bytes))!=-1;){
-                    read+=n;
-                    if(read>size(id))throw new IOException("Voice file exceeds expected size");
-                    md.update(bytes,0,n);out.write(bytes,0,n);
-                    int p=(int)(read*99L/size(id));
-                    if(p!=percent){progress.accept(p);percent=p;}
-                }
-                out.getFD().sync();
+        try{receive(dir,id,temp,false,in,progress);}finally{temp.delete();}
+    }
+    // A retry can resume a partial response. Only the verified complete file
+    // becomes visible to narration, even if the host ignores Range.
+    static void receive(File dir,int id,File partial,boolean append,InputStream in,IntConsumer progress)throws Exception{
+        byte[] bytes=new byte[65536];
+        long read=append?partial.length():0;
+        int percent=-1;
+        try(FileOutputStream out=new FileOutputStream(partial,append)){
+            for(int n;(n=in.read(bytes))!=-1;){
+                read+=n;
+                if(read>size(id))throw new IOException("Voice file exceeds expected size");
+                out.write(bytes,0,n);
+                int p=(int)(read*99/size(id));
+                if(p!=percent){progress.accept(p);percent=p;}
             }
-            StringBuilder hash=new StringBuilder();
-            for(byte b:md.digest())hash.append(Integer.toHexString(256+(b&255)).substring(1));
-            if(read!=size(id) || !sha(id).contentEquals(hash))throw new IOException("Voice file incomplete or changed");
-            Files.move(temp.toPath(),file(dir,id).toPath(),StandardCopyOption.ATOMIC_MOVE);
-        }finally{temp.delete();}
+            out.getFD().sync();
+        }
+        if(read!=size(id))throw new IOException("Voice file incomplete");
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        try(InputStream saved=new FileInputStream(partial)){
+            for(int n;(n=saved.read(bytes))!=-1;)md.update(bytes,0,n);
+        }
+        StringBuilder hash=new StringBuilder();
+        for(byte b:md.digest())hash.append(Integer.toHexString(256+(b&255)).substring(1));
+        if(!sha(id).contentEquals(hash)){
+            Files.deleteIfExists(partial.toPath());
+            throw new IOException("Voice file changed");
+        }
+        Files.move(partial.toPath(),file(dir,id).toPath(),StandardCopyOption.ATOMIC_MOVE);
     }
     static OfflineTts create(File data,File models,int id){
         OfflineTtsConfig config=new OfflineTtsConfig();

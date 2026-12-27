@@ -44,7 +44,7 @@ jobs:
       - name: Run character attribution unit tests
         run: |
           mkdir -p /tmp/folio-cast
-          javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java
+          javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/{Cast,VoicePolicy,NaturalVoices,Catalog,Recording,Passages}.java tests/CastTest.java
           java -cp /tmp/folio-cast app.folio.CastTest
       - name: Test Spanish prosody and audio finishing
         run: |
@@ -80,8 +80,10 @@ jobs:
         run: |
           python -m pip install sherpa-onnx==2.0.1 soundfile numpy
           python tests/pocket_spanish_smoke.py
+          python tests/supertonic_smoke.py
+          python tests/resources.py
       - name: Compile preview APK
-        run: gradle --no-daemon -PfolioPreview :app:assembleDebug
+        run: gradle --no-daemon -PfolioPreview :app:testDebugUnitTest :app:assembleDebug
       - name: Verify package and signature
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk

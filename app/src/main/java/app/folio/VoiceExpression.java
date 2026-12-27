@@ -18,24 +18,24 @@ final class VoiceExpression {
     enum Mood {NARRATIVE,QUESTION,WH_QUESTION,EXCITED,REFLECTIVE,SOFT,FEAR,ANGER,JOY}
     static Mood mood(String text){
         String s=Normalizer.normalize(text,Normalizer.Form.NFC).toLowerCase(Locale.ROOT).trim();
-        if(s.matches("(?s).*\\b(susurró|murmuró|en voz baja|suavemente|con ternura)\\b.*"))return Mood.SOFT;
+        if(s.matches("(?s).*(?<![\\p{L}\\p{N}_])(susurró|murmuró|en voz baja|suavemente|con ternura)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
         if(s.contains("¿")||s.contains("?")){
-            if(s.matches("(?s).*¿?\\b(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)\\b.*"))return Mood.WH_QUESTION;
+            if(s.matches("(?s).*¿?(?<![\\p{L}\\p{N}_])(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)(?![\\p{L}\\p{N}_]).*"))return Mood.WH_QUESTION;
             return Mood.QUESTION;
         }
-        if(s.matches("(?s).*\\b(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)\\b.*"))return Mood.FEAR;
-        if(s.matches("(?s).*\\b(enfadad[oa]|furios[oa]|rabia|angry|furious)\\b.*"))return Mood.ANGER;
-        if(s.matches("(?s).*\\b(feliz|content[oa]|sonrió|happy|delighted)\\b.*"))return Mood.JOY;
+        if(s.matches("(?s).*(?<![\\p{L}\\p{N}_])(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)(?![\\p{L}\\p{N}_]).*"))return Mood.FEAR;
+        if(s.matches("(?s).*(?<![\\p{L}\\p{N}_])(enfadad[oa]|furios[oa]|rabia|angry|furious)(?![\\p{L}\\p{N}_]).*"))return Mood.ANGER;
+        if(s.matches("(?s).*(?<![\\p{L}\\p{N}_])(feliz|content[oa]|sonrió|happy|delighted)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
         if(s.contains("¡")||s.contains("!"))return Mood.EXCITED;
-        if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)\\b.*"))return Mood.REFLECTIVE;
+        if(s.contains("…")||s.contains("...")||s.matches("(?s).*(?<![\\p{L}\\p{N}_])(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
         return Mood.NARRATIVE;
     }
     // Dialogue tags describe delivery but must never be inserted into spoken text.
     static Mood delivery(String text,String context){
         String c=Normalizer.normalize(context==null?"":context,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-        if(c.matches("(?s).*\\b(susurró|murmuró|en voz baja|con ternura)\\b.*"))return Mood.SOFT;
-        if(c.matches("(?s).*\\b(sollozó|lloró|suspiró|con tristeza)\\b.*"))return Mood.REFLECTIVE;
-        if(c.matches("(?s).*\\b(gritó|exclamó|vociferó)\\b.*")){
+        if(c.matches("(?s).*(?<![\\p{L}\\p{N}_])(susurró|murmuró|en voz baja|con ternura)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
+        if(c.matches("(?s).*(?<![\\p{L}\\p{N}_])(sollozó|lloró|suspiró|con tristeza)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        if(c.matches("(?s).*(?<![\\p{L}\\p{N}_])(gritó|exclamó|vociferó)(?![\\p{L}\\p{N}_]).*")){
             Mood m=mood(text);
             return m==Mood.ANGER||m==Mood.FEAR||m==Mood.JOY?m:Mood.EXCITED;
         }

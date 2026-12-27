@@ -19,7 +19,7 @@ final class VoicePicker extends FolioScreen {
     private final Narrator n;
     private final boolean resume;
     private boolean phone;
-    private boolean installedOnly;
+    boolean installedOnly;
     private int downloading=-1,percent;
     private TextView installed;
 
@@ -69,32 +69,6 @@ final class VoicePicker extends FolioScreen {
             r.pad(t,2,10);r.flex(tabs,t);
         }
         description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
-        TextView smoothing=r.chip("",()->{});
-        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",2)));
-        updateSmoothing.run();
-        smoothing.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
-                .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
-                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",2)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.smoothing",which).apply();
-                        updateSmoothing.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
-        TextView expression=r.chip("",()->{});
-        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",2)));
-        updateExpression.run();
-        expression.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish expression")
-                .setSingleChoiceItems(new String[]{"Off — model's original delivery","Gentle — subtle audiobook contour","Expressive — warmer, more varied delivery"},
-                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",2)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.expression",which).apply();
-                        updateExpression.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(expression,8,10);root.addView(expression,-1,-2);
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
         search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
         search.setBackground(r.round(MINT,12));r.pad(search,14,12);
@@ -138,13 +112,13 @@ final class VoicePicker extends FolioScreen {
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
             String bookLanguage=n.language(n.id);
-            if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · new native Spanish model · included",230,null);
+            if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · Pocket TTS",230,null);
             for(int pass=0;pass<2;pass++){
                 String lang=(pass==0&&"es".equals(bookLanguage)||pass==1&&!"es".equals(bookLanguage))?"es":"en";
                 for(int j=0;j<10;j++){
                     int id=("es".equals(lang)?210:200)+j;
                     String region="es".equals(lang)?"Español · Spanish":"English";
-                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact · included":" · Supertonic 3 · included"),id,null);
+                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact":" · Supertonic 3"),id,null);
                 }
             }
             ArrayList<Integer> featured=new ArrayList<>();
@@ -217,7 +191,7 @@ final class VoicePicker extends FolioScreen {
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
         TextView heading=r.label(name,17,INK,true);words.addView(heading);
-        String source=id==230||PremiumVoice.is(id)?"Included in app":pack==null?"GitHub":"Hugging Face";
+        String source=id==230||PremiumVoice.is(id)?Ui.s(R.string.included):pack==null?"GitHub":"Hugging Face";
         words.addView(r.label(detail,13,MUTED,false));
         if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
         TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
@@ -360,12 +334,12 @@ final class VoicePicker extends FolioScreen {
         }
         if(selected<0){
             if(device==null || n.engine.setVoice(device)!=0){n.message(Ui.s(R.string.ui_choose_another_voice));return;}
-            n.voice=device;n.ready=true;n.prefs.edit().putString("voice",device.getName()).apply();
+            n.voice=device;n.ready=true;n.prefs.edit().putString("phone."+n.id,device.getName()).putString("voice",device.getName()).apply();
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
-        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
-        dismiss();
-        if(resume)n.play();
+        n.speaker=selected;
+        n.prefs.edit().putInt("speaker."+n.id,selected).putBoolean("voice.manual."+n.id,true).apply();
+        n.saveSettings();dismiss();n.selectNarration(resume);
     }
     public void dismiss(){
         stop();

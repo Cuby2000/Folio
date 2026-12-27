@@ -45,21 +45,10 @@ final class Bookshelf extends FolioScreen {
         search=Controls.input(r);search.setTypeface(r.regular);search.setHint(Ui.s(R.string.ui_search_your_library));search.setTextSize(16);
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setSingleLine();
         search.setBackground(r.round(MINT,16));r.pad(search,16,12);root.addView(search,-1,-2);
-        TextView discover=r.chip(Ui.s(R.string.ui_discover_books_54),()->{String q=search.getText().toString().trim();dismiss();r.discover(q);});
-        root.addView(new Space(r),1,r.dp(10));
-        discover.setBackground(r.round(0xffffe8d5,14));discover.setTextSize(15);discover.setTextColor(INK);
-        discover.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);root.addView(discover,-1,-2);
         LinearLayout tabs=r.box(false);r.pad(tabs,0,10);root.addView(tabs,-1,-2);
         recent=filter(tabs,Ui.s(R.string.ui_recent),0);stars=filter(tabs,Ui.s(R.string.ui_saved),1);az=filter(tabs,"A–Z",2);
         scroll=new ScrollView(r);scroll.setVerticalScrollBarEnabled(false);list=r.box(true);
         scroll.addView(list,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout actions=r.box(false);r.pad(actions,0,8);root.addView(actions,-1,-2);
-        TextView file=r.chip(Ui.s(R.string.ui_open_file),()->{dismiss();r.pickFile();});
-        file.setBackground(r.round(INK,12));file.setTextColor(Color.WHITE);file.setTextSize(15);
-        r.pad(file,4,14);r.flex(actions,file);
-        actions.addView(new Space(r),r.dp(10),1);
-        TextView paste=r.chip(Ui.s(R.string.ui_paste_text),()->{dismiss();r.pasteText();});
-        paste.setTextSize(15);r.pad(paste,4,14);r.flex(actions,paste);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -69,7 +58,7 @@ final class Bookshelf extends FolioScreen {
     }
     private TextView filter(LinearLayout tabs,String title,int which){
         TextView t=r.chip(title,()->{mode=which;render();});
-        r.pad(t,3,11);r.flex(tabs,t);return t;
+        r.pad(t,3,11);t.setSingleLine(false);r.flex(tabs,t);return t;
     }
     private String title(String id){return n.books.getString(id,"The Lighthouse Keeper");}
     private boolean starred(String id){return n.prefs.getBoolean("star."+id,false);}

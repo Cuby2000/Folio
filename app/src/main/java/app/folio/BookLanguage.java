@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 final class BookLanguage {
     static String detect(String text){
         int n=text.length();
-        if(n<100)return "";
+        if(n<20)return "";
         int start=n>20000?n/4:0;
         String sample=text.substring(start,Math.min(n,start+6000));
         LanguageIdentifier detector=null;

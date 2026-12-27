@@ -6,9 +6,9 @@ On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **C
 
 ## Optional contextual background sound (source update)
 
-Open **Settings → Background sound & music**. Contextual ambience and classical music are independently disabled by default; neither downloads or plays unless enabled while narration is playing. Two separate volume controls keep background layers below the spoken voice. Folio recognizes English and Spanish setting and mood cues in the current and five preceding sentences. If no matching cue remains, the corresponding layer fades to silence. It stops on pause, audio-focus loss, and playback end. The setting applies across books.
+Open **Tools → Playback → Background sounds and music**. Contextual ambience and classical music are independently disabled by default; neither downloads or plays unless enabled while narration is playing. Two separate volume controls keep background layers below the spoken voice. Folio recognizes English and Spanish setting and mood cues in the current and five preceding sentences. If no matching cue remains, the corresponding layer fades to silence. It stops on pause, audio-focus loss, and playback end. The setting applies across books.
 
-The catalog contains seven environmental recordings (rain, fire, café chatter, forest, ocean, wind and a nighttime pond) and five classical recordings (Satie, Bach and Chopin). Fixed Wikimedia Commons audio files download on demand and are cached for offline use. This does not add audio files to the APK or upload book text. Background layers do not modify exported recordings. Individual tracks are public domain, CC0, or CC BY 3.0, with original creators, source pages, license links and playback modifications listed under **Recording credits & licenses** and in `SoundScenes.java`. Scene selection is heuristic, not a semantic AI model, so ambiguous passages may be missed or misclassified.
+The catalog contains seven environmental recordings (rain, fire, café chatter, forest, ocean, wind and a nighttime pond) and five classical recordings (Satie, Bach and Chopin). Fixed Wikimedia Commons audio files download on demand and are cached for offline use. This does not add audio files to the APK or upload book text. Background layers do not modify exported recordings. Individual tracks are public domain, CC0, or CC BY 3.0, with original creators, source pages, license links and playback modifications listed under **Tools → Settings → Credits and licenses** and in `SoundScenes.java`. Scene selection is heuristic, not a semantic AI model, so ambiguous passages may be missed or misclassified.
 
 Standalone scene tests: `javac -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java && java -cp /tmp/folio-sound app.folio.SoundScenesTest`. Download, Android audio mixing, and fades require device testing. This source update does not publish a signed APK.
 
@@ -16,19 +16,19 @@ Standalone scene tests: `javac -d /tmp/folio-sound app/src/main/java/app/folio/S
 
 A separate **Folio Preview** debug build uses application ID `app.folio.preview` so that it can be installed alongside the existing signed Folio installation without deleting the original books or notes. Build it with `gradle -PfolioPreview :app:assembleDebug`. The preview uses separate app storage and may need to download voices again.
 
-**Test right inside Folio:** on the first launch after this update, choose English or Español. You can also tap **Character voices · Demo → Test now** at any time. The test has editable dialogue, detected speaker names and play/stop controls. The demo uses only Folio's natural offline neural cast (Kokoro for English, Piper for Spanish). If models are missing, Download natural voices & play offers a one-time download and starts the demo when ready. It never falls back to Android speech. Preview playback does not change your book, position or saved recordings.
+New books start with one narrator. Open **Voice** beside Play or **Tools → Voices** to change the narrator. For English and Spanish books, turn on **Detect characters and assign voices** to analyze the whole book locally. Turn it off to return to single narration. An explicit choice stays with the book until you select **Automatic selection**. Android phone voices support single narration.
 
-Use **Character voices · Demo** in the reader to choose an English or Spanish cast, download both, or open either original dialogue demo. The first launch after the update offers the demos without replacing your library. Each book remembers whether cast mode is enabled and its language. Selecting a normal voice switches back to a single narrator.
+Folio favors the bundled Supertonic model in English. In Spanish, Pocket and Supertonic share the highest priority. Pocket is the first choice for single narration and Supertonic has more speakers for dialogue. For other languages Folio checks installed Kokoro and Piper packs, then looks for a compatible offline phone voice. These preferences are editable in [VoicePolicy.java](app/src/main/java/app/folio/VoicePolicy.java). Listening tests are still needed to assess naturalness.
 
-The English cast uses the eight existing Kokoro embeddings (87 MB compressed). The Spanish cast uses the shared Sharvard model (22 MB), Dave (19 MB), Daniela (114 MB) and Carlfm (28 MB). Downloads use the existing verified offline model downloader and can be retried. Age and speaking style are simulated through casting, pace and pitch, not verified speaker ages. The local rules recognize quotation marks, dialogue dashes and common English/Spanish speech tags; ambiguous or unusually formatted passages may be attributed incorrectly. Narration and dialogue segments are rendered separately; cast recordings are stored as a distinct edition. No book text is uploaded.
+The narrator reads prose and unattributed dialogue. The allocator gives frequent speakers first choice, considers descriptions, and reuses the same voice and variation for a character throughout the book. The plan is deterministic for the same text, language, narrator and installed voices. New voices can change the plan and create a new recording edition. Existing editions remain available in **Audio**. Interrupted voice downloads can resume when the host supports byte ranges.
 
-Run the standalone checks with `javac -d /tmp/folio-cast app/src/main/java/app/folio/Cast.java tests/CastTest.java && java -cp /tmp/folio-cast app.folio.CastTest`. This source update does not publish a new signed APK.
+Open **Tools → Settings → Test character voices** to edit English or Spanish examples. The test shares the book planner and audio renderer. Its model choices and sample text stay separate from the library. Pause resumes at the current spoken segment. Stop resets the test.
 
-## Discover and settings in Folio 1.9
+## Reader navigation
 
-Folio opens directly in the reader. To import a folder or multiple documents, tap the **sliders → Import documents**. The **+** menu still lets you open a single file, paste text or discover books.
+Use **Library** for recent books and favorites, **Audio** for recordings, **Tools** for reading and playback settings, and **+ Add** for files, folders, pasted text and discovery. Chapters appears beside Notes when Folio finds headings.
 
-Open **Library → Discover books** to browse the featured book, included titles and more recommendations. Swipe the categories sideways for self-help, memoirs, stories and ideas. Search by title or author, then tap **Download** on the edition you want. A progress panel shows which book is being saved. Tap **Open** once it’s ready or stay on the page to save another book. **My downloads** shows catalog books saved to this device, including books acquired in earlier versions.
+Open **+ Add → Discover books** to browse the featured book, included titles and more recommendations. Swipe the categories sideways for self-help, memoirs, stories and ideas. Search by title or author, then tap **Download** on the edition you want. A progress panel shows which book is being saved. Tap **Open** once it’s ready or stay on the page to save another book. **My downloads** shows catalog books saved to this device, including books acquired in earlier versions.
 
 Settings, prompts, book menus, selection lists and playback controls use Folio’s own styling. Android handles system surfaces such as the document picker, keyboard, permissions and notification layout.
 
@@ -36,7 +36,7 @@ Settings, prompts, book menus, selection lists and playback controls use Folio�
 
 **Hold a sentence** to pause narration and write a note on that passage. Choose gold, mint or lilac. You can also tap a color to highlight without typing. A colored mark stays beside the sentence during playback. Hold it again to edit the same note. For a thought about the entire book, tap **Notes → Book note**.
 
-- Open **Notes** beside the book title or in the sliders menu. Switch between **This book** and **All books**. The newest edits appear first. Search titles, quotes and your own words.
+- Open **Notes** beside the book title or under **Tools**. Switch between **This book** and **All books**. The newest edits appear first. Search titles, quotes and your own words.
 - Tap a result and choose **Go to text** to return to its passage. Saved audio uses the source book’s sentence numbers, even for partial recordings. A translation has its own notes.
 - **Export** writes the current scope and search results as a UTF-8 text file with titles, locations and quotations. Clear the search and select **All books** to export everything.
 - **Delete** asks for confirmation. Removing a book keeps your notes in **All books**. You can still read, edit and export them. Jumping back requires the original library entry.
@@ -47,17 +47,17 @@ The interaction draws on [Google Play Books notes](https://support.google.com/go
 
 ## Language and document setup in Folio 1.7
 
-On first launch, Folio follows the phone’s main language. The interface supports English, Spanish, Romanian and French, with English as the fallback. Tap the sliders in the reader and choose **App language** to override the setting or return to **Follow phone**. On Android 13 and later the choice is shared with Android’s app language settings. This changes interface labels. Books, catalog titles and the original sample story keep their own text. Use **Translate** to create a translated copy.
+On first launch, Folio follows the phone’s main language. The interface supports English, Spanish, Romanian and French, with English as the fallback. Open **Tools → Settings** and choose **App language** to override the setting or return to **Follow phone**. On Android 13 and later the choice is shared with Android’s app language settings. This changes interface labels. Books, catalog titles and the original sample story keep their own text. Use **Translate** to create a translated copy.
 
-**Automatic offline voice** starts enabled. Folio checks for a matching narrator when opened or after a language change. It downloads one pack if missing, including over mobile data. English uses Kokoro (87 MB), Spanish uses the Spain pack (22 MB), Romanian uses Mihai (19 MB) and French uses Siwis (64 MB). Other phone languages can use the wider voice catalog when available. Books with a saved voice keep that choice. In the sliders menu, tap the voice status to retry after a failure, or turn automatic downloads off for future selections.
+**Automatic offline voice** starts enabled. It selects from installed voices. Downloads are optional and show the size before starting.
 
-Use **Settings → Import documents → Choose folder** to search a folder and its subfolders, or **Select files** to pick several documents at once. Android limits access to the root of Downloads on recent devices. In that case, long-press a file in the picker to begin a multiple selection. Folio only reads what you select. It does not prompt or scan at startup.
+Use **+ Add → Choose folder** to search a folder and its subfolders, or **Select files** to pick several documents at once. Android limits access to the root of Downloads on recent devices. In that case, long-press a file in the picker to begin a multiple selection. Folio only reads what you select. It does not prompt or scan at startup.
 
 Folio imports readable PDF, EPUB, DOCX, ODT, plain text, Markdown and HTML files privately on the device. Existing files stay where they are. Repeat batch imports skip the same document ID and size while the library copy exists. A replacement of exactly the same size can be opened separately with **Open file**. Hidden files, locked documents, image-only scans and oversized files may be skipped or fail. The import summary reports saved, repeated and failed items.
 
 ## Discover books in Folio 1.6
 
-Open **Library → Discover books** or **+ → Discover books**. Browse 55 picks across self-help, memoirs, stories and ideas. Three complete books are included for offline reading. Listening requires a previously downloaded voice or an installed Android voice.
+Open **+ Add → Discover books** or **+ → Discover books**. Browse 55 picks across self-help, memoirs, stories and ideas. Three complete books are included for offline reading. Listening requires a previously downloaded voice or an installed Android voice.
 
 - [As a Man Thinketh](https://www.gutenberg.org/ebooks/4507) by James Allen
 - [Narrative of the Life of Frederick Douglass, an American Slave](https://www.gutenberg.org/ebooks/23) by Frederick Douglass
@@ -73,15 +73,15 @@ The index and starter books are already in the repository. To rebuild them, run 
 
 ## New in Folio 1.5
 
-The reader pairs Source Serif 4 with DM Sans and uses a hand-drawn landscape generated from each book’s ID. The same cover follows a book between the library and reader. Use the headphones for saved audio, sliders for reading tools, books for the library and + to import. Hold an icon for its label.
+The reader pairs Source Serif 4 with DM Sans and uses a hand-drawn landscape generated from each book’s ID. The same cover follows a book between the library and reader.
 
 The redesign draws on [visual hierarchy research](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/), [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps) and [design guidance on repetitive generated layouts](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md). The focus is the current sentence and the primary play button. Voice rows share a single list with dividers, so sizes and sources are easy to compare.
 
 ## Translate a book
 
-1. Open the source document. Tap **Translate** under its title or **Settings → Translate & listen**.
+1. Open the source document. Open **Tools → Reading tools → Translate & listen**.
 2. Select the book’s language and the language you want to hear. English, Spanish and Romanian have dedicated narrators. Other destinations appear when Google ML Kit supports the language and Folio has a matching downloadable pack or installed offline phone voice.
-3. Tap **Translate & listen** to save a separate library copy and start narration when translation finishes. **Save translated text** skips the voice download. Keep the translation screen open. **Pause** saves completed sentences. Choose the same languages on the same book to resume. Selecting a completed version opens it again.
+3. Tap **Translate & listen** to save a separate library copy and start narration when translation finishes. **Save translated text** saves the copy without starting playback. Keep the translation screen open. **Pause** saves completed sentences. Choose the same languages on the same book to resume. Selecting a completed version opens it again.
 4. Listening saves generated audio. To render the entire translation, open that version and select **Audio → Make full audiobook**.
 5. In **Audio**, find the book and language. **Delete audio** in the group header clears that language’s recordings for just that book after confirmation. **Delete** on a single row removes one recording. Neither option deletes translated text, other books, other languages or exported WAV files. To remove the translated text separately, use that copy’s **Library → ⋮ → Remove from library**.
 
@@ -100,7 +100,7 @@ There is no automatic eviction. Allow roughly 160–175 MB per hour per version 
 
 ## Listening tools
 
-Open **Settings** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Hold a sentence and tap Bookmarks below the note editor to bookmark it. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
+Open **Tools** to find a word or phrase in the book, jump to a sentence, add or revisit bookmarks, or set a sleep timer for 5–90 minutes or the end of the sentence. Hold a sentence and tap Bookmarks below the note editor to bookmark it. Choose repeat playback, keep the display awake, change text size and typeface, increase line spacing or darken the reading page.
 
 ## Library and playback
 
@@ -114,7 +114,7 @@ Tap a sentence to start there. The arrows move by sentence, the slider seeks thr
 
 ## Speech and privacy
 
-Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. In **Downloaded**, tap a collection to change speakers, play to preview the current sentence and **Use** to confirm. The original twelve voices also have short samples available before download.
+Tap **Voice → Narrator → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. In **Downloaded**, tap a collection to change speakers, play to preview the current sentence and **Use** to confirm. The original twelve voices also have short samples available before download.
 
 Folio 1.5 adds 111 [Piper packs on Hugging Face](https://huggingface.co/csukuangfj/models?search=vits-piper) with 1,687 speaker selections across 36 languages. These are model slots, including styles and speakers within shared datasets. Quality, pronunciation and speaker distinctness vary. Try LibriTTS for US English, VCTK for UK English or search for Spain to find the additional Spanish narrators. Hold a row to see the source files. Check the individual model’s terms before sharing recordings. [Catalog.java](app/src/main/java/app/folio/Catalog.java) records model names, sizes, speaker counts and hashes. The APK includes pronunciation data and phoneme tables for these packs. Model weights download only when requested.
 
@@ -140,8 +140,8 @@ Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text 
 
 ## Build
 
-Run `python3 tools/voices.py` first with Python 3 and curl installed. This downloads and verifies the pinned speech runtime and model archive, selects eight voice embeddings and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
+Run `python3 tools/voices.py` first with Python 3 and curl installed. This downloads and verifies the pinned speech runtime and model archive, retains the full Kokoro speaker table and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
 
-Use Android Studio with JDK 17, Android SDK 35 and Gradle 8.9. Open the Folio directory and sync, or run `gradle :app:assembleDebug` from this directory with Gradle installed. The project has no wrapper or signing keys. A locally built APK has a different signature and requires uninstalling the supplied test build first, which erases saved books.
+Use Android Studio with JDK 17, Android SDK 35 and Gradle 8.9. Open the Folio directory and sync, or run `gradle :app:assembleDebug` from this directory with Gradle installed. The project has no wrapper or signing keys. Use the separate preview build for testing. Never uninstall a data-bearing installation to resolve a signing conflict. For an in-place update, sign the release APK with the original Folio signing key.
 
 The supplied APK was compiled with Android Gradle Plugin 8.7.3, JDK 17, Android SDK 35 build tools and PDFBox Android 2.0.27.0 with Bouncy Castle 1.72. License files are in app/src/main/assets. The standalone tests/ReadingTest.java runs on JDK 17 with app classes, android.jar and PDFBox on the classpath. It covers text segmentation and decoding. tests/NeuralTest.java uses downloads/voices/english.xz and extracts the APK assets and exercises each voice using the matching sherpa-onnx Linux JNI runtime. tests/CatalogTest.java checks speaker IDs, two sample downloads, synthesis and corrupt replacement rejection. Pass the dictionary root, then a folder containing the LibriTTS high model as sample.onnx and Siwis medium as french.onnx. tests/PacksTest.java checks interrupted downloads, model hashes, and audio from all four Piper voices. The test takes a directory containing the English espeak-ng-data directory with es_dict and ro_dict added, plus the three numbered token files from assets/piper. tests/RecordingTest.java checks persistent audio, interrupted generation, ordering, deletion, PCM conversion and export. Pass a temporary WAV output path as its argument. tests/TranslationTest.java uses fixed test translations to check resume, truncated journal recovery, voice selection and selective deletion. Live ML Kit translation, device playback, upgrades and visual behavior still require Android testing.

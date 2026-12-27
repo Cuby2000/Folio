@@ -189,6 +189,7 @@ final class Neural {
                 int a=(int)x,b=Math.min(clip.pcm.length-1,a+1);
                 resampled[j]=(short)(clip.pcm[a]+(clip.pcm[b]-clip.pcm[a])*(x-a));
             }
+            part.shape(resampled,rate);
             chunks.add(resampled);total+=count;
         }
         short[] result=new short[Math.max(4800,total)];

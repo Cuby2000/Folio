@@ -99,15 +99,10 @@ final class TranslateBook extends FolioScreen {
     String target(){return (String)to.getTag();}
     int speaker(String code){
         String existing=versions.get(code);
-        int fallback=TranslationJob.speaker(code);
-        if(fallback<0 && !localVoices.containsKey(code))fallback=Catalog.recommended(code);
-        if(existing==null)return fallback;
-        int prev=n.prefs.getInt("speaker."+existing,fallback);
-        if(prev>=10000 && Catalog.of(prev).locale.getLanguage().equals(code))return prev;
-        if(code.equals("es"))return 230;
-        if(PremiumVoice.is(prev)&&PremiumVoice.lang(prev).equals(code))return prev;
-        if(code.equals("es")||code.equals("en"))return fallback;
-        return fallback;
+        Integer manual=null;
+        if(existing!=null&&n.prefs.getBoolean("voice.manual."+existing,false))
+            manual=n.prefs.getInt("speaker."+existing,-1);
+        return VoicePolicy.select(code,false,manual,n::installed);
     }
     void describe(){
         String code=target();
@@ -169,25 +164,13 @@ final class TranslateBook extends FolioScreen {
                         .putString("phone."+book,localVoices.get(dst)).putFloat("rate."+book,n.speed).commit();
                     log.delete();
                 }
-                if(play && !canceled){
-                    if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
-                        update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
-                        VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
-                            if(canceled)throw new CancellationException();
-                            update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"%",p);
-                        });
-                    }
-                    android.content.SharedPreferences.Editor edit=n.prefs.edit().putInt("speaker."+book,voice);
-                    if(voice<0)edit.putString("phone."+book,localVoices.get(dst));
-                    edit.apply();
-                }
             }catch(Exception e){
                 error=book==null?Ui.s(R.string.ui_translation_stopped_check_your_conne):
                     Ui.s(R.string.ui_text_saved_voice_download_failed)+VoicePacks.failure(e);
             }
             String key=book,problem=error;
             n.main.post(()->{
-                n.making=false;running=false;
+                n.making=false;running=false;n.refresh();
                 if(canceled || r.isDestroyed() || !isShowing())return;
                 dismiss();
                 if(problem!=null)n.message(problem);

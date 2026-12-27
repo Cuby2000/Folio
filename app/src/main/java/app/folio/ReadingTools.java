@@ -15,69 +15,125 @@ final class ReadingTools {
     final SharedPreferences p;
     final String marks;
     ReadingTools(Reader r){this.r=r;n=r.n;p=n.prefs;marks="marks."+n.id;}
-    void show(){
+    void show(){show(false);}
+    void voices(){show(true);}
+    private void show(boolean voiceOnly){
         LinearLayout panel=r.box(true);r.pad(panel,0,6);
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
-        FolioSheet dialog=new FolioSheet.Builder(r).setTitle(Ui.s(R.string.settings)).setView(scroll)
+        FolioSheet dialog=new FolioSheet.Builder(r).setTitle(Ui.s(voiceOnly?R.string.voices:R.string.nav_tools)).setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).create();
-        button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
-        button(panel,Ui.s(R.string.import_files),()->{dialog.dismiss();Imports.prompt(r);});
-        heading(panel,Ui.s(R.string.ui_current_book));
-        if(n.archive==null)button(panel,Ui.locale().getLanguage().equals("es")?"Capítulos":"Chapters",()->{dialog.dismiss();r.chapters();});
+        if(voiceOnly){voiceSection(panel,dialog);dialog.show();return;}
+        heading(panel,Ui.s(R.string.ui_reading_tools));
+        button(panel,Ui.s(R.string.ui_find_in_this_book),()->{dialog.dismiss();find();});
+        if(n.archive==null&&!n.chapters.isEmpty())button(panel,Ui.s(R.string.chapters),()->{dialog.dismiss();r.chapters();});
+        button(panel,Ui.s(R.string.ui_bookmarks)+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
         button(panel,Ui.s(R.string.notes),()->{dialog.dismiss();r.notes.open(Notebook.LIST);});
         button(panel,Ui.s(R.string.note_add),()->{dialog.dismiss();r.notes.open(n.pos);});
         if(n.archive==null)button(panel,Ui.s(R.string.ui_translate_listen),()->{dialog.dismiss();r.translate();});
-        button(panel,Ui.s(R.string.ui_find_in_this_book),()->{dialog.dismiss();find();});
-        button(panel,Ui.s(R.string.ui_bookmarks)+p.getStringSet(marks,Collections.emptySet()).size(),()->{dialog.dismiss();bookmarks();});
-        String timer=n.afterSentence?Ui.s(R.string.ui_after_sentence):n.sleepAt==0?Ui.s(R.string.ui_off):Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+Ui.s(R.string.ui_min_left);
-        button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
         button(panel,Ui.s(R.string.ui_go_to_sentence)+(n.pos+1)+" / "+n.lines.size(),()->{dialog.dismiss();go();});
-        heading(panel,Ui.s(R.string.ui_voice));
-        toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);
-        button(panel,Ui.voiceStatus(),()->{
-            dialog.dismiss();
-            if(Ui.preferredVoice()<0 || VoicePacks.installed(r.getNoBackupFilesDir(),Ui.preferredVoice()))r.voices();
-            else if(p.getBoolean("autoVoice",true))Ui.prepare();else r.voices();
-        });
-        TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
-        heading(panel,Ui.s(R.string.ui_playback));
-        boolean es=Ui.locale().getLanguage().equals("es");
-        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false)||p.getBoolean(Soundscape.MUSIC,false);
-        button(panel,(es?"Ambiente y música":"Background sound & music")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
-        toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
-        toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
-        heading(panel,Ui.s(R.string.ui_reading));
+        heading(panel,Ui.s(R.string.appearance));
         TextView size=r.label("",16,INK,true);size.setGravity(Gravity.CENTER);
         LinearLayout font=r.box(false);panel.addView(font,-1,-2);
         font.addView(r.chip("A −",()->resize(-2,size)));r.flex(font,size);font.addView(r.chip("A +",()->resize(2,size)));
+        font.getChildAt(0).setContentDescription(Ui.s(R.string.small_font));
+        font.getChildAt(2).setContentDescription(Ui.s(R.string.large_font));
         size.setText(p.getInt("font",20)+" sp");
         toggle(panel,Ui.s(R.string.ui_serif_text),"serif",true);
         toggle(panel,Ui.s(R.string.ui_extra_line_spacing),"spacing",false);
         toggle(panel,Ui.s(R.string.ui_dark_reading_page),"night",false);
+        heading(panel,Ui.s(R.string.ui_playback));
+        String timer=n.afterSentence?Ui.s(R.string.ui_after_sentence):n.sleepAt==0?Ui.s(R.string.ui_off):Math.max(1,(n.sleepAt-SystemClock.elapsedRealtime()+59999)/60000)+Ui.s(R.string.ui_min_left);
+        button(panel,Ui.s(R.string.ui_sleep_timer)+timer,()->{dialog.dismiss();timer();});
+        toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
+        button(panel,Ui.s(R.string.background),this::soundscape);
+        toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
+        if(n.archive==null){
+            heading(panel,Ui.s(R.string.voices));voiceSection(panel,dialog);
+        }
+        heading(panel,Ui.s(R.string.settings));
+        button(panel,Ui.s(R.string.language)+" · "+Ui.locale().getDisplayLanguage(Ui.locale()),()->{dialog.dismiss();Ui.languages(r);});
+        toggle(panel,Ui.s(R.string.auto_voice),"autoVoice",true);
+        button(panel,Ui.s(R.string.test_cast),()->r.testCast("es".equals(n.bookLang())?"es":"en"));
+        button(panel,Ui.s(R.string.credits),this::credits);
         dialog.show();
     }
+    void voiceSection(LinearLayout panel,FolioSheet dialog){
+        button(panel,Ui.s(R.string.narrator)+" · "+Ui.voice(n.speaker),()->{dialog.dismiss();r.voices();});
+        if(p.getBoolean("voice.manual."+n.id,false)){
+            button(panel,Ui.s(R.string.automatic),()->{
+                dialog.dismiss();boolean resume=n.playing;n.pause();
+                p.edit().remove("voice.manual."+n.id).remove("speaker."+n.id).apply();
+                n.selectNarration(resume);
+            });
+        }
+        if(n.supportsCast()){
+            Switch sw=Controls.toggle(r);sw.setText(Ui.s(R.string.detect));sw.setTextColor(INK);
+            sw.setMinHeight(r.dp(52));sw.setChecked(n.detection());panel.addView(sw,-1,-2);
+            sw.setEnabled(n.speaker>=0||n.detection());
+            TextView help=r.label(Ui.s(n.speaker<0?R.string.phone_cast:R.string.detect_help),14,MUTED,false);
+            r.pad(help,12,8);panel.addView(help);
+            sw.setOnCheckedChangeListener((v,on)->{dialog.dismiss();n.setCast(on);});
+        }
+        if(n.variations||n.speaker<0){
+            int extra=VoicePolicy.optional(n.bookLang(),n.speaker,n::installed);
+            if(extra>=0)button(panel,downloadLabel(extra),()->{
+                dialog.dismiss();String book=n.id;
+                download(extra,()->{
+                    if(book.equals(n.id)&&!n.loading&&!n.making&&!n.choosing&&!n.playing)n.selectNarration(false);
+                });
+            });
+        }
+        button(panel,Ui.s(R.string.ui_downloaded),()->{dialog.dismiss();r.voices(true);});
+        button(panel,Ui.s(R.string.advanced),this::advanced);
+    }
+    static String downloadLabel(int id){
+        return Ui.s(R.string.ui_download)+" · "+Neural.name(id)+" · "+((VoicePacks.size(id)+999999)/1000000)+" MB";
+    }
+    void download(int id,Runnable ready){
+        n.message(downloadLabel(id));
+        new Thread(()->{
+            try{
+                VoicePacks.download(r.getNoBackupFilesDir(),id,percent->{});
+                n.main.post(()->{n.message(Ui.s(R.string.voice_ready));if(!r.isDestroyed())ready.run();});
+            }catch(Exception ex){n.main.post(()->n.message(VoicePacks.failure(ex)));}
+        },"Folio optional voice").start();
+    }
+    void advanced(){
+        LinearLayout panel=r.box(true);
+        adjustment(panel,R.string.smooth,"spanish.smoothing",R.string.smooth_levels);
+        adjustment(panel,R.string.expression,"spanish.expression",R.string.expression_levels);
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.advanced)).setView(panel)
+            .setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
+    void adjustment(LinearLayout panel,int label,String key,int levels){
+        String[] names=Ui.s(levels).split("/");
+        button(panel,Ui.s(label),()->new FolioSheet.Builder(r).setTitle(Ui.s(label))
+            .setSingleChoiceItems(names,p.getInt(key,2),(d,i)->{
+                p.edit().putInt(key,i).apply();d.dismiss();if(n.playing)n.seek(n.pos);
+            }).show());
+    }
+    void credits(){
+        String text=SoundScenes.credits();
+        try(java.io.InputStream stream=r.getAssets().open("Voice-Credits.txt")){
+            text=Documents.read(stream,100000)+"\n\n"+text;
+        }catch(java.io.IOException ignored){}
+        TextView body=r.label(text,14,INK,false);body.setTextIsSelectable(true);
+        android.text.util.Linkify.addLinks(body,android.text.util.Linkify.WEB_URLS);
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.credits)).setView(body)
+            .setPositiveButton(Ui.s(R.string.ui_done),null).show();
+    }
     void soundscape(){
-        boolean es=Ui.locale().getLanguage().equals("es");
         LinearLayout panel=r.box(true);
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
-        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Book text is never sent.",14,MUTED,false);
+        TextView info=r.label(Ui.s(R.string.sound_info),14,MUTED,false);
         r.pad(info,12,10);panel.addView(info,-1,-2);
-        soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
-        soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
-        soundToggle(panel,es?"Música clásica":"Contextual classical music",Soundscape.MUSIC);
-        soundVolume(panel,es?"Volumen de la música":"Music volume",Soundscape.MUSIC_VOLUME);
-        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
+        soundToggle(panel,Ui.s(R.string.ambience),Soundscape.AMBIENCE);
+        soundVolume(panel,Ui.s(R.string.ambience_volume),Soundscape.AMBIENCE_VOLUME);
+        soundToggle(panel,Ui.s(R.string.music),Soundscape.MUSIC);
+        soundVolume(panel,Ui.s(R.string.music_volume),Soundscape.MUSIC_VOLUME);
+        TextView note=r.label(Ui.s(R.string.sound_note),13,MUTED,false);
         r.pad(note,12,8);panel.addView(note,-1,-2);
-        button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
-            ScrollView credits=new ScrollView(r);
-            TextView text=r.label(SoundScenes.credits(),13,INK,false);r.pad(text,14,10);
-            text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
-            android.text.util.Linkify.addLinks(text,android.text.util.Linkify.WEB_URLS);
-            text.setTextIsSelectable(true);credits.addView(text,-1,-2);
-            new FolioSheet.Builder(r).setTitle(es?"Créditos":"Recording credits").setView(credits)
-                .setPositiveButton(Ui.s(R.string.ui_done),null).show();
-        });
-        new FolioSheet.Builder(r).setTitle(es?"Ambiente y música":"Background sound & music").setView(scroll)
+        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.background)).setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     void soundToggle(LinearLayout panel,String title,String key){
@@ -88,7 +144,7 @@ final class ReadingTools {
     void soundVolume(LinearLayout panel,String title,String key){
         TextView label=r.label(title+" · "+p.getInt(key,40)+"%",13,MUTED,false);
         r.pad(label,12,4);panel.addView(label,-1,-2);
-        SeekBar slider=new SeekBar(r);slider.setMax(100);slider.setProgress(p.getInt(key,40));panel.addView(slider,-1,-2);
+        SeekBar slider=new SeekBar(r);slider.setContentDescription(title);slider.setMinimumHeight(r.dp(48));slider.setMax(100);slider.setProgress(p.getInt(key,40));panel.addView(slider,-1,-2);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int value,boolean user){
                 label.setText(title+" · "+value+"%");
@@ -99,11 +155,11 @@ final class ReadingTools {
         });
     }
     void heading(LinearLayout box,String name){
-        TextView t=r.label(name,12,MUTED,true);t.setLetterSpacing(.14f);r.pad(t,0,12);box.addView(t);
+        TextView t=r.label(name,12,MUTED,true);if(Build.VERSION.SDK_INT>=28)t.setAccessibilityHeading(true);t.setLetterSpacing(.09f);r.pad(t,0,12);box.addView(t);
     }
     void button(LinearLayout box,String name,Runnable action){
-        TextView t=r.chip(name,action);t.setBackgroundColor(android.graphics.Color.TRANSPARENT);t.setTextSize(15);t.setSingleLine(false);t.setMaxLines(2);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);r.pad(t,14,13);
-        LinearLayout line=r.box(false);r.flex(line,t);line.addView(r.label("›",21,MUTED,false));line.setOnClickListener(v->action.run());box.addView(line,-1,-2);View rule=new View(r);rule.setBackgroundColor(MINT);box.addView(rule,-1,r.dp(1));
+        TextView t=r.chip(name,action);t.setBackgroundColor(android.graphics.Color.TRANSPARENT);t.setTextSize(15);t.setSingleLine(false);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);r.pad(t,14,13);
+        LinearLayout line=r.box(false);r.flex(line,t);box.addView(line,-1,-2);View rule=new View(r);rule.setBackgroundColor(MINT);box.addView(rule,-1,r.dp(1));
     }
     void resize(int delta,TextView size){
         int value=Math.min(34,Math.max(14,p.getInt("font",20)+delta));
@@ -112,7 +168,7 @@ final class ReadingTools {
     void toggle(LinearLayout box,String title,String key,boolean initial){
         Switch sw=Controls.toggle(r);sw.setTypeface(r.regular);sw.setText(title);sw.setTextColor(INK);sw.setTextSize(15);sw.setChecked(p.getBoolean(key,initial));
         sw.setMinHeight(r.dp(48));box.addView(sw,-1,-2);
-        sw.setOnCheckedChangeListener((v,b)->{p.edit().putBoolean(key,b).apply();if(b && key.equals("autoVoice"))Ui.prepare();redraw();});
+        sw.setOnCheckedChangeListener((v,b)->{p.edit().putBoolean(key,b).apply();if(key.equals("autoVoice")&&n.archive==null&&!n.loading){boolean resume=n.playing;n.pause();n.selectNarration(resume);}redraw();});
     }
     void redraw(){r.shown=null;r.show();r.center();}
     void timer(){

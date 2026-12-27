@@ -40,8 +40,10 @@ final class AudioLibrary extends FolioScreen {
         LinearLayout head=r.box(false);root.addView(head,-1,-2);
         TextView title=r.label(Ui.s(R.string.ui_saved_audio),28,INK,true);title.setTypeface(r.display);r.flex(head,title);
         head.addView(r.chip(Ui.s(R.string.ui_done),this::dismiss));
-        summary=r.label(Ui.s(R.string.ui_checking_recordings),14,MUTED,false);r.pad(summary,0,12);root.addView(summary,-1,-2);
-        LinearLayout panel=r.box(true);panel.setBackground(r.round(INK,20));r.pad(panel,16,14);root.addView(panel,-1,-2);
+        ScrollView scroll=new ScrollView(r);LinearLayout content=r.box(true);
+        scroll.addView(content,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        summary=r.label(Ui.s(R.string.ui_checking_recordings),14,MUTED,false);r.pad(summary,0,12);content.addView(summary,-1,-2);
+        LinearLayout panel=r.box(true);panel.setBackground(r.round(INK,20));r.pad(panel,16,14);content.addView(panel,-1,-2);
         TextView caption=r.label(n.archive==null?Ui.s(R.string.ui_current_book):Ui.s(R.string.ui_playing_from_storage),11,0xffffce9e,true);
         caption.setLetterSpacing(.13f);panel.addView(caption);
         TextView book=r.label(n.title,19,Color.WHITE,true);book.setMaxLines(2);r.pad(book,0,6);panel.addView(book);
@@ -54,8 +56,7 @@ final class AudioLibrary extends FolioScreen {
             confirm();
         });
         make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
-        ScrollView scroll=new ScrollView(r);list=r.box(true);scroll.addView(list,-1,-2);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        list=r.box(true);content.addView(list,-1,-2);
         reload();
     }
     String original(Recording rec){return n.books.contains(rec.book)?rec.book:Narrator.SAMPLE;}
@@ -92,7 +93,7 @@ final class AudioLibrary extends FolioScreen {
                 summary.setText(size(total)+Ui.s(R.string.ui_saved_125)+size(r.getFilesDir().getUsableSpace())+Ui.s(R.string.ui_free));
                 TextView note=r.label(Ui.s(R.string.ui_folio_keeps_generated_sentences_unti),14,MUTED,false);
                 r.pad(note,4,16);list.addView(note);
-                progress.setText(target.voice+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+Ui.s(R.string.ui_saved_128));
+                progress.setText(Ui.recordingVoice(target)+"  ·  "+r.rate(target.speed)+"  ·  "+count+" / "+target.total+Ui.s(R.string.ui_saved_128));
                 bar.setMax(target.total);bar.setProgress(count);
                 make.setEnabled(true);
                 if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?Ui.s(R.string.ui_open_source_book):Ui.s(R.string.ui_open_sample_book));
@@ -123,7 +124,7 @@ final class AudioLibrary extends FolioScreen {
         Recording rec=item.rec;
         LinearLayout card=r.box(true);card.setBackground(r.round(Color.WHITE,18));r.pad(card,14,12);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=r.dp(12);list.addView(card,lp);
-        TextView name=r.label(rec.voice+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
+        TextView name=r.label(Ui.recordingVoice(rec)+" · "+r.rate(rec.speed),18,INK,true);name.setMaxLines(2);card.addView(name);
         long seconds=item.bytes/(2*rec.hz);
         String duration=String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
         TextView sub=r.label(language(rec)+" · "+duration+"\n"+
@@ -142,7 +143,7 @@ final class AudioLibrary extends FolioScreen {
         if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
-        String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
+        String file=n.books.getString(rec.book,rec.title)+" - "+Ui.recordingVoice(rec)+" "+r.rate(rec.speed);
         if(item.indices.length!=rec.total)file+=Ui.s(R.string.ui_partial);
         dismiss();
         r.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -164,7 +165,7 @@ final class AudioLibrary extends FolioScreen {
     }
     void removeGroup(List<Item> items,boolean wholeLanguage){
         Recording first=items.get(0).rec;
-        String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):first.voice+" · "+r.rate(first.speed);
+        String description=wholeLanguage?language(first)+" · "+items.size()+Ui.s(R.string.ui_recording_s):Ui.recordingVoice(first)+" · "+r.rate(first.speed);
         new FolioSheet.Builder(r).setTitle(wholeLanguage?Ui.s(R.string.ui_delete_all)+language(first)+Ui.s(R.string.ui_audio):Ui.s(R.string.ui_delete_recording))
             .setMessage(rootName(first)+"\n"+description+Ui.s(R.string.ui_n_nthe_text_other_languages_and_expo))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_delete_137),(d,i)->{
@@ -191,11 +192,10 @@ final class AudioLibrary extends FolioScreen {
             }).show();
     }
     void confirm(){
-        if(n.castEnabled()&&!n.castReady()){dismiss();r.confirmCastDownload(n.castLang());return;}
         if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
             dismiss();r.voices();return;
         }
-        if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
+        if(!n.castEnabled()&&n.speaker<0 && !n.compatiblePhone()){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
         new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
             .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
@@ -225,7 +225,7 @@ final class AudioLibrary extends FolioScreen {
             }catch(Exception ex){error=true;}
             boolean failed=error;
             n.main.post(()->{
-                n.making=false;running=false;
+                n.making=false;running=false;n.refresh();
                 if(isShowing()){
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     reload();
