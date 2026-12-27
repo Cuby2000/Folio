@@ -96,16 +96,20 @@ final class Bookshelf extends FolioScreen {
         else ids.sort(Comparator.comparingLong((String k)->BookEditions.recentTime(n,k)).reversed().thenComparing(byTitle));
         String layout=LibraryLayoutSwitch.selected();
         boolean antique=LibraryArrangement.SHELF.equals(layout),grid=LibraryArrangement.GRID.equals(layout);
-        boolean featured=!antique&&!grid&&mode==0&&query.isEmpty()&&n.archive==null&&ids.remove(BookEditions.representative(n,n.id));
+        // Use the source edition for saved audio. Never pin a removed or filtered book.
+        String current=BookEditions.representative(n,n.archive==null?n.id:n.archive.book);
+        boolean pin=mode==0&&query.isEmpty()&&collection.isEmpty()&&ids.remove(current);
+        boolean featured=pin&&!antique&&!grid&&n.archive==null;
+        if(pin&&!featured)ids.add(0,current);
         if(featured)feature();
         if(!ids.isEmpty()){
             TextView count=r.label(featured?Ui.s(R.string.ui_more_to_read):ids.size()+(ids.size()==1?" book":" books"),11,MUTED,true);
             count.setLetterSpacing(.12f);r.pad(count,4,12);list.addView(count);
             int width=list.getWidth()>0?list.getWidth():r.getResources().getDisplayMetrics().widthPixels-r.dp(36);
             if(antique){
-                LibraryShelf.fill(r,list,ids,width,this::title,this::starred,BookEditions.representative(n,n.id),id->{dismiss();r.selectBook(id,false);},this::spineOptions);
+                LibraryShelf.fill(r,list,ids,width,this::title,this::starred,current,id->{dismiss();r.selectBook(id,false);},this::spineOptions);
             }else if(grid){
-                LibraryShelf.grid(r,list,ids,width,this::title,this::starred,BookEditions.representative(n,n.id),
+                LibraryShelf.grid(r,list,ids,width,this::title,this::starred,current,
                     id->{dismiss();r.selectBook(id,false);},id->{dismiss();r.selectBook(id,true);},this::spineOptions);
             }else for(String id:ids)book(id);
         }else if(!featured){
@@ -125,9 +129,9 @@ final class Bookshelf extends FolioScreen {
     private void feature(){
         String id=n.id;
         LinearLayout card=r.box(true);card.setBackground(r.round(INK,22));r.pad(card,18,12);
-        list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.selectBook(id,false);});
+        list.addView(card,-1,-2);card.setOnClickListener(v->{dismiss();r.openEdition(id,false);});
         LinearLayout tools=r.box(false);card.addView(tools,-1,-2);
-        TextView label=r.label(Ui.s(R.string.ui_current_book),11,0xffd9e6fa,true);label.setLetterSpacing(.14f);r.flex(tools,label);
+        TextView label=r.label(Reader.tr("Last read","Última lectura","Ultima lectură","Dernière lecture"),11,0xffd9e6fa,true);label.setLetterSpacing(.14f);r.flex(tools,label);
         actions(tools,BookEditions.representative(n,id),true);
         LinearLayout core=r.box(false);card.addView(core,-1,-2);
         core.addView(CoverArt.saved(r,id),r.dp(76),r.dp(104));

@@ -31,8 +31,19 @@ def tap(nodes, label):
 
 if __name__ == "__main__":
     try:
-        adb("shell", "am", "start", "-W", "-n", "app.folio.preview.studio.reader/app.folio.Reader")
+        launch=("shell","am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n","app.folio.preview.studio.reader/app.folio.Reader")
+        adb(*launch)
         time.sleep(3)
+        setup=capture("language-setup")
+        assert any(n.get("content-desc","").startswith("Main language:") for n in setup)
+        tap(setup,"Continue")
+        library=capture("first-library")
+        tap(library,"The Lighthouse Keeper")
+        adb("shell","input","keyevent",3)
+        adb(*launch)
+        library=capture("reopened-library")
+        assert any(n.get("text")=="Last read" for n in library)
+        tap(library,"The Lighthouse Keeper")
         reader = capture("reader")
         labels = {n.get("content-desc") for n in reader}
         assert {"Library", "Audio", "Tools", "+ Add"} <= labels, labels

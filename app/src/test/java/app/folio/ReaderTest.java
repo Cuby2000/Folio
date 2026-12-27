@@ -2,6 +2,7 @@ package app.folio;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
@@ -45,6 +46,59 @@ public class ReaderTest {
             }
         }
         return null;
+    }
+    private Intent launch(){
+        return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    }
+    @Test public void firstLaunchAsksOnce(){
+        reader.onNewIntent(launch());
+        assertTrue(reader.setupScreen.isShowing());
+        assertNull(reader.shelf);
+        reader.setupScreen.selected="en";
+        reader.setupScreen.finishSetup();
+        assertEquals("en",Ui.prefs().getString("mainLanguage",""));
+        assertTrue(Ui.prefs().getBoolean("languageSetupComplete",false));
+        Reader reopened=Robolectric.buildActivity(Reader.class,launch()).setup().get();
+        assertNull(reopened.setupScreen);
+        assertTrue(reopened.shelf.isShowing());
+    }
+    @Test public void libraryWaitsForLastBookAndReopens(){
+        Ui.prefs().edit().putBoolean("languageSetupComplete",true).apply();
+        service.loading=true;
+        reader.onNewIntent(launch());
+        assertNull(reader.shelf);
+        service.id=UUID.randomUUID().toString();
+        service.books.edit().putString(service.id,"Zebra").apply();
+        service.prefs.edit().putLong("recent.sample",5000).putInt(service.id,2).apply();
+        service.pos=2;
+        service.loading=false;
+        reader.show();
+        assertTrue(reader.shelf.isShowing());
+        View library=reader.shelf.getWindow().getDecorView();
+        assertNotNull(find(library,"Last read"));
+        View title=find(library,"Zebra");
+        while(!title.isClickable())title=(View)title.getParent();
+        title.performClick();
+        assertFalse(reader.shelf.isShowing());
+        assertEquals(2,service.pos);
+        reader.onNewIntent(launch());
+        assertTrue(reader.shelf.isShowing());
+        assertNull(reader.setupScreen);
+    }
+    @Test public void backgroundReturnAndCancelledPicker(){
+        Ui.prefs().edit().putBoolean("languageSetupComplete",true).putBoolean("localBackup",false).apply();
+        org.robolectric.android.controller.ActivityController<Reader> task=
+            Robolectric.buildActivity(Reader.class,launch()).setup();
+        Reader activity=task.get();
+        assertTrue(activity.shelf.isShowing());
+        activity.shelf.dismiss();
+        task.pause().stop().restart().start().resume();
+        assertTrue(activity.shelf.isShowing());
+        activity.shelf.dismiss();
+        task.pause().stop().restart().start();
+        activity.onActivityResult(7,Reader.RESULT_CANCELED,null);
+        task.resume();
+        assertFalse(activity.shelf.isShowing());
     }
     @Test public void readerAndSettings(){
         View root=reader.getWindow().getDecorView();

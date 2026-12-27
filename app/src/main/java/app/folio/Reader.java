@@ -382,6 +382,7 @@ public class Reader extends Activity {
     }
     protected void onSaveInstanceState(Bundle out){
         notes.state(out);
+        out.putBoolean("launchLibrary",launchLibrary||shelf!=null&&shelf.isShowing());
         out.putString("export",exportDir);out.putBoolean("homeVisible",showingHome);out.putBoolean("readerFocused",focusedReading);super.onSaveInstanceState(out);
     }
     LinearLayout body;
@@ -582,6 +583,7 @@ public class Reader extends Activity {
         // Keep both reading layouts in the same weighted viewport, with controls outside it.
         notes=new Notebook(this,b);
         openDownloadsOnConnect=DownloadWork.OPEN.equals(getIntent().getAction());
+        launchLibrary=b==null?Intent.ACTION_MAIN.equals(getIntent().getAction()):b.getBoolean("launchLibrary");
         if(b!=null&&b.getBoolean("homeVisible",false)){showHomeNow();}else{focusedReading=b!=null&&b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
@@ -724,6 +726,7 @@ public class Reader extends Activity {
     void show(){
         if(n==null)return;
         finishSingleImport();
+        completeLaunch();
         updateBookOrientation();
         if(shelf!=null && shelf.isShowing())shelf.update();
         playIcon(readPlay,n.playing);
@@ -870,7 +873,9 @@ public class Reader extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
         if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
-        else if(Intent.ACTION_MAIN.equals(intent.getAction()))openReader();
+        launchLibrary=Intent.ACTION_MAIN.equals(intent.getAction());
+        if(launchLibrary&&shelf!=null&&shelf.isShowing())shelf.dismiss();
+        completeLaunch();
     }
     void downloads(){
         if(downloadScreen!=null&&downloadScreen.isShowing())return;
@@ -1343,8 +1348,21 @@ public class Reader extends Activity {
         super.onWindowFocusChanged(focused);
         if(focused){FolioScreen.focus(this,getWindow());updateReadingBars();getWindow().getDecorView().post(this::maybeApplyInterface);}
     }
+    private boolean launchLibrary,resumed;
+    // The service can finish opening the last book before or after onResume.
+    private void completeLaunch(){
+        if(!launchLibrary||!resumed||isFinishing()||isDestroyed())return;
+        if(!Ui.prefs().getBoolean("languageSetupComplete",false)){
+            if(setupScreen==null)languageSetup(true);
+            return;
+        }
+        if(setupScreen!=null&&setupScreen.first||n==null||n.id==null||n.loading||busy||n.making)return;
+        launchLibrary=false;
+        if(shelf!=null&&shelf.isShowing())shelf.dismiss();
+        library();
+    }
     protected void onResume(){
-        super.onResume();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);
+        super.onResume();resumed=true;completeLaunch();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);
         if(checkingVoices && n!=null){
             n.scanVoices();
             show();
@@ -1475,8 +1493,10 @@ public class Reader extends Activity {
         openReader();picker=new VoicePicker(this,n);
         picker.show();
     }
-    protected void onPause(){saveVisibleReading();notes.flush();super.onPause();}
+    protected void onPause(){resumed=false;saveVisibleReading();notes.flush();super.onPause();}
     protected void onStop(){
+        // Android may foreground an existing launcher task without a new intent.
+        if(!isChangingConfigurations()&&!isFinishing()&&!busy&&!Imports.active.get())launchLibrary=true;
         navigationRoot.removeCallbacks(ticker);
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(translator!=null && translator.isShowing() && translator.running)translator.dismiss();
@@ -1495,6 +1515,7 @@ public class Reader extends Activity {
     Bookshelf shelf;
     void library(){
         if(n==null || busy || n.id==null || n.loading || n.making)return;
+        if(shelf!=null&&shelf.isShowing())return;
         shelf=new Bookshelf(this,n);
         shelf.show();
     }
@@ -1520,6 +1541,8 @@ public class Reader extends Activity {
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     protected void onActivityResult(int request,int result,Intent data){
+        // Returning from a system picker continues the import or export.
+        launchLibrary=false;
         super.onActivityResult(request,result,data);
         if(request==DownloadScanner.ACCESS){if(DownloadScanner.permitted(this))DownloadScanner.launch(this);else Ui.notifyUser("Permission not granted. You can still choose files or folders.");return;}
         if(request==BackupTools.EXPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)BackupTools.write(this,data.getData());
