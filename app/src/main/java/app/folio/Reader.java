@@ -1519,9 +1519,28 @@ public class Reader extends Activity {
         shelf=new Bookshelf(this,n);
         shelf.show();
     }
+    View pdfOptions(){
+        LinearLayout panel=box(true);
+        pad(panel,8,8);
+        Switch scan=Controls.toggle(this);
+        scan.setText(tr("Read text in PDF images","Leer texto de imágenes en PDF",
+            "Citește textul din imaginile PDF","Lire le texte des images PDF"));
+        scan.setTextSize(16);
+        scan.setTextColor(INK);
+        scan.setMinHeight(dp(48));
+        scan.setChecked(Ui.prefs().getBoolean(PdfOcr.KEY,false));
+        scan.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(PdfOcr.KEY,on).apply());
+        panel.addView(scan,-1,-2);
+        String detail=tr("PDFs up to 1 GB. Offline OCR adds text from images and scanned pages to new imports. This may take longer.",
+            "PDF de hasta 1 GB. El OCR sin conexión añade texto de imágenes y páginas escaneadas a las nuevas importaciones. Puede tardar más.",
+            "PDF-uri de până la 1 GB. OCR offline adaugă textul din imagini și pagini scanate la importurile noi. Poate dura mai mult.",
+            "PDF jusqu’à 1 Go. La reconnaissance hors ligne ajoute le texte des images et des pages numérisées aux nouveaux imports. Cela peut prendre plus de temps.");
+        panel.addView(label(detail,13,MUTED,false),-1,-2);
+        return panel;
+    }
     void add(){
         if(n==null || busy || n.making)return;
-        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library)).setImportArt()
+        new FolioSheet.Builder(this).setTitle(Ui.s(R.string.ui_add_to_library)).setImportArt(pdfOptions())
             .setItems(new String[]{Ui.s(R.string.ui_open_a_file_npdf_epub_docx_odt_html),Ui.s(R.string.ui_paste_text),Ui.s(R.string.ui_discover_books),"Scan phone downloads",Ui.s(R.string.files),Ui.s(R.string.folder)},(d,i)->{
                 if(i==0)pickFile();else if(i==1)pasteText();else if(i==2)catalog();else if(i==3)DownloadScanner.launch(this);else Imports.choose(this,i==5);
             }).show();

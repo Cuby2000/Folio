@@ -8,8 +8,8 @@ android {
         applicationId 'app.folio'
         minSdk 26
         targetSdk 35
-        versionCode 41
-        versionName '1.40'
+        versionCode 42
+        versionName '1.41'
         resValue "string", "folio_revision", System.getenv("GITHUB_SHA") ?: "local"
         manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
@@ -19,7 +19,7 @@ android {
             debug {
                 applicationIdSuffix(project.hasProperty('folioStandalone') ? '.preview.studio.reader.v139' : '.preview.studio.reader')
                 versionNameSuffix '-preview'
-                manifestPlaceholders = [folioLabel: project.hasProperty('folioStandalone') ? 'Folio Reader 1.40' : 'Folio Reader']
+                manifestPlaceholders = [folioLabel: project.hasProperty('folioStandalone') ? 'Folio Reader 1.41' : 'Folio Reader']
             }
         }
     }
@@ -30,6 +30,7 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
     implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'com.google.mlkit:translate:17.0.3'

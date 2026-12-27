@@ -142,7 +142,7 @@ final class DownloadScanner extends FolioScreen {
                     try{
                         if(!permitted(r)||!file.getCanonicalPath().startsWith(boundary)||!file.isFile()||!SetupRules.supported(file.getName())){failed++;continue;}
                         if(known(file)){skipped++;done.add(file);continue;}
-                        if(file.length()>100L*1024*1024||r.getFilesDir().getUsableSpace()<file.length()+32000000L){failed++;continue;}
+                        if(file.length()>Documents.MAX_PDF_BYTES||r.getFilesDir().getUsableSpace()<file.length()+32000000L){failed++;continue;}
                         final String message="Importing "+(added+skipped+failed+1)+"/"+list.size()+"\n"+file.getName();
                         final int completed=added+skipped+failed;
                         main.post(()->{if(!closed){status.setText(message);progress.batchCount(completed,list.size());progress.update(file.getName(),0,"Opening file…",0,0);}});

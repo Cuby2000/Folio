@@ -9,10 +9,6 @@ import java.util.*;
 import java.util.zip.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.io.MemoryUsageSetting;
-import com.tom_roush.pdfbox.text.PDFTextStripper;
 
 /** Official open-access metadata exports; resolve only explicitly public acquisitions. */
 final class OpenBookCatalog {
@@ -107,21 +103,12 @@ final class OpenBookCatalog {
         try{
             HttpURLConnection conn=openPublic(link);
             try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(file)){
-                byte[] buf=new byte[32768];long total=0;for(int n;(n=in.read(buf))!=-1;){
-                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                    if((total+=n)>100L*1024*1024)throw new IOException("Book exceeds 100 MB");out.write(buf,0,n);
-                }
+                Documents.copyImport(in,out,conn.getContentLengthLong(),false,book.title,Documents.SILENT);
             }finally{conn.disconnect();}
             byte[] magic=new byte[5];try(InputStream in=new FileInputStream(file)){if(in.read(magic)!=5)throw new IOException("Empty book");}
-            String text;boolean pdf=new String(magic,StandardCharsets.US_ASCII).equals("%PDF-");
+            String text;boolean pdf=Documents.hasPdfHeader(file);
             if(pdf){
-                PDFBoxResourceLoader.init(c);StringBuilder body=new StringBuilder();
-                try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupMixed(16000000).setTempDir(c.getCacheDir()))){
-                    if(!doc.getCurrentAccessPermission().canExtractContent())throw new IOException("Text extraction unavailable");
-                    PDFTextStripper stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setParagraphEnd("\n\n");
-                    for(int i=1;i<=doc.getNumberOfPages();i+=25){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();stripper.setStartPage(i);stripper.setEndPage(Math.min(i+24,doc.getNumberOfPages()));body.append(stripper.getText(doc)).append("\n\n");if(body.length()>Documents.MAX)throw new IOException("PDF text exceeds reader limit");}
-                }
-                text=body.toString().trim();
+                text=Documents.pdf(c,file).trim();
             }else if(magic[0]=='P'&&magic[1]=='K'){
                 try(ZipFile zip=new ZipFile(file)){text=Documents.epub(zip).trim();}
             }else throw new IOException("Provider did not return a readable EPUB or PDF");

@@ -23,6 +23,40 @@ import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
     static final int MAX=4000000;
+    static final long MAX_PDF_BYTES=1L<<30, MAX_OTHER_BYTES=100L<<20;
+
+    static void checkSize(long size,boolean pdf) throws IOException {
+        if(size>(pdf?MAX_PDF_BYTES:MAX_OTHER_BYTES))throw new IOException(pdf?
+            Reader.tr("Maximum PDF size is 1 GB.","El tamaño máximo del PDF es de 1 GB.","Dimensiunea maximă a PDF-ului este 1 GB.","Taille maximale du PDF de 1 Go."):
+            Ui.s(R.string.ui_maximum_file_size_is_100_mb));
+    }
+
+    // Use the same streaming limit even when a provider omits or understates the size.
+    static boolean copyImport(InputStream in,OutputStream out,long size,boolean pdf,String name,Progress progress) throws IOException {
+        if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
+        byte[] buffer=new byte[65536];
+        int head=0;
+        while(head<1024){
+            int n=in.read(buffer,head,1024-head);
+            if(n<0)break;
+            head+=n;
+        }
+        pdf|=new String(buffer,0,head,StandardCharsets.ISO_8859_1).contains("%PDF-");
+        checkSize(size,pdf);
+        out.write(buffer,0,head);
+        long total=head,last=0;
+        for(int n;(n=in.read(buffer))!=-1;){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            total+=n;
+            checkSize(total,pdf);
+            out.write(buffer,0,n);
+            if(total-last>=1024*1024){
+                last=total;
+                progress.update(name,0,"Reading file · "+(total/1048576)+" MB",total,size);
+            }
+        }
+        return pdf;
+    }
     static String read(InputStream in,int limit) throws IOException {
         try(InputStream stream=in; ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];
@@ -81,21 +115,17 @@ final class Documents {
         progress.update(name,0,"Reading document…",0,fileSize);
         String ext=name.toLowerCase(Locale.ROOT),mime=null;
         try{mime=cr.getType(uri);}catch(RuntimeException ignored){}
+        checkSize(fileSize,true);
+        if(fileSize>0&&c.getCacheDir().getUsableSpace()<fileSize+32000000L)throw new IOException("Not enough free storage");
+        boolean isPdf;
         File tmp=File.createTempFile("import",null,c.getCacheDir());
         try {
             try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
-                if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
-                byte[] buf=new byte[32768];
-                int total=0,last=0;
-                for(int n;(n=in.read(buf))!=-1;){
-                    if((total+=n)>100*1024*1024) throw new IOException(Ui.s(R.string.ui_maximum_file_size_is_100_mb));
-                    out.write(buf,0,n);
-                    if(total-last>=256*1024){last=total;progress.update(name,0,"Reading file · "+(total/1024)+" KB",total,fileSize);}
-                }
+                isPdf=copyImport(in,out,fileSize,ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime),name,progress);
             }
             progress.update(name,1,"Extracting readable text…",0,0);
             String s;
-            if(ext.endsWith(".pdf") || "application/pdf".equalsIgnoreCase(mime) || hasPdfHeader(tmp)){
+            if(isPdf){
                 s=pdf(c,tmp,name,progress);
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
                 try(ZipFile z=new ZipFile(tmp)){
@@ -124,7 +154,7 @@ final class Documents {
             String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
             progress.update(name,2,"Preparing book cover…",0,0);
             ImportArt.extract(c,tmp,id,ext);
-            if(ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime)||hasPdfHeader(tmp)){
+            if(isPdf){
                 try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
                 catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
             }
@@ -147,18 +177,29 @@ final class Documents {
     }
     static String pdf(Context c,File file) throws Exception {return pdf(c,file,"PDF",SILENT);}
     static String pdf(Context c,File file,String name,Progress progress) throws Exception {
+        checkSize(file.length(),true);
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
+        boolean scanImages=Ui.prefs().getBoolean(PdfOcr.KEY,false);
         Exception first=null;
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
                 throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
             try{
-                String text=pdfBoxText(doc,name,progress);
+                String text;
+                try(PdfOcr ocr=scanImages?new PdfOcr(file):null){
+                    text=PdfPages.read(doc,name,progress,ocr);
+                }
                 if(!text.trim().isEmpty())return text;
-                first=new IOException("PDFBox found no readable text");
-            }catch(PdfLimitException limit){throw limit;}
+                first=new IOException(scanImages?Reader.tr("No readable text found, including in images.",
+                    "No se encontró texto legible, ni en las imágenes.","Nu s-a găsit text lizibil nici în imagini.",
+                    "Aucun texte lisible trouvé, même dans les images."):
+                    Reader.tr("No readable text. Enable Read text in PDF images in + Add and try again.",
+                    "Sin texto legible. Activa Leer texto de imágenes en PDF en + Añadir y vuelve a intentarlo.",
+                    "Nu există text lizibil. Activează Citește textul din imaginile PDF în + Adaugă și reîncearcă.",
+                    "Aucun texte lisible. Activez Lire le texte des images PDF dans + Ajouter et réessayez."));
+            }catch(PdfLimitException | InterruptedIOException limit){throw limit;}
             catch(IOException | RuntimeException e){first=e;}
             catch(StackOverflowError e){first=new IOException("PDF structure is too deeply nested",e);}
         }
@@ -170,7 +211,7 @@ final class Documents {
                 String recovered=NativePdf.text(file,name,progress);
                 if(!recovered.trim().isEmpty())return recovered;
                 throw new IOException("Android PDF engine found no readable text");
-            }catch(PdfLimitException limit){throw limit;}
+            }catch(PdfLimitException | InterruptedIOException limit){throw limit;}
             catch(Exception | LinkageError e){
                 throw new IOException("PDF import failed: "+describe(first)+"; recovery: "+describe(e),e);
             }
@@ -179,19 +220,7 @@ final class Documents {
     }
     static String pdfBoxText(PDDocument doc) throws IOException {return pdfBoxText(doc,"PDF",SILENT);}
     static String pdfBoxText(PDDocument doc,String name,Progress progress) throws IOException {
-        StringBuilder result=new StringBuilder();
-        int pages=doc.getNumberOfPages();
-        for(int page=1;page<=pages;page++){
-            String text;
-            try{text=pdfPage(doc,page,true);}
-            catch(IOException | RuntimeException e){
-                // Some font/layout errors only occur during position sorting.
-                text=pdfPage(doc,page,false);
-            }
-            appendPdfPage(result,text);
-            if(page==1||page==pages||page%3==0)progress.update(name,1,"Extracting page "+page+" / "+pages,page,pages);
-        }
-        return normalizePdf(result.toString());
+        return PdfPages.read(doc,name,progress,null);
     }
     static String pdfPage(PDDocument doc,int page,boolean sorted) throws IOException {
         PDFTextStripper stripper=new PDFTextStripper();

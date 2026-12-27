@@ -140,7 +140,9 @@ For additional languages, search **Phone voices**. Folio passes text to your sel
 
 ## Documents
 
-Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text in UTF-8 or BOM-marked UTF-16. Markdown is read as plain text. Text is reflowed and divided into sentences, with long sentences split into shorter units. PDFs with columns, repeated headers, unusual fonts or mixed image and text pages can have missing or out-of-order content. No OCR or DRM support. File imports are limited to 100 MB and 4 million extracted characters, with additional limits on decompressed text.
+Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text in UTF-8 or BOM-marked UTF-16. Markdown is read as plain text. Text is reflowed and divided into sentences, with long sentences split into shorter units. PDFs with columns, repeated headers, unusual fonts or mixed image and text pages can have missing or out-of-order content. Folio accepts PDFs up to 1 GiB (1,073,741,824 bytes) and other files up to 100 MiB. The reader limits each book to 4 million extracted characters. Additional limits apply to decompressed text. Folio respects PDF extraction permissions and does not support DRM.
+
+To import scanned pages, enable **+ Add → Read text in PDF images** before importing. This switch starts off and remembers your choice for future imports. Folio uses the bundled [ML Kit Latin text recognizer](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) offline on pages containing images. It keeps selectable text and appends additional recognized lines at the end of each page. Recognition can miss handwriting, small print and low-resolution text, or repeat slightly different versions of selectable text. Large scans may take time and need extra temporary storage. Existing library copies and recordings stay unchanged.
 
 ## Build
 

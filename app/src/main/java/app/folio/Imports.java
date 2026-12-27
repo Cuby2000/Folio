@@ -110,7 +110,7 @@ final class Imports {
             String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
             String key=path+"#"+size,old=imported.getString(key,null);
             if(old!=null && books.contains(old) && new File(context.getFilesDir(),old).isFile()){duplicates++;return;}
-            if(size>100*1024*1024)throw new IOException("Maximum file size is 100 MB");
+            Documents.checkSize(size,true);
             if(context.getFilesDir().getUsableSpace()<Math.max(0,size)+32000000){
                 canceled=true;throw new IOException("Not enough free storage");
             }

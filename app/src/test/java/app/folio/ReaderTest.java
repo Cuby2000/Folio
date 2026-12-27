@@ -100,6 +100,23 @@ public class ReaderTest {
         task.resume();
         assertFalse(activity.shelf.isShowing());
     }
+    @Test public void optionalPdfOcrIsRemembered(){
+        reader.n=service;
+        reader.add();
+        Dialog add=ShadowDialog.getLatestDialog();
+        // ListView creates the header and visible import rows during layout.
+        View decor=add.getWindow().getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1300,View.MeasureSpec.EXACTLY));
+        decor.layout(0,0,800,1300);
+        Switch toggle=(Switch)find(decor,"Read text in PDF images");
+        assertNotNull(toggle);
+        assertFalse(toggle.isChecked());
+        toggle.performClick();
+        assertTrue(Ui.prefs().getBoolean(PdfOcr.KEY,false));
+        add.dismiss();
+        assertTrue(((Switch)find(reader.pdfOptions(),"Read text in PDF images")).isChecked());
+    }
     @Test public void readerAndSettings(){
         View root=reader.getWindow().getDecorView();
         for(String label:new String[]{"Library","Audio","Tools","+ Add"})assertNotNull(label,find(root,label));
