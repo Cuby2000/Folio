@@ -14,6 +14,7 @@ final class Neural {
     static final int[] IDS={3,16,21,26,2,14,22,24};
     static final String[] NAMES={"Heart","Michael","Emma","George","Bella","Fenrir","Isabella","Daniel"};
     static String name(int id){
+        if(QwenVoices.is(id))return QwenVoices.name(id);
         if(id==230)return "Lola · Pocket Spanish";
         if(PremiumVoice.is(id))return PremiumVoice.name(id);
         String natural=NaturalVoices.name(id);if(natural!=null)return natural;
@@ -110,6 +111,10 @@ final class Neural {
         return new OfflineTts(null,config);
     }
     private void load(int id) throws IOException {
+        if(QwenVoices.is(id)){
+            if(model!=null)unload();
+            return;
+        }
         String language=id==230?"pocket-es-d92afeb":PremiumVoice.is(id)?"supertonic3":id>=100?"piper"+VoicePacks.pack(id):NaturalVoices.phonemeLanguage(id);
         if(model!=null && language.equals(accent))return;
         unload();
@@ -119,6 +124,7 @@ final class Neural {
         accent=language;
     }
     private void unload(){
+        Studio.close();
         if(model!=null)model.release();
         model=null;cache=null;cacheKey=null;
     }
@@ -138,6 +144,7 @@ final class Neural {
     }
     static boolean spanish(int id){
         if(id<0)return false;
+        if(QwenVoices.is(id))return QwenVoices.language(id).equals("es");
         if(id==230||PremiumVoice.studio(id)||id==100||id==101||id==102)return true;
         if(id<100)return "es".equals(NaturalVoices.language(id));
         return id>=10000&&"es".equals(Catalog.of(id).locale.getLanguage());
@@ -153,15 +160,23 @@ final class Neural {
         int expression=smoothing/4;
         float pace=es?VoiceExpression.pace(text,delivery,speed,expression):speed;
         String spoken=es?SpanishSpeech.prepare(text):text;
-        GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace):model.generate(spoken,VoicePacks.speaker(id),pace);
-        float[] raw=audio.getSamples();
-        if(raw==null||raw.length==0||audio.getSampleRate()<8000)throw new IOException("Voice returned no audio");
+        float[] raw;
+        int sampleRate;
+        if(QwenVoices.is(id)){
+            raw=Studio.generate(context,id,spoken,pace);
+            sampleRate=24000;
+        }else{
+            GeneratedAudio audio=id==230?PocketSpanish.generate(context,model,text,pace):PremiumVoice.is(id)?PremiumVoice.generate(model,text,id,pace):model.generate(spoken,VoicePacks.speaker(id),pace);
+            raw=audio.getSamples();
+            sampleRate=audio.getSampleRate();
+        }
+        if(raw==null||raw.length==0||sampleRate<8000)throw new IOException("Voice returned no audio");
         for(float sample:raw)if(!Float.isFinite(sample))throw new IOException("Voice returned invalid audio");
         short[] pcm;
         if(es){
-            float[] cleaned=VoiceSmooth.process(raw,audio.getSampleRate(),smoothing%4);
-            float[] shaped=VoiceExpression.process(cleaned,audio.getSampleRate(),text,delivery,expression);
-            pcm=SpanishSpeech.finish(shaped,audio.getSampleRate(),text,speed);
+            float[] cleaned=VoiceSmooth.process(raw,sampleRate,smoothing%4);
+            float[] shaped=VoiceExpression.process(cleaned,sampleRate,text,delivery,expression);
+            pcm=SpanishSpeech.finish(shaped,sampleRate,text,speed);
             // Retain intentional quiet delivery after whole-utterance level matching.
             if(expression>0&&VoiceExpression.delivery(text,delivery)==VoiceExpression.Mood.SOFT){
                 float gain=expression==1?.91f:.79f;
@@ -172,7 +187,7 @@ final class Neural {
             pcm=new short[Math.max(4800,raw.length)];
             for(int i=0;i<raw.length;i++)pcm[i]=(short)(32767*Math.max(-1f,Math.min(1f,raw[i])));
         }
-        cacheKey=key;cache=new Recording.Clip(pcm,audio.getSampleRate());
+        cacheKey=key;cache=new Recording.Clip(pcm,sampleRate);
         return cache;
     }
     private Recording.Clip renderCast(java.util.List<Cast.Part> parts,float speed,int smoothing)throws IOException{
@@ -234,7 +249,7 @@ final class Neural {
         return clip;
     }
     void stop(){
-        generation++;waiting=false;
+        generation++;waiting=false;Studio.stop();
         if(track!=null){track.release();track=null;}
     }
     void close(){stop();queue.execute(this::unload);}

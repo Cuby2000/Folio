@@ -8,8 +8,8 @@ android {
         applicationId 'app.folio'
         minSdk 26
         targetSdk 35
-        versionCode 11
-        versionName '2.0'
+        versionCode 12
+        versionName '2.1'
         manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -22,6 +22,7 @@ android {
             }
         }
     }
+    androidResources { noCompress += ['gguf'] }
     packaging { jniLibs.useLegacyPackaging = true; resources.excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA'] }
 }
 dependencies {
@@ -33,3 +34,16 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.0.21"
     implementation "org.tukaani:xz:1.10"
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0' }
+
+
+// Fail a normal build if the native voice engine or model was left out.
+tasks.register('checkQwenAssets') {
+    doLast {
+        def model = fileTree('src/main/assets/studio') { include 'qwen-*.gguf' }
+        if (!file('src/main/jniLibs/arm64-v8a/libdirector.so').isFile() ||
+                model.files.size() != 24 || model.files.sum { it.length() } != 1569079808L) {
+            throw new GradleException('Run python3 tools/studio.py and python3 tools/bundle_qwen.py before building Folio.')
+        }
+    }
+}
+preBuild.dependsOn 'checkQwenAssets'

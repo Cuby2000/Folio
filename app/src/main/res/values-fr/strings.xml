@@ -359,4 +359,5 @@
     <string name="sound_info">"Les sons facultatifs suivent le texte et se téléchargent à la demande. Le texte reste sur cet appareil."</string>
     <string name="sound_note">"Les sons de fond cessent si aucune scène ne correspond. Les livres audio exportés ne contiennent que les voix."</string>
     <string name="included">"Inclus dans l’application"</string>
+    <string name="qwen_local">"Hors ligne · prévoir 1,8 Go à la première utilisation"</string>
 </resources>

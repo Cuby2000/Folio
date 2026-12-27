@@ -1,0 +1,94 @@
+package app.folio;
+
+import android.content.Context;
+import java.io.*;
+import java.nio.file.Files;
+import java.security.*;
+import java.util.function.IntConsumer;
+
+final class Studio {
+    static final long SIZE=1569079808L;
+    private static final String SHA="c75ace85fa79a897d2b0f6fa05aa9e5ffd6abb869e556f7cf66b35cf87ad12f1";
+    private static final int CHUNK=64*1024*1024;
+    private static final int CHUNKS=(int)((SIZE+CHUNK-1)/CHUNK);
+    private static volatile Boolean bundledModel;
+    private static String asset(int index){return String.format(java.util.Locale.ROOT,"studio/qwen-%03d.gguf",index);}
+    private static long chunkSize(int index){return Math.min(CHUNK,SIZE-(long)index*CHUNK);}
+    private static volatile boolean loaded;
+    private static native float[] render(String path,String text,String voice,String style,String language,int seed);
+    private static native void release();
+    private static native void cancel();
+    static void stop(){if(loaded)cancel();}
+    static void close(){if(loaded)release();}
+    private static File target(Context c){return new File(c.getNoBackupFilesDir(),"studio-"+SHA+".gguf");}
+    static boolean installed(Context c){return target(c).length()==SIZE;}
+    static boolean bundled(Context c){
+        Boolean known=bundledModel;if(known!=null)return known;
+        for(int i=0;i<CHUNKS;i++){
+            try(android.content.res.AssetFileDescriptor afd=c.getAssets().openFd(asset(i))){
+                if(afd.getLength()!=chunkSize(i)){bundledModel=false;return false;}
+            }catch(IOException e){bundledModel=false;return false;}
+        }
+        bundledModel=true;return true;
+    }
+    private static InputStream bundledStream(Context c){
+        return new InputStream(){
+            int index=0;InputStream current;
+            private boolean advance()throws IOException{
+                if(current!=null){current.close();current=null;}
+                if(index>=CHUNKS)return false;
+                current=c.getAssets().open(asset(index++),android.content.res.AssetManager.ACCESS_STREAMING);
+                return true;
+            }
+            @Override public int read(byte[] b,int off,int len)throws IOException{
+                if(len==0)return 0;
+                if(current==null&&!advance())return -1;
+                while(true){
+                    int n=current.read(b,off,len);
+                    if(n>=0)return n;
+                    if(!advance())return -1;
+                }
+            }
+            @Override public int read()throws IOException{
+                byte[] b=new byte[1];return read(b,0,1)<0?-1:b[0]&255;
+            }
+            @Override public void close()throws IOException{index=CHUNKS;if(current!=null){current.close();current=null;}}
+        };
+    }
+    private static void copyVerified(InputStream in,File tmp,IntConsumer progress)throws Exception{
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(FileOutputStream out=new FileOutputStream(tmp)){
+            byte[] buf=new byte[262144];long count=0;int last=0;progress.accept(0);
+            for(int n;(n=in.read(buf))!=-1;){
+                count+=n;if(count>SIZE)throw new IOException("Unexpected model size");
+                out.write(buf,0,n);digest.update(buf,0,n);
+                int pct=(int)(99*count/SIZE);if(pct!=last)progress.accept(last=pct);
+            }
+            out.getFD().sync();
+        }
+        String hash=String.format("%064x",new java.math.BigInteger(1,digest.digest()));
+        if(tmp.length()!=SIZE||!SHA.equals(hash))throw new IOException("Model verification failed");
+    }
+    static synchronized void install(Context c,IntConsumer progress)throws Exception{
+        if(installed(c)){progress.accept(100);return;}
+        File target=target(c),tmp=new File(target+".part");
+        if(tmp.exists()&&!tmp.delete())throw new IOException("Cannot remove incomplete model");
+        if(target.getParentFile().getUsableSpace()<SIZE+150000000L)throw new IOException("Free at least 1.8 GB to prepare Ultra Natural Voices");
+        try{
+            if(!bundled(c))throw new IOException("Qwen assets missing from APK");
+            try(InputStream in=bundledStream(c)){copyVerified(in,tmp,progress);}
+            Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            progress.accept(100);
+        }finally{if(tmp.exists())tmp.delete();}
+    }
+    // Called on the serialized neural worker. No network or storage permission required.
+    static float[] generate(Context c,int id,String text,float speed)throws IOException{
+        try{install(c,pct->{});}catch(Exception e){throw new IOException("Could not prepare Qwen",e);}
+        if(!loaded){System.loadLibrary("director");loaded=true;}
+        String style=speed<.95f?"Speak slowly.":speed>1.05f?"Speak briskly.":"";
+        float[] raw=render(target(c).getPath(),text,QwenVoices.speaker(id),style,
+            QwenVoices.language(id),text.hashCode()&0x7fffffff);
+        if(raw==null||raw.length==0)throw new IOException("Qwen synthesis failed");
+        return raw;
+    }
+}

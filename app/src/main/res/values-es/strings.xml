@@ -359,4 +359,5 @@
     <string name="sound_info">"Los sonidos opcionales siguen el texto y se descargan cuando se necesitan. El texto permanece en el dispositivo."</string>
     <string name="sound_note">"Sin una escena reconocida no hay sonido de fondo. Los audiolibros exportados solo incluyen la voz."</string>
     <string name="included">"Incluido en la aplicación"</string>
+    <string name="qwen_local">"Sin conexión · reserva 1,8 GB para el primer uso"</string>
 </resources>

@@ -37,3 +37,8 @@ Supertonic 3 by Supertone Inc., OpenRAIL-M model license; shared EN/ES int8 mode
 Pocket Spanish: Kyutai Pocket TTS (CC BY 4.0), Duf-1 ONNX export revision d92afeb, native Spanish model. https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx . Includes the exporter-provided Lola reference from Common Voice (CC0). No personal voice cloning interface. Runtime sherpa-onnx 2.0.1. Older Supertonic voices remain selectable, including for character dialogue. New Lola narrator does not use artificial pitch contours.
 
 Compact edition: the redundant full-precision Spanish Supertonic pack is no longer bundled. Supertonic English and Spanish cast share the verified int8 model. The independent Pocket Spanish model and Lola reference are unchanged. No automatic deletion of previously installed voice files or saved recordings.
+
+Qwen3-TTS-12Hz-1.7B-CustomVoice by the Qwen team (Apache License 2.0).
+https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+Q5_K GGUF conversion by sakasegawa. Local synthesis with speech.cpp and ggml (MIT).
+See studio/Qwen-LICENSE.txt, studio/Qwen-NOTICE.txt and studio-licenses.txt in this APK.

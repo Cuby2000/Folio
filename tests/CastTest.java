@@ -61,6 +61,16 @@ public class CastTest {
         List<List<Cast.Part>> whisper=plan(Arrays.asList("Esteban susurró: «Ven conmigo.»"),"es");
         check(whisper.get(0).get(1).context.contains("susurró"));
         check(whisper.get(0).get(1).text.equals("Ven conmigo."));
+        for(String language:Arrays.asList("en","es","de","fr","it","pt","ru","zh","ja","ko")){
+            int id=QwenVoices.preferred(language);
+            check(VoicePolicy.models(language).contains(id));
+            check(VoicePolicy.language(id).equals(language));
+            check(VoicePolicy.select(language,true,id,QwenVoices::is)==id);
+            List<Integer> voices=VoicePolicy.pool(id,QwenVoices::is);
+            check(voices.get(0)==id&&voices.stream().map(QwenVoices::speaker).distinct().count()==9);
+            check(VoicePolicy.optional(language,id,QwenVoices::is)==-1);
+        }
+        check(QwenVoices.preferred("ro")==-1);
         System.out.println("Cast checks passed");
     }
 }

@@ -8,6 +8,7 @@ import java.util.function.IntPredicate;
 final class VoicePolicy {
     static String language(int id){
         if(id<0)return "";
+        if(QwenVoices.is(id))return QwenVoices.language(id);
         if(id<100)return NaturalVoices.language(id);
         if(id<104)return id==103?"ro":"es";
         if(id==230)return "es";
@@ -16,6 +17,7 @@ final class VoicePolicy {
         return pack==null?"":pack.locale.getLanguage();
     }
     private static int quality(int id){
+        if(QwenVoices.is(id))return 1; // large CPU model, prefer explicit selection
         if(id>=200&&id<=230)return 5; // native Pocket Spanish, Supertonic EN/ES
         if(id<100)return 4; // curated multilingual Kokoro speakers
         if(id<104)return 2;
@@ -31,9 +33,12 @@ final class VoicePolicy {
         if(lang.equals("es")){result.add(100);result.add(102);}
         if(lang.equals("ro"))result.add(103);
         for(Catalog c:Catalog.packs.values())if(c.locale.getLanguage().equals(lang))result.add(c.base);
+        int qwen=QwenVoices.preferred(lang);
+        if(qwen>=0)result.add(qwen);
         return result;
     }
     private static List<Integer> voices(int id){
+        if(QwenVoices.is(id))return QwenVoices.voices(id);
         List<Integer> ids=new ArrayList<>();
         if(id<100){
             for(int v:NaturalVoices.IDS)if(language(v).equals(language(id)))ids.add(v);

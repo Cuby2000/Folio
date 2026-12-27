@@ -4,6 +4,12 @@
 
 On a 64-bit ARM phone running Android 8 or later, open the APK in Downloads. **Choose Update and keep your current installation.** Versions 1.0 through 1.9 use the same signing certificate and app ID. Allow about 300 MB for the app and unpacked English model, plus the installer, your library and optional downloads. This is a self-signed build.
 
+## Qwen3-TTS in Folio 2.1
+
+Open **Voice → Narrator** and select a Qwen3-TTS speaker. The ARM64 installer includes the 1.57 GB Q5_K CustomVoice model and its local runtime. The first use verifies and unpacks the weights into private storage. Keep another 1.8 GB free after installation. No model download or account is needed. Synthesis runs on the CPU and may take longer than playback on some devices.
+
+Nine Qwen voices are available for English, Spanish, German, French, Italian, Portuguese, Russian, Chinese, Japanese and Korean books. For an English or Spanish example, use **Tools → Settings → Test character voices → Try another model**. Selecting a model there leaves the book’s voice choice unchanged.
+
 ## Optional contextual background sound (source update)
 
 Open **Tools → Playback → Background sounds and music**. Contextual ambience and classical music are independently disabled by default; neither downloads or plays unless enabled while narration is playing. Two separate volume controls keep background layers below the spoken voice. Folio recognizes English and Spanish setting and mood cues in the current and five preceding sentences. If no matching cue remains, the corresponding layer fades to silence. It stops on pause, audio-focus loss, and playback end. The setting applies across books.
@@ -140,7 +146,9 @@ Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text 
 
 ## Build
 
-Run `python3 tools/voices.py` first with Python 3 and curl installed. This downloads and verifies the pinned speech runtime and model archive, retains the full Kokoro speaker table and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
+For Qwen, install CMake, Ninja and the Android NDK. Set `ANDROID_NDK_HOME` to the NDK directory. Run `python3 tools/studio.py` to build the ARM64 speech.cpp runtime and `python3 tools/bundle_qwen.py` to verify and prepare the model. After packaging, run `python3 tools/bundle_qwen.py --check-apk path/to/Folio.apk` to verify the native library, notices and uncompressed model chunks.
+
+Run `python3 tools/voices.py` with Python 3 and curl installed. This downloads and verifies the pinned speech runtime and model archive, retains the full Kokoro speaker table and prepares the compressed Android assets. See [voice credits](app/src/main/assets/Voice-Credits.txt) for component licenses and upstream sources.
 
 Use Android Studio with JDK 17, Android SDK 35 and Gradle 8.9. Open the Folio directory and sync, or run `gradle :app:assembleDebug` from this directory with Gradle installed. The project has no wrapper or signing keys. Use the separate preview build for testing. Never uninstall a data-bearing installation to resolve a signing conflict. For an in-place update, sign the release APK with the original Folio signing key.
 

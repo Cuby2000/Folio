@@ -6,6 +6,8 @@ on:
       - '.github/workflows/folio-preview.yml'
       - 'app/**'
       - 'tools/voices.py'
+      - 'tools/studio.py'
+      - 'tools/bundle_qwen.py'
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -44,7 +46,7 @@ jobs:
       - name: Run character attribution unit tests
         run: |
           mkdir -p /tmp/folio-cast
-          javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/{Cast,VoicePolicy,NaturalVoices,Catalog,Recording,Passages}.java tests/CastTest.java
+          javac -encoding UTF-8 -d /tmp/folio-cast app/src/main/java/app/folio/{Cast,VoicePolicy,QwenVoices,NaturalVoices,Catalog,Recording,Passages}.java tests/CastTest.java
           java -cp /tmp/folio-cast app.folio.CastTest
       - name: Test Spanish prosody and audio finishing
         run: |
@@ -71,6 +73,10 @@ jobs:
           mkdir -p /tmp/folio-sound
           javac -encoding UTF-8 -d /tmp/folio-sound app/src/main/java/app/folio/SoundScenes.java tests/SoundScenesTest.java
           java -cp /tmp/folio-sound app.folio.SoundScenesTest
+      - name: Build offline Qwen runtime and verify model
+        run: |
+          python3 tools/studio.py
+          python3 tools/bundle_qwen.py
       - name: Prepare verified offline speech assets
         run: python3 tools/voices.py
       - uses: actions/setup-python@v5
@@ -93,7 +99,9 @@ jobs:
           if unzip -l "$APK" | grep -F "assets/speech/supertonic3-es-studio.zip"; then
             echo "Redundant Spanish FP32 pack must not be bundled"; exit 1
           fi
-          echo "Compact APK bytes: $(stat -c%s "$APK")"
+          python3 tools/bundle_qwen.py --check-apk "$APK"
+          test "$(stat -c%s "$APK")" -lt 2147483648
+          echo "APK bytes: $(stat -c%s "$APK")"
           unzip -l "$APK" | grep -F "assets/speech/pocket-es.zip"
           cp "$APK" Folio-Character-Preview.apk
       - uses: actions/upload-artifact@v4
@@ -105,4 +113,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="character-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Combined Reader Preview" --notes "Chapter navigation, Spanish expressive voices, character demo, and optional contextual music and ambience. Includes the existing reader features on main. Separate preview application ID; install alongside original Folio, with separate storage."
+          gh release create "$TAG" Folio-Character-Preview.apk Lola-Spanish-Sample.wav --target "$GITHUB_SHA" --prerelease --title "Folio Combined Reader Preview" --notes "Bundled offline Qwen3-TTS voices, chapter navigation, character detection, and optional contextual music and ambience. Includes the existing reader features on main. Separate preview application ID; install alongside original Folio, with separate storage."

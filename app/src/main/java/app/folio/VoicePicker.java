@@ -112,6 +112,13 @@ final class VoicePicker extends FolioScreen {
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
         if(!phone){
             String bookLanguage=n.language(n.id);
+            int qwen=QwenVoices.preferred(n.bookLang());
+            if(qwen>=0){
+                for(int id:QwenVoices.voices(qwen)){
+                    String detail=Ui.language(n.bookLang())+" · "+Ui.s(R.string.qwen_local);
+                    if(matches(Neural.name(id)+" "+detail))row(Neural.name(id),detail,id,null);
+                }
+            }
             if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · Pocket TTS",230,null);
             for(int pass=0;pass<2;pass++){
                 String lang=(pass==0&&"es".equals(bookLanguage)||pass==1&&!"es".equals(bookLanguage))?"es":"en";
@@ -191,7 +198,7 @@ final class VoicePicker extends FolioScreen {
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
         TextView heading=r.label(name,17,INK,true);words.addView(heading);
-        String source=id==230||PremiumVoice.is(id)?Ui.s(R.string.included):pack==null?"GitHub":"Hugging Face";
+        String source=QwenVoices.is(id)||id==230||PremiumVoice.is(id)?Ui.s(R.string.included):pack==null?"GitHub":"Hugging Face";
         words.addView(r.label(detail,13,MUTED,false));
         if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
         TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
@@ -205,7 +212,7 @@ final class VoicePicker extends FolioScreen {
             }
         });
         if(v==null)line.setOnLongClickListener(b->{
-            String url=id==230?"https://kyutai-labs.github.io/pocket-tts/":PremiumVoice.is(id)?"https://k2-fsa.github.io/sherpa/onnx/tts/supertonic.html":pack==null?"https://github.com/Cuby2000/Folio#speech-and-privacy":pack.source()+"/tree/main";
+            String url=QwenVoices.is(id)?"https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice":id==230?"https://kyutai-labs.github.io/pocket-tts/":PremiumVoice.is(id)?"https://k2-fsa.github.io/sherpa/onnx/tts/supertonic.html":pack==null?"https://github.com/Cuby2000/Folio#speech-and-privacy":pack.source()+"/tree/main";
             try{r.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
             catch(ActivityNotFoundException e){n.message(Ui.s(R.string.ui_no_browser_available));}
             return true;
@@ -259,8 +266,9 @@ final class VoicePicker extends FolioScreen {
     private void preview(Icons icon,int id,Voice voice){
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;icon.type="Pause";icon.invalidate();icon.setContentDescription(Ui.s(R.string.ui_stop_preview));
-        if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
+        if(QwenVoices.is(id) || id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
             String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
+            if(QwenVoices.is(id)&&passage.length()>100)passage=passage.substring(0,100);
             if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
             n.neural.speak(null,0,false,passage,null,id,n.speed,()->{},this::stop,
                 ()->{stop();n.message(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
