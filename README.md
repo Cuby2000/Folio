@@ -118,7 +118,9 @@ Tap a sentence to start there. The arrows move by sentence, the slider seeks thr
 
 ## Speech and privacy
 
-Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. In **Downloaded**, tap a collection to change speakers, play to preview the current sentence and **Use** to confirm. The original twelve voices also have short samples available before download.
+Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. Tap **Play** to hear a prerecorded sample in the voice library or character picker. Hold **Play** to preview live speech with your settings. **Use** confirms a voice. The editable character test continues to read the entered text.
+
+The preview APK includes 90 Qwen recordings (nine voices in each of ten languages), 20 Supertonic recordings, Lola, 49 Kokoro samples and four original Piper samples. These work offline before model preparation. Additional Piper voices may need an initial sample download. Phone voices use Android's installed engine. Folio caches generated previews for reuse.
 
 Folio 1.5 adds 111 [Piper packs on Hugging Face](https://huggingface.co/csukuangfj/models?search=vits-piper) with 1,687 speaker selections across 36 languages. These are model slots, including styles and speakers within shared datasets. Quality, pronunciation and speaker distinctness vary. Try LibriTTS for US English, VCTK for UK English or search for Spain to find the additional Spanish narrators. Hold a row to see the source files. Check the individual model’s terms before sharing recordings. [Catalog.java](app/src/main/java/app/folio/Catalog.java) records model names, sizes, speaker counts and hashes. The APK includes pronunciation data and phoneme tables for these packs. Model weights download only when requested.
 
