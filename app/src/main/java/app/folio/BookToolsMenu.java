@@ -38,6 +38,7 @@ final class BookToolsMenu {
         if(category==0){
             TextView subtitle=r.label(r.n.title,14,muted,false);subtitle.setMaxLines(2);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);r.pad(subtitle,4,3);panel.addView(subtitle,-1,-2);
             section(t("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"));
+            if(OriginalPdf.available(r,source?book:r.n.archive.book))row("Article",t("Original PDF","PDF original","PDF original","PDF original"),null,r::originalPdf);
             if(!r.n.chapters.isEmpty())row("Book",t("Chapters / sections","Capítulos / secciones","Capitole / secțiuni","Chapitres / sections"),null,r::sections);
             row("Search",t("Search this book","Buscar en el libro","Caută în carte","Rechercher dans le livre"),null,tools::find);
             row("Bookmark",t("Bookmarks","Marcadores","Semne de carte","Signets"),null,tools::bookmarks);
@@ -66,7 +67,6 @@ final class BookToolsMenu {
             if(source)row("Book",t("Reading layout","Diseño de lectura","Aspect lectură","Mise en page"),r.layoutName(),r::readingLayout);
             row("Text",t("Text and paper","Texto y papel","Text și hârtie","Texte et papier"),null,r::appearance);
             row("Focus",t("Focus reading","Lectura enfocada","Lectură concentrată","Lecture concentrée"),null,r::focusReading);
-            if(OriginalPdf.available(r,source?book:r.n.archive.book))row("Article",t("Original PDF","PDF original","PDF original","PDF original"),null,r::originalPdf);
             row("Reading tools",t("Reading preferences","Preferencias de lectura","Preferințe de lectură","Préférences de lecture"),null,tools::show);
         }else if(category==3){
             row("Note",t("Notes and highlights","Notas y resaltados","Notițe și evidențieri","Notes et surlignages"),null,()->r.notes.open(Notebook.LIST));

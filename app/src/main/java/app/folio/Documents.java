@@ -25,18 +25,24 @@ import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
     static final int MAX=4000000;
-    static final long MAX_PDF_BYTES=1L<<30, MAX_OTHER_BYTES=100L<<20;
+    static final long MAX_OTHER_BYTES=100L<<20;
+    private static final long RESERVE=32_000_000L;
 
     static void checkSize(long size,boolean pdf) throws IOException {
-        if(size>(pdf?MAX_PDF_BYTES:MAX_OTHER_BYTES))throw new IOException(pdf?
-            Reader.tr("Maximum PDF size is 1 GB.","El tamaño máximo del PDF es de 1 GB.","Dimensiunea maximă a PDF-ului este 1 GB.","Taille maximale du PDF de 1 Go."):
-            Ui.s(R.string.ui_maximum_file_size_is_100_mb));
+        if(!pdf&&size>MAX_OTHER_BYTES)throw new IOException(Ui.s(R.string.ui_maximum_file_size_is_100_mb));
     }
 
-    // Use the same streaming limit even when a provider omits or understates the size.
+    static boolean fits(long bytes,long free){
+        return free>=RESERVE&&bytes<=free-RESERVE;
+    }
+
     static boolean copyImport(InputStream in,OutputStream out,long size,boolean pdf,String name,Progress progress) throws IOException {
+        return copyImport(in,out,size,pdf,name,progress,()->Long.MAX_VALUE);
+    }
+    static boolean copyImport(InputStream in,OutputStream out,long size,boolean pdf,String name,Progress progress,
+                              java.util.function.LongSupplier free) throws IOException {
         if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
-        byte[] buffer=new byte[65536];
+        byte[] buffer=new byte[256*1024];
         int head=0;
         while(head<1024){
             int n=in.read(buffer,head,1024-head);
@@ -45,14 +51,20 @@ final class Documents {
         }
         pdf|=new String(buffer,0,head,StandardCharsets.ISO_8859_1).contains("%PDF-");
         checkSize(size,pdf);
+        long available=free.getAsLong();
+        if(!fits(Math.max(head,size),available))throw new IOException("Not enough free storage");
         out.write(buffer,0,head);
-        long total=head,last=0;
+        long total=head,last=0,checked=0;
         for(int n;(n=in.read(buffer))!=-1;){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(total-checked>=8L*1024*1024){
+                available=free.getAsLong();checked=total;
+            }
+            if(!fits(total-checked+n,available))throw new IOException("Not enough free storage");
             total+=n;
             checkSize(total,pdf);
             out.write(buffer,0,n);
-            if(total-last>=1024*1024){
+            if(total-last>=4L*1024*1024){
                 last=total;
                 progress.update(name,0,"Reading file · "+(total/1048576)+" MB",total,size);
             }
@@ -117,19 +129,27 @@ final class Documents {
         progress.update(name,0,"Reading document…",0,fileSize);
         String ext=name.toLowerCase(Locale.ROOT),mime=null;
         try{mime=cr.getType(uri);}catch(RuntimeException ignored){}
-        checkSize(fileSize,true);
-        if(fileSize>0&&c.getCacheDir().getUsableSpace()<fileSize+32000000L)throw new IOException("Not enough free storage");
+        if(!fits(fileSize,c.getFilesDir().getUsableSpace()))throw new IOException("Not enough free storage");
         boolean isPdf;
         File tmp=File.createTempFile("import",null,c.getCacheDir());
         try {
             try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
-                isPdf=copyImport(in,out,fileSize,ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime),name,progress);
+                isPdf=copyImport(in,out,fileSize,ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime),name,progress,tmp::getUsableSpace);
             }
             progress.update(name,1,"Extracting readable text…",0,0);
             Map<String,Integer> headings=new LinkedHashMap<>();
             String s;
             if(isPdf){
-                s=pdf(c,tmp,name,progress,headings);
+                try{s=pdf(c,tmp,name,progress,headings);}
+                catch(PdfLimitException large){
+                    // Never discard the original because the in-memory narration is full.
+                    String note=Reader.tr("Narration limit reached. Open Original PDF in Tools for the remaining pages.",
+                        "Límite de narración alcanzado. Abre PDF original en Herramientas para ver el resto.",
+                        "Limita de lectură a fost atinsă. Deschide PDF original din Instrumente pentru restul paginilor.",
+                        "Limite de lecture atteinte. Ouvrez PDF original dans Outils pour les pages suivantes.");
+                    s=large.prefix+"\n\n"+note;
+                    Ui.notifyUser(note);
+                }
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
                 try(ZipFile z=new ZipFile(tmp)){
                     if(ext.endsWith(".epub")) s=epub(z,headings);
@@ -166,7 +186,12 @@ final class Documents {
             ImportArt.extract(c,tmp,id,ext);
             if(isPdf){
                 try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
-                catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
+                catch(IOException error){
+                    // This import is incomplete. Only roll back the newly generated UUID.
+                    c.getSharedPreferences("books",0).edit().remove(id).apply();
+                    c.deleteFile(id);c.deleteFile("outline-"+id);c.deleteFile("cover-"+id+".jpg");
+                    throw new IOException("Could not save original PDF",error);
+                }
             }
             return id;
         } finally { tmp.delete(); }
@@ -201,7 +226,6 @@ final class Documents {
         }
     }
     static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings) throws Exception {
-        checkSize(file.length(),true);
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
@@ -220,7 +244,10 @@ final class Documents {
                     text=PdfPages.read(doc,name,progress,ocr);
                 }
                 if(!text.trim().isEmpty())return text;
-                first=new IOException(scanImages?Reader.tr("No readable text found, including in images.",
+                if(headings!=null&&doc.getNumberOfPages()>0){
+                    // Try the native extractor before falling back to viewing scanned pages.
+                    first=new NoPdfText();
+                }else first=new IOException(scanImages?Reader.tr("No readable text found, including in images.",
                     "No se encontró texto legible, ni en las imágenes.","Nu s-a găsit text lizibil nici în imagini.",
                     "Aucun texte lisible trouvé, même dans les images."):
                     Reader.tr("No readable text. Enable Read text in PDF images in + Add and try again.",
@@ -241,9 +268,11 @@ final class Documents {
                 throw new IOException("Android PDF engine found no readable text");
             }catch(PdfLimitException | InterruptedIOException limit){throw limit;}
             catch(Exception | LinkageError e){
+                if(first instanceof NoPdfText)return originalOnly();
                 throw new IOException("PDF import failed: "+describe(first)+"; recovery: "+describe(e),e);
             }
         }
+        if(first instanceof NoPdfText)return originalOnly();
         throw new IOException("PDF import failed: "+describe(first),first);
     }
     static String pdfBoxText(PDDocument doc) throws IOException {return pdfBoxText(doc,"PDF",SILENT);}
@@ -258,12 +287,25 @@ final class Documents {
         stripper.setEndPage(page);
         return stripper.getText(doc);
     }
+    private static class NoPdfText extends IOException {}
+    private static String originalOnly(){
+        return Reader.tr("Open Original PDF in Tools to view these pages and select text. To narrate a scan, enable Read text in PDF images before importing.",
+            "Abre PDF original en Herramientas para ver páginas y seleccionar texto. Para narrar, activa Leer texto de imágenes en PDF antes de importar.",
+            "Deschide PDF original din Instrumente pentru a selecta text. Pentru lectură, activează recunoașterea textului înainte de import.",
+            "Ouvrez PDF original dans Outils pour sélectionner du texte. Pour la lecture, activez la reconnaissance de texte avant l’import.");
+    }
     static class PdfLimitException extends IOException {
-        PdfLimitException(){super(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));}
+        final String prefix;
+        PdfLimitException(StringBuilder text){
+            super(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));
+            int end=Math.min(text.length(),MAX-512);
+            if(end>0&&Character.isHighSurrogate(text.charAt(end-1)))end--;
+            prefix=normalizePdf(text.substring(0,end));
+        }
     }
     static void appendPdfPage(StringBuilder result,String page) throws IOException {
         if(page==null || page.trim().isEmpty())return;
-        if((long)result.length()+page.length()+2>MAX)throw new PdfLimitException();
+        if((long)result.length()+page.length()+2>MAX)throw new PdfLimitException(result);
         result.append(page).append("\n\n");
     }
     static String normalizePdf(String text){
@@ -286,7 +328,7 @@ final class Documents {
                         for(PdfPageTextContent block:page.getTextContents()){
                             String value=block.getText();
                             if(value==null || value.isEmpty())continue;
-                            if((long)result.length()+text.length()+value.length()+3>MAX)throw new PdfLimitException();
+                            if((long)result.length()+text.length()+value.length()+3>MAX)throw new PdfLimitException(result);
                             if(text.length()>0)text.append('\n');
                             text.append(value);
                         }

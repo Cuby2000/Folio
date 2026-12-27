@@ -1,6 +1,7 @@
 package app.folio;
 
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.*;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
@@ -40,13 +41,102 @@ public class PdfImportTest {
         return written[0];
     }
 
+    // A real PDF with its page content and xref beyond 32-bit offsets. Sparse
+    // storage keeps this fixture small. No multi-gigabyte allocation or download.
+    @Test public void largePdfOffsets() throws Exception {
+        File file=File.createTempFile("large-offset",".pdf");
+        try{
+            try(RandomAccessFile out=new RandomAccessFile(file,"rw")){
+                out.writeBytes("%PDF-1.4\n");
+                long[] offsets=new long[6];
+                String[] objects={
+                    "<< /Type /Catalog /Pages 2 0 R >>",
+                    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+                };
+                for(int i=1;i<=4;i++){
+                    offsets[i]=out.getFilePointer();
+                    out.writeBytes(i+" 0 obj\n"+objects[i-1]+"\nendobj\n");
+                }
+                out.seek((1L<<32)+1024);
+                offsets[5]=out.getFilePointer();
+                String stream="BT /F1 14 Tf 50 700 Td (Large PDF) Tj ET\n";
+                out.writeBytes("5 0 obj\n<< /Length "+stream.length()+" >>\nstream\n"+stream+"endstream\nendobj\n");
+                long xref=out.getFilePointer();
+                out.writeBytes("xref\n0 6\n0000000000 65535 f \n");
+                for(int i=1;i<=5;i++)out.writeBytes(String.format(Locale.ROOT,"%010d 00000 n \n",offsets[i]));
+                out.writeBytes("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+            }
+            assertEquals("Large PDF",Documents.pdf(RuntimeEnvironment.getApplication(),file).trim());
+        }finally{file.delete();}
+    }
+
     @Test public void limits() throws Exception {
         long gb=1073741824L;
         assertEquals(gb,copy(gb,true));
-        assertThrows(IOException.class,()->copy(gb+1,true));
-        assertThrows(IOException.class,()->Documents.checkSize(gb+1,true));
+        assertEquals(5*gb+1,copy(5*gb+1,true));
+        Documents.checkSize(Long.MAX_VALUE,true);
+        assertFalse(Documents.fits(Long.MAX_VALUE,Long.MAX_VALUE));
+        assertTrue(Documents.fits(5*gb,6*gb));
+        assertFalse(Documents.fits(5*gb,5*gb));
         assertEquals(104857600L,copy(104857600L,false));
         assertThrows(IOException.class,()->copy(104857601L,false));
+    }
+
+    @Test public void unknownLengthStopsBeforeExhaustingStorage(){
+        InputStream source=new InputStream(){
+            public int read(){return 0;}
+            public int read(byte[] b,int off,int length){return length;}
+        };
+        long[] written={0};
+        OutputStream sink=new OutputStream(){
+            public void write(int b){throw new AssertionError();}
+            public void write(byte[] b,int off,int count){written[0]+=count;}
+        };
+        assertThrows(IOException.class,()->Documents.copyImport(source,sink,-1,true,"scan",Documents.SILENT,
+            ()->written[0]==0?100_000_000L:32_000_000L));
+        assertTrue(written[0]>=8*1024*1024&&written[0]<9*1024*1024);
+    }
+
+    @Test public void tapMapsFromLetterboxedPageToOcrBox(){
+        PdfSelection image=new PdfSelection(RuntimeEnvironment.getApplication());
+        Bitmap bitmap=Bitmap.createBitmap(400,400,Bitmap.Config.ARGB_8888);
+        bitmap.setDensity(Bitmap.DENSITY_NONE);
+        image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        image.setImageBitmap(bitmap);
+        image.layout(0,0,200,300);
+        image.setWords(Collections.singletonList(new PdfSelection.Word(new Rect(80,80,120,120),"Label",1)));
+        // Half scale, 50 pixels of top padding. Bitmap center (100,100) is (50,100).
+        for(int action:new int[]{android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP}){
+            android.view.MotionEvent event=android.view.MotionEvent.obtain(0,1,action,50,100,0);
+            assertTrue(image.onTouchEvent(event));event.recycle();
+        }
+        assertEquals("Label",image.selectedText());
+        image.setWords(Collections.emptyList());
+        assertFalse(image.selected());
+        assertEquals("",image.allText());
+    }
+
+    @Test public void selectWordsInEitherDirection(){
+        List<PdfSelection.Word> words=Arrays.asList(
+            new PdfSelection.Word(new Rect(10,10,40,30),"One",1),
+            new PdfSelection.Word(new Rect(46,10,80,30),"two",1),
+            new PdfSelection.Word(new Rect(10,50,60,70),"Three",2));
+        assertEquals(1,PdfSelection.nearest(words,50,20));
+        assertEquals(-1,PdfSelection.nearest(words,800,800));
+        assertEquals("One two\nThree",PdfSelection.range(words,2,0));
+        assertEquals("two",PdfSelection.range(words,1,1));
+        assertEquals("",PdfSelection.range(words,-1,-1));
+        assertEquals("two\nThree",PdfSelection.range(words,1,2));
+    }
+
+    @Test public void preserveNarrationPrefixWhenFull() throws Exception {
+        StringBuilder text=new StringBuilder("First page");
+        char[] huge=new char[Documents.MAX];Arrays.fill(huge,'a');
+        Documents.PdfLimitException full=assertThrows(Documents.PdfLimitException.class,
+            ()->Documents.appendPdfPage(text,new String(huge)));
+        assertEquals("First page",full.prefix);
     }
 
     private void page(PDDocument doc,String text,boolean image) throws IOException {

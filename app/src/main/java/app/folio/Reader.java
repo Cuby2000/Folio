@@ -1525,10 +1525,10 @@ public class Reader extends Activity {
         scan.setChecked(Ui.prefs().getBoolean(PdfOcr.KEY,false));
         scan.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(PdfOcr.KEY,on).apply());
         panel.addView(scan,-1,-2);
-        String detail=tr("PDFs up to 1 GB. Offline OCR adds text from images and scanned pages to new imports. This may take longer.",
-            "PDF de hasta 1 GB. El OCR sin conexión añade texto de imágenes y páginas escaneadas a las nuevas importaciones. Puede tardar más.",
-            "PDF-uri de până la 1 GB. OCR offline adaugă textul din imagini și pagini scanate la importurile noi. Poate dura mai mult.",
-            "PDF jusqu’à 1 Go. La reconnaissance hors ligne ajoute le texte des images et des pages numérisées aux nouveaux imports. Cela peut prendre plus de temps.");
+        String detail=tr("PDF size depends on free storage. Offline OCR adds text from images and scanned pages to new imports. This may take longer.",
+            "El tamaño del PDF depende del espacio libre. El OCR sin conexión añade texto de imágenes y páginas escaneadas a las nuevas importaciones. Puede tardar más.",
+            "Dimensiunea PDF depinde de spațiul liber. OCR offline adaugă textul din imagini și pagini scanate la importurile noi. Poate dura mai mult.",
+            "La taille du PDF dépend de l’espace libre. La reconnaissance hors ligne ajoute le texte des images et des pages numérisées aux nouveaux imports. Cela peut prendre plus de temps.");
         panel.addView(label(detail,13,MUTED,false),-1,-2);
         return panel;
     }
