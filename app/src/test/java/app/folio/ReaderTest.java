@@ -50,6 +50,36 @@ public class ReaderTest {
     private Intent launch(){
         return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
     }
+    @Test public void outlinePreferenceIsPerBook(){
+        reader.n=service;
+        String raw="Unit I\n\nChapter 1\n\n1.1 Subtopic\n\nChapter 2";
+        service.lines=Passages.split(raw);
+        service.chapters=Chapters.scan(raw,service.lines);
+        ChapterBrowser browser=new ChapterBrowser(reader,service.chapters);
+        browser.show();
+        CheckBox tree=(CheckBox)find(browser.getWindow().getDecorView(),"Outline");
+        assertTrue(tree.isChecked());
+        tree.performClick();browser.dismiss();
+        assertFalse(service.prefs.getBoolean("chapterTree."+service.id,true));
+        ChapterBrowser again=new ChapterBrowser(reader,service.chapters);
+        again.show();
+        assertFalse(((CheckBox)find(again.getWindow().getDecorView(),"Outline")).isChecked());
+        again.dismiss();
+        service.id="second-book";
+        ChapterBrowser second=new ChapterBrowser(reader,service.chapters);
+        second.show();
+        assertTrue(((CheckBox)find(second.getWindow().getDecorView(),"Outline")).isChecked());
+        second.dismiss();
+    }
+    @Test public void importedHeadingsKeepTheirText(){
+        String html="<h1>Planets</h1><p>Our solar system.</p><h2>Red planet</h2><p>Mars.</p>";
+        Map<String,Integer> hints=new HashMap<>();
+        String text=Documents.html(html,hints);
+        assertEquals(Documents.html(html),text);
+        List<Chapters.Entry> entries=Chapters.scan(text,Passages.split(text),hints);
+        assertEquals(2,entries.size());
+        assertTrue(entries.get(0).level<entries.get(1).level);
+    }
     @Test public void firstLaunchAsksOnce(){
         reader.onNewIntent(launch());
         assertTrue(reader.setupScreen.isShowing());

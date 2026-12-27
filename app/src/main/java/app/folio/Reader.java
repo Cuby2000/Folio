@@ -369,13 +369,7 @@ public class Reader extends Activity {
                 .setMessage(es?"No se detectaron encabezados claros en este documento. Puedes buscar un título en Ajustes.":"No clear chapter headings were detected in this document. You can search for a title in Settings.")
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
         }
-        String[] labels=new String[entries.size()];
-        int currentChapter=-1;
-        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title;if(e.position<=n.pos)currentChapter=i;}
-        if(currentChapter>=0)labels[currentChapter]+="\n"+(es?"Capítulo actual":"Current chapter");
-        final String book=n.id;
-        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setSingleChoiceItems(labels,currentChapter,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}})
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        new ChapterBrowser(this,entries).show();
     }
     void tools(){
         if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
@@ -1147,7 +1141,7 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle(Ui.t("Recently removed books")).setItems(labels,(d,i)->{
             String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
                 if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
-                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");deleteFile("outline-"+key);trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }

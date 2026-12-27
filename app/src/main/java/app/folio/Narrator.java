@@ -435,12 +435,12 @@ public class Narrator extends Service {
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
                 boolean sourceMatches=rec==null||new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
-                if(rec==null){parts.addAll(all);index.addAll(Chapters.scan(text,all));}
+                if(rec==null){parts.addAll(all);index.addAll(Chapters.scan(text,all,Documents.headings(this,source)));}
                 else{
                     boolean match=sourceMatches;
-                    if(match)for(Chapters.Entry chapter:Chapters.scan(text,all)){
+                    if(match)for(Chapters.Entry chapter:Chapters.scan(text,all,Documents.headings(this,source))){
                         int at=Arrays.binarySearch(saved,chapter.position);
-                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title));
+                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title,chapter.level));
                     }
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }

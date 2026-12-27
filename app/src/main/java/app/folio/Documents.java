@@ -12,6 +12,8 @@ import android.graphics.pdf.PdfRenderer;
 import android.graphics.pdf.content.PdfPageTextContent;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 import java.io.*;
@@ -124,12 +126,13 @@ final class Documents {
                 isPdf=copyImport(in,out,fileSize,ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime),name,progress);
             }
             progress.update(name,1,"Extracting readable text…",0,0);
+            Map<String,Integer> headings=new LinkedHashMap<>();
             String s;
             if(isPdf){
-                s=pdf(c,tmp,name,progress);
+                s=pdf(c,tmp,name,progress,headings);
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
                 try(ZipFile z=new ZipFile(tmp)){
-                    if(ext.endsWith(".epub")) s=epub(z);
+                    if(ext.endsWith(".epub")) s=epub(z,headings);
                     else {
                         boolean word=ext.endsWith(".docx");
                         XmlPullParser p=xml(z,word?"word/document.xml":"content.xml");
@@ -148,10 +151,17 @@ final class Documents {
                 }
             } else {
                 s=read(new FileInputStream(tmp),MAX*4);
-                if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s);
+                if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s,headings);
             }
             progress.update(name,2,"Saving text to your library…",0,0);
             String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            if(!headings.isEmpty()){
+                try(DataOutputStream data=new DataOutputStream(c.openFileOutput("outline-"+id,0))){
+                    for(Map.Entry<String,Integer> e:headings.entrySet()){
+                        data.writeByte(e.getValue());data.writeUTF(e.getKey());
+                    }
+                }catch(IOException ignored){c.deleteFile("outline-"+id);}
+            }
             progress.update(name,2,"Preparing book cover…",0,0);
             ImportArt.extract(c,tmp,id,ext);
             if(isPdf){
@@ -177,6 +187,20 @@ final class Documents {
     }
     static String pdf(Context c,File file) throws Exception {return pdf(c,file,"PDF",SILENT);}
     static String pdf(Context c,File file,String name,Progress progress) throws Exception {
+        return pdf(c,file,name,progress,null);
+    }
+    // Match bookmark titles to the extracted text, never assume a PDF page number
+    // is a sentence number. Malformed or cyclic bookmark trees are optional.
+    static void bookmarks(PDOutlineNode node,int level,Map<String,Integer> headings,Set<Object> seen){
+        if(node==null||level>6)return;
+        for(PDOutlineItem item=node.getFirstChild();item!=null;item=item.getNextSibling()){
+            if(seen.size()>=10000||!seen.add(item.getCOSObject()))return;
+            String title=item.getTitle();
+            if(title!=null&&title.length()<=170)headings.put(title.trim(),level);
+            bookmarks(item,level+1,headings,seen);
+        }
+    }
+    static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings) throws Exception {
         checkSize(file.length(),true);
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
@@ -186,6 +210,10 @@ final class Documents {
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
                 throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
+            if(headings!=null){
+                try{bookmarks(doc.getDocumentCatalog().getDocumentOutline(),1,headings,new HashSet<>());}
+                catch(RuntimeException ignored){headings.clear();}
+            }
             try{
                 String text;
                 try(PdfOcr ocr=scanImages?new PdfOcr(file):null){
@@ -270,6 +298,26 @@ final class Documents {
             return normalizePdf(result.toString());
         }
     }
+    static Map<String,Integer> headings(Context c,String id){
+        Map<String,Integer> levels=new HashMap<>();
+        try(DataInputStream data=new DataInputStream(c.openFileInput("outline-"+id))){
+            for(int depth;(depth=data.read())!=-1;)levels.put(data.readUTF(),depth);
+        }catch(IOException ignored){levels.clear();}
+        return levels;
+    }
+    static String html(String s,Map<String,Integer> headings){
+        // Preserve the existing Android text extraction and sentence offsets.
+        if(headings!=null&&s.length()<=MAX){
+            org.jsoup.nodes.Document doc=org.jsoup.Jsoup.parse(s);
+            doc.select("nav,script,style").remove();
+            for(org.jsoup.nodes.Element h:doc.select("h1,h2,h3,h4,h5,h6")){
+                if(headings.size()>=10000)break;
+                String title=h.text();
+                if(!title.isEmpty()&&title.length()<=170)headings.put(title,h.tagName().charAt(1)-'0');
+            }
+        }
+        return html(s);
+    }
     static String html(String s){
         return Html.fromHtml(s.replaceAll("(?is)<(head|script|style)\\b.*?</\\1>",""),0).toString();
     }
@@ -278,7 +326,8 @@ final class Documents {
         p.setInput(new StringReader(read(z.getInputStream(z.getEntry(path)),MAX*4)));
         return p;
     }
-    static String epub(ZipFile z) throws Exception {
+    static String epub(ZipFile z) throws Exception {return epub(z,null);}
+    static String epub(ZipFile z,Map<String,Integer> headings) throws Exception {
         XmlPullParser p=xml(z,"META-INF/container.xml");
         String path=null;
         while(p.next()!=1) if("rootfile".equals(p.getName()) && p.getEventType()==2){
@@ -295,7 +344,7 @@ final class Documents {
                 String file=new File(new File(path).getParent(),Uri.decode(href)).toPath().normalize().toString();
                 String chapter=read(z.getInputStream(z.getEntry(file)),remaining);
                 remaining-=chapter.length();
-                s.append(html(chapter)).append("\n\n");
+                s.append(html(chapter,headings)).append("\n\n");
             }
         }
         return s.toString();

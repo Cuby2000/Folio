@@ -116,6 +116,12 @@ Start playback before leaving Folio. A media playback service keeps reading when
 
 Tap a sentence to start there. The arrows move by sentence, the slider seeks through the document and speed ranges from 0.6× to 2×. Resume starts at the beginning of the saved sentence.
 
+## Chapter navigation
+
+Open **Chapters** to see the current section and jump to another heading. In books with nested headings, **Outline** groups chapters under books or units and sections under chapters. Use **+** and **−** to open and close a branch. Tap its title to read from there. Search also finds headings inside closed branches. Turn off **Outline** for a flat list. Folio remembers this choice separately for each book.
+
+The on-device index uses the existing text and sentence positions. It recognizes common Bible book names and chapter/verse references, numbered textbook sections such as 2.3.1, and Markdown headings. New EPUB and HTML file imports also use heading tags. New PDF file imports use bookmark titles when they match lines in the extracted text. Older imports still get text-based detection when reopened. Results depend on the headings and line breaks preserved during extraction. Navigation never rewrites the text or reorders playback.
+
 ## Speech and privacy
 
 Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. Tap **Play** to hear a prerecorded sample in the voice library or character picker. Hold **Play** to preview live speech with your settings. **Use** confirms a voice. The editable character test continues to read the entered text.
