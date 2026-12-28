@@ -11,6 +11,7 @@ final class Chapters {
         Entry(int position,String title){this.position=position;this.title=title;}
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
+    private static final Pattern CAP=Pattern.compile("(?iu)^c\\s*a\\s*p\\s*\\.?\\s+([0-9]{1,3}|[ivxlcdm](?:\\s*[ivxlcdm]){0,9})\\s*[.]?$");
     private static final Pattern NUMBER=Pattern.compile("^\\s*(\\d{1,3})[.)]?\\s+(\\p{Lu}[^\\n]{3,150})$");
     private static final Pattern FRONT=Pattern.compile("(?iu)^(?:introduction|introducci[oó]n|prologue|pr[oó]logo|preface|prefacio|epilogue|ep[ií]logo|conclusion|conclusi[oó]n|afterword|acknowledgments|agradecimientos)(?:\\s*[:—–-]\\s*.*)?$");
     private static final Pattern CONTENTS=Pattern.compile("(?iu)^(?:table of contents|contents|contenido|[ií]ndice|sommaire|cuprins)\\s*$");
@@ -21,7 +22,7 @@ final class Chapters {
     private static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
     static boolean heading(String s){
         if(s.length()<2||s.length()>170||SOURCE.matcher(s).matches())return false;
-        if(EXPLICIT.matcher(s).matches()||FRONT.matcher(s).matches())return true;
+        if(EXPLICIT.matcher(s).matches()||CAP.matcher(s).matches()||FRONT.matcher(s).matches())return true;
         Matcher number=NUMBER.matcher(s);
         if(!number.matches())return false;
         String title=number.group(2);
@@ -58,7 +59,7 @@ final class Chapters {
     }
     static List<Entry> scan(String raw,List<String> passages){
         if(passages.isEmpty())return Collections.emptyList();
-        List<Entry> candidates=new ArrayList<>();
+        List<Entry> candidates=new ArrayList<>(),capChapters=new ArrayList<>();
         int offset=0,toc=-1,back=-1;
         for(String block:raw.replace("\r","").split("\\n\\s*\\n")){
             List<String> parts=Passages.split(block);
@@ -68,7 +69,7 @@ final class Chapters {
             String[] rows=block.split("\\n");
             for(int j=0;j<rows.length;j++){
                 String line=tidy(rows[j]);
-                if(j>0&&!EXPLICIT.matcher(line).matches()&&!FRONT.matcher(line).matches()&&!CONTENTS.matcher(line).matches()&&!BACK.matcher(line).matches()&&!heading(tidy(rows[j-1])))continue;
+                if(j>0&&!EXPLICIT.matcher(line).matches()&&!CAP.matcher(line).matches()&&!FRONT.matcher(line).matches()&&!CONTENTS.matcher(line).matches()&&!BACK.matcher(line).matches()&&!heading(tidy(rows[j-1])))continue;
                 if(line.matches("\\d{1,3}[.)]?")&&j+1<rows.length)line+=" "+tidy(rows[j+1]);
                 boolean contents=CONTENTS.matcher(line).matches(),end=BACK.matcher(line).matches();
                 if(!contents&&!end&&!heading(line))continue;
@@ -79,7 +80,7 @@ final class Chapters {
                         int index=offset+k;
                         if(contents&&toc<0&&index<Math.max(80,passages.size()/5))toc=index;
                         else if(end&&back<0&&(index>passages.size()/2||line.matches("(?iu)(bibliography|works cited|bibliograf[ií]a|references|referencias)[:.]?")&&!candidates.isEmpty()))back=index;
-                        else if(!contents&&!end)add(candidates,line,index,passages);
+                        else if(!contents&&!end){add(candidates,line,index,passages);if(CAP.matcher(line).matches())add(capChapters,line,index,passages);}
                         next=k;break;
                     }
                 }
@@ -88,6 +89,18 @@ final class Chapters {
             offset+=parts.size();
         }
         if(offset!=passages.size())return Collections.emptyList();
+        // Explicit CAP headings provide stronger evidence than numbered verses.
+        // Preserve repeated chapter numbers after a different chapter, as books restart.
+        if(capChapters.size()>=2){
+            List<Entry> result=new ArrayList<>();
+            String previous="";
+            for(Entry e:capChapters){
+                Matcher m=CAP.matcher(e.title);m.matches();
+                String current=norm(m.group(1)).replace(" ","");
+                if(!current.equals(previous)){result.add(e);previous=current;}
+            }
+            if(result.size()>=2)return Collections.unmodifiableList(result);
+        }
         candidates.sort(Comparator.comparingInt(e->e.position));
         final int cutoff=back;
         if(cutoff>=0)candidates.removeIf(e->e.position>=cutoff);

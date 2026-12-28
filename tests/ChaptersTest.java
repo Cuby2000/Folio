@@ -42,6 +42,11 @@ public final class ChaptersTest {
         gap+="1 First title\n\nFirst chapter prose.\n\n3 Third title\n\nThird chapter prose.";
         List<Chapters.Entry> gaps=Chapters.scan(gap,Passages.split(gap));
         check(gaps.size()==2&&gaps.get(1).title.equals("3 Third title"),"missing chapter must not hide later verified chapters");
+        String bible="C A P XIX\n\nA sentence.\n\nCAP XX\n\n20 Verse text without punctuation\n\nCAP XXI\n\nMore text.\n\nCAP I\n\nAnother book.";
+        List<String> bibleParts=Passages.split(bible);
+        List<Chapters.Entry> bibleChapters=Chapters.scan(bible,bibleParts);
+        check(bibleChapters.size()==4,"Roman chapters and restarted book");
+        check(bibleParts.get(bibleChapters.get(1).position).equals("CAP XX"),"chapter target");
         System.out.println("Chapter navigation tests passed");
     }
 }
