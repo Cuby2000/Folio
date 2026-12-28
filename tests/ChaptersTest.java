@@ -47,6 +47,17 @@ public final class ChaptersTest {
         List<Chapters.Entry> bibleChapters=Chapters.scan(bible,bibleParts);
         check(bibleChapters.size()==4,"Roman chapters and restarted book");
         check(bibleParts.get(bibleChapters.get(1).position).equals("CAP XX"),"chapter target");
+        String columns="A paragraph mentions CAP XIX.\nLeft column ends here.    C A P X I X\nThe next verse.\n\n"
+            +"parte a cortului, de cătră mnare. Și zăvorul 30\n\n"
+            +"parte a lui Navuthe Israilteanul. Și fu deca 22\n\n"
+            +"parte a rîului Eghipetului, și albinei, carea\n\n"
+            +"20 Verse text without punctuation\n\nCAP.\tXX\n\n"
+            +"C A P X X I    A verse in the other column.";
+        List<String> columnParts=Passages.split(columns);
+        List<Chapters.Entry> columnChapters=Chapters.scan(columns,columnParts);
+        check(columnChapters.size()==3,"two-column headings replace verse fragments");
+        check(columnChapters.get(0).position>0&&columnChapters.get(0).title.equals("C A P X I X"),"jump to heading after earlier mention");
+        check(columnChapters.get(1).title.equals("CAP. XX"),"abbreviation across sentence boundary");
         System.out.println("Chapter navigation tests passed");
     }
 }

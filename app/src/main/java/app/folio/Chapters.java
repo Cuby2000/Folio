@@ -12,6 +12,8 @@ final class Chapters {
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
     private static final Pattern CAP=Pattern.compile("(?iu)^c\\s*a\\s*p\\s*\\.?\\s+([0-9]{1,3}|[ivxlcdm](?:\\s*[ivxlcdm]){0,9})\\s*[.]?$");
+    private static final Pattern COLUMN_GAP=Pattern.compile("[ \\u00a0]{2,}|\\t+");
+    private static final Pattern ROMAN=Pattern.compile("m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})");
     private static final Pattern NUMBER=Pattern.compile("^\\s*(\\d{1,3})[.)]?\\s+(\\p{Lu}[^\\n]{3,150})$");
     private static final Pattern FRONT=Pattern.compile("(?iu)^(?:introduction|introducci[oó]n|prologue|pr[oó]logo|preface|prefacio|epilogue|ep[ií]logo|conclusion|conclusi[oó]n|afterword|acknowledgments|agradecimientos)(?:\\s*[:—–-]\\s*.*)?$");
     private static final Pattern CONTENTS=Pattern.compile("(?iu)^(?:table of contents|contents|contenido|[ií]ndice|sommaire|cuprins)\\s*$");
@@ -22,7 +24,7 @@ final class Chapters {
     private static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
     static boolean heading(String s){
         if(s.length()<2||s.length()>170||SOURCE.matcher(s).matches())return false;
-        if(EXPLICIT.matcher(s).matches()||CAP.matcher(s).matches()||FRONT.matcher(s).matches())return true;
+        if(EXPLICIT.matcher(s).matches()||!capNumber(s).isEmpty()||FRONT.matcher(s).matches())return true;
         Matcher number=NUMBER.matcher(s);
         if(!number.matches())return false;
         String title=number.group(2);
@@ -57,6 +59,40 @@ final class Chapters {
         }
         found.add(new Entry(index,title));
     }
+    private static String capNumber(String title){
+        Matcher match=CAP.matcher(title);
+        if(!match.matches())return "";
+        String number=norm(match.group(1)).replace(" ","");
+        return number.matches("[0-9]+")||ROMAN.matcher(number).matches()?number:"";
+    }
+    private static void collectCapHeadings(String block,List<String> parts,int offset,List<Entry> found){
+        String flattened=tidy(block);
+        int passage=0,end=0,rowStart=0;
+        for(String row:block.split("\\n")){
+            String line=tidy(row);
+            if(line.isEmpty())continue;
+            // OCR can preserve a wide gap between a heading and the other column.
+            // Check complete column fragments, never an arbitrary phrase in prose.
+            String[] fragments=capNumber(line).isEmpty()?COLUMN_GAP.split(row.trim()):new String[]{line};
+            int searchFrom=0;
+            for(String fragment:fragments){
+                String title=tidy(fragment);
+                if(title.isEmpty())continue;
+                int start=line.indexOf(title,searchFrom);
+                if(start<0)break;
+                searchFrom=start+title.length();
+                if(capNumber(title).isEmpty())continue;
+                while(end<=rowStart+start&&passage<parts.size()){
+                    String part=parts.get(passage++);
+                    int at=flattened.indexOf(part,end);
+                    if(at<0)return;
+                    end=at+part.length();
+                }
+                if(end>rowStart+start)found.add(new Entry(offset+passage-1,title));
+            }
+            rowStart+=line.length()+1;
+        }
+    }
     static List<Entry> scan(String raw,List<String> passages){
         if(passages.isEmpty())return Collections.emptyList();
         List<Entry> candidates=new ArrayList<>(),capChapters=new ArrayList<>();
@@ -65,6 +101,7 @@ final class Chapters {
             List<String> parts=Passages.split(block);
             if(parts.isEmpty())continue;
             if(offset+parts.size()>passages.size())return Collections.emptyList();
+            collectCapHeadings(block,parts,offset,capChapters);
             int next=0;
             String[] rows=block.split("\\n");
             for(int j=0;j<rows.length;j++){
@@ -80,7 +117,7 @@ final class Chapters {
                         int index=offset+k;
                         if(contents&&toc<0&&index<Math.max(80,passages.size()/5))toc=index;
                         else if(end&&back<0&&(index>passages.size()/2||line.matches("(?iu)(bibliography|works cited|bibliograf[ií]a|references|referencias)[:.]?")&&!candidates.isEmpty()))back=index;
-                        else if(!contents&&!end){add(candidates,line,index,passages);if(CAP.matcher(line).matches())add(capChapters,line,index,passages);}
+                        else if(!contents&&!end)add(candidates,line,index,passages);
                         next=k;break;
                     }
                 }
@@ -91,15 +128,22 @@ final class Chapters {
         if(offset!=passages.size())return Collections.emptyList();
         // Explicit CAP headings provide stronger evidence than numbered verses.
         // Preserve repeated chapter numbers after a different chapter, as books restart.
-        if(capChapters.size()>=2){
+        if(!capChapters.isEmpty()){
             List<Entry> result=new ArrayList<>();
             String previous="";
             for(Entry e:capChapters){
-                Matcher m=CAP.matcher(e.title);m.matches();
-                String current=norm(m.group(1)).replace(" ","");
-                if(!current.equals(previous)){result.add(e);previous=current;}
+                if(back>=0&&e.position>=back)break;
+                String current=capNumber(e.title);
+                if(!current.equals(previous)&&(result.isEmpty()||result.get(result.size()-1).position!=e.position)){
+                    result.add(e);
+                    previous=current;
+                }
             }
             if(result.size()>=2)return Collections.unmodifiableList(result);
+            if(!result.isEmpty()){
+                candidates.removeIf(e->CAP.matcher(e.title).matches());
+                candidates.addAll(result);
+            }
         }
         candidates.sort(Comparator.comparingInt(e->e.position));
         final int cutoff=back;
@@ -175,7 +219,7 @@ final class Chapters {
                 String title=norm(e.title);
                 boolean front=title.matches("^(introduction|introduccion|prologue|prologo|preface|prefacio)( .*|$)");
                 boolean end=title.matches("^(epilogue|epilogo|conclusion|afterword|acknowledgments|agradecimientos)( .*|$)");
-                if((front&&e.position<first||end&&e.position>last||EXPLICIT.matcher(e.title).matches())&&seenFront.add(key(e.title)))clean.add(e);
+                if((front&&e.position<first||end&&e.position>last||EXPLICIT.matcher(e.title).matches()||!capNumber(e.title).isEmpty())&&seenFront.add(key(e.title)))clean.add(e);
             }
             clean.sort(Comparator.comparingInt(e->e.position));
             return Collections.unmodifiableList(clean);
