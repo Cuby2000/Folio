@@ -83,7 +83,7 @@ if __name__ == '__main__':
         model=args.model_dir
         if model is None:
             archive=ROOT/'build/speech/kok.tar.bz2'
-            assert hashlib.sha256(archive.read_bytes()).hexdigest()=='986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7'
+            assert hashlib.sha256(archive.read_bytes()).hexdigest()=='72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653'
             target=ROOT/'build/speech/kokoro-preview'
             target.mkdir(exist_ok=True)
             with tarfile.open(archive,'r:bz2') as tar: tar.extractall(target,filter='data')
