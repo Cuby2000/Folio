@@ -6,7 +6,7 @@ import static app.folio.Reader.tr;
 
 final class Languages {
     // Established Wiktionary editions. The corresponding live service determines actual coverage.
-    static final String DICTIONARIES="en es fr de ro ar it pt ru zh ja ko nl pl uk el tr he fa hi bn ur id ms vi th sv no da fi cs sk hu bg sr hr sl lt lv et ca eu gl af sw ta te ml mr gu kn ne si my km lo ka hy az kk uz mn be mk sq is ga cy eo la sa tl ku simple";
+    static final String DICTIONARIES="en es fr de ro ar it pt ru zh ja ko nl pl uk el tr he fa hi bn ur id ms vi th sv no da fi cs sk hu bg sr hr sl lt lv lb et ca eu gl af sw ta te ml mr gu kn ne si my km lo ka hy az kk uz mn be mk sq is ga cy eo la sa tl ku simple";
     static List<String> dictionaryCodes(){return ordered(Arrays.asList(DICTIONARIES.split(" ")),Ui.preferred().getLanguage());}
     static List<String> translations(){return ordered(com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages(),Ui.preferred().getLanguage());}
     static List<String> ordered(Collection<String> codes,String preferred){

@@ -58,11 +58,25 @@ final class Recording {
     int[] indices(){
         String[] names=dir.list();
         if(names==null)return new int[0];
-        return Arrays.stream(names).filter(s->s.endsWith(".pcm")).mapToInt(s->Integer.parseInt(s.substring(0,s.length()-4))).sorted().toArray();
+        return Arrays.stream(names).mapToInt(this::partIndex).filter(this::hasPart).sorted().toArray();
+    }
+    private int partIndex(String name){
+        if(!name.endsWith(".pcm"))return -1;
+        try{
+            int index=Integer.parseInt(name.substring(0,name.length()-4));
+            return name.equals(index+".pcm")?index:-1;
+        }catch(NumberFormatException e){return -1;}
+    }
+    // Cheap structural validation; a decoder still verifies compressed audio at playback.
+    boolean hasPart(int index){
+        if(index<0||index>=total)return false;
+        File file=part(index);long size=file.length();
+        if(!file.isFile()||size==0)return false;
+        try{return compressedFrames(file)>=0||size%2==0;}catch(IOException e){return false;}
     }
     long bytes(int[] order){
         long size=0;
-        for(int i:order)size+=part(i).length();
+        for(int i:order)if(hasPart(i))size+=part(i).length();
         return size;
     }
     void init(int rate)throws IOException{
@@ -84,18 +98,31 @@ final class Recording {
     // All filesystem changes are serialized, including deletion during synthesis.
     private static final Object MUTEX=new Object();
     static volatile long epoch;
-    void save(int index,Clip clip,long ticket)throws IOException{
+    void save(int index,Clip clip,long ticket)throws IOException{save(index,clip,ticket,true);}
+    // Live playback never waits for slow encoding. A bounded worker optimizes
+    // raw audio after it is durably saved; the full generation job also optimizes
+    // anything left over if the device is busy or the app stops.
+    private static final java.util.concurrent.ThreadPoolExecutor compression=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),
+        task->{Thread thread=new Thread(task,"Folio audio compression");thread.setDaemon(true);return thread;},
+        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    void saveLive(int index,Clip clip,long ticket)throws IOException{
+        save(index,clip,ticket,false);
+        if(codec!=null)compression.execute(()->{try{optimize(index,ticket);}catch(IOException|RuntimeException|LinkageError ignored){}});
+    }
+    private void save(int index,Clip clip,long ticket,boolean compress)throws IOException{
         File temp;
         synchronized(MUTEX){
-            if(ticket!=epoch || part(index).exists())return;
+            if(ticket!=epoch)return;
             if(index<0 || index>=total || clip.pcm.length==0)throw new IOException("Invalid audio");
+            if(hasPart(index))return;
             init(clip.rate);
             if(dir.getUsableSpace()<32L*1024*1024+clip.pcm.length*2L)throw new IOException("Storage low");
             temp=File.createTempFile("writing-", ".tmp", dir);
         }
         try{
             // MediaCodec may be slow. Don't hold the playback/read lock during encoding.
-            if(!(isQwen()&&codec!=null&&codec.encode(temp,clip))){
+            if(!compress||!tryEncode(temp,clip)){
                 try(FileOutputStream out=new FileOutputStream(temp)){
                     ByteBuffer buffer=ByteBuffer.allocate(32768).order(ByteOrder.LITTLE_ENDIAN);
                     for(int i=0;i<clip.pcm.length;i+=16384){
@@ -106,26 +133,42 @@ final class Recording {
                 }
             }
             synchronized(MUTEX){
-                if(ticket==epoch&&!part(index).exists())Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE);
+                if(ticket==epoch&&!hasPart(index)){
+                    // Only replace invalid segments after the replacement has finished writing.
+                    Files.deleteIfExists(timings(index).toPath());
+                    Files.move(temp.toPath(),part(index).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }
             }
         }finally{temp.delete();}
     }
+    // All engines use the same compatible compressed format. If the device encoder
+    // is unavailable or fails, write PCM instead of losing the completed sentence.
+    static boolean tryEncode(File temp,Clip clip){
+        Codec encoder=codec;
+        if(encoder==null)return false;
+        try{return encoder.encode(temp,clip);}
+        catch(IOException|RuntimeException|LinkageError e){return false;}
+    }
     int compressedFrames(File file)throws IOException{
-        if(file.length()<12)return -1;
+        long size=file.length();
+        if(size<4)return -1;
         try(DataInputStream in=new DataInputStream(new FileInputStream(file))){
             if(in.readInt()!=MAGIC)return -1;
-            int count=in.readInt();if(count<=0||count>24000*600)throw new IOException("Invalid compressed audio");return count;
+            if(size<12)throw new IOException("Incomplete compressed audio");
+            int count=in.readInt();if(count<=0||count>24000*600)throw new IOException("Invalid compressed audio");
+            if(in.readInt()!=0x4f676753)throw new IOException("Invalid Ogg header");
+            return count;
         }
     }
-    long pcmBytes(int index)throws IOException{File file=part(index);int frames=compressedFrames(file);return frames<0?file.length():2L*frames;}
+    long pcmBytes(int index)throws IOException{if(!hasPart(index))return 0;File file=part(index);int frames=compressedFrames(file);return frames<0?file.length():2L*frames;}
     File timings(int index){return new File(dir,index+".words");}
     void saveWords(int index,WordTiming[] words,long ticket)throws IOException{
         if(words.length==0)return;
-        synchronized(MUTEX){if(ticket==epoch&&part(index).isFile())WordTiming.write(timings(index),words);}
+        synchronized(MUTEX){if(ticket==epoch&&hasPart(index))WordTiming.write(timings(index),words);}
     }
     Clip read(int index)throws IOException{
         synchronized(MUTEX){
-            File file=part(index);if(!file.isFile())return null;
+            File file=part(index);if(!hasPart(index))return null;
             if(hz==0)hz=new Recording(dir).hz;
             int frames=compressedFrames(file);
             if(frames>=0){if(codec==null)throw new IOException("Compressed audio decoder unavailable");Clip clip=codec.decode(file,hz,frames);clip.words=WordTiming.read(timings(index));return clip;}
@@ -138,14 +181,16 @@ final class Recording {
     void optimize(int index,long ticket)throws IOException{
         File file=part(index),temp;Clip clip;
         synchronized(MUTEX){
-            if(codec==null||ticket!=epoch||!file.isFile()||compressedFrames(file)>=0)return;
+            if(codec==null||ticket!=epoch||!hasPart(index)||compressedFrames(file)>=0)return;
             clip=read(index);temp=File.createTempFile("compress-", ".tmp", dir);
         }
         try{
-            if(codec.encode(temp,clip)&&temp.length()<file.length()){
-                Clip check=codec.decode(temp,clip.rate,clip.pcm.length);
+            if(tryEncode(temp,clip)&&temp.length()<file.length()){
+                Clip check;
+                try{check=codec.decode(temp,clip.rate,clip.pcm.length);}
+                catch(IOException|RuntimeException|LinkageError e){return;}
                 synchronized(MUTEX){
-                    if(check.pcm.length==clip.pcm.length&&ticket==epoch&&file.isFile()&&compressedFrames(file)<0)
+                    if(check.pcm.length==clip.pcm.length&&ticket==epoch&&hasPart(index)&&compressedFrames(file)<0)
                         Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
                 }
             }

@@ -2,7 +2,6 @@ package app.folio;
 
 import android.app.Dialog;
 import android.content.*;
-import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 
 import android.media.*;
@@ -12,6 +11,8 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.io.*;
+import java.net.URL;
 import static app.folio.Reader.*;
 
 final class VoicePicker extends FolioScreen {
@@ -20,6 +21,12 @@ final class VoicePicker extends FolioScreen {
     private final boolean resume;
     private boolean phone;
     private boolean installedOnly;
+    private boolean lastKokoroReady, qwenPreparing;
+    private String qwenLanguage;
+    private String modelFilter="all",languageFilter="";
+    private TextView modelButton,languageButton;
+    private static final String[] MODELS={"all","qwen","kokoro","supertonic","pocket","piper"};
+    private static final String[] MODEL_NAMES={"All models","Qwen","Kokoro","Supertonic","Pocket TTS","Piper"};
     private int downloading=-1,percent;private boolean deleting;
     private TextView installed;
 
@@ -29,8 +36,9 @@ final class VoicePicker extends FolioScreen {
     private Icons active;
     private ActivityPulse previewPulse;
     private TextView previewStatus;
-    private int previewSerial;
+    private volatile int previewSerial;
     private boolean previewLoading;
+    private boolean playingCachedSample;
     private long previewBegan;
     private String previewEstimateKey;
 
@@ -42,13 +50,14 @@ final class VoicePicker extends FolioScreen {
     private final Map<View,String> options=new LinkedHashMap<>();
 
     private boolean global;
-    void searchFor(String query){installedOnly=false;tab(false);search.setText(query);}
+    void searchFor(String query){installedOnly=false;modelFilter="all";languageFilter="";tab(false);search.setText(query);}
     VoicePicker(Reader r,Narrator n,boolean global){this(r,n);this.global=global;}
     VoicePicker(Reader r,Narrator n){
         super(r);
         this.r=r;this.n=n;
         resume=n.playing;
         selected=n.speaker;device=n.voice;
+        qwenLanguage=Director.supports(n.studioLanguage())?n.studioLanguage():"en";
         selection=selected<0?Ui.s(R.string.ui_phone_voice):Neural.name(selected);
     }
     protected void onCreate(Bundle saved){
@@ -77,33 +86,12 @@ final class VoicePicker extends FolioScreen {
         for(TextView t:new TextView[]{natural,installed,system}){
             r.pad(t,2,10);r.flex(tabs,t);
         }
-        description=r.label("",14,MUTED,false);r.pad(description,4,12);root.addView(description,-1,-2);
-        TextView smoothing=r.chip("",()->{});
-        Runnable updateSmoothing=()->smoothing.setText("Spanish voice smoothing · "+VoiceSmooth.label(n.prefs.getInt("spanish.smoothing",0)));
-        updateSmoothing.run();
-        smoothing.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish voice smoothing")
-                .setSingleChoiceItems(new String[]{"Off — original sound","Light — slight softness","Balanced — reduce metallic edges","Strong — warmer, may sound less crisp"},
-                    VoiceSmooth.clamp(n.prefs.getInt("spanish.smoothing",0)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.smoothing",which).apply();
-                        updateSmoothing.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(smoothing,8,10);root.addView(smoothing,-1,-2);
-        TextView expression=r.chip("",()->{});
-        Runnable updateExpression=()->expression.setText("Spanish expression · "+VoiceExpression.label(n.prefs.getInt("spanish.expression",0)));
-        updateExpression.run();
-        expression.setOnClickListener(v->{
-            stop();
-            new FolioSheet.Builder(r).setTitle("Spanish expression")
-                .setSingleChoiceItems(new String[]{"Off — model's original delivery","Gentle — subtle audiobook contour","Expressive — warmer, more varied delivery"},
-                    VoiceExpression.clamp(n.prefs.getInt("spanish.expression",0)),(dialog,which)->{
-                        n.prefs.edit().putInt("spanish.expression",which).apply();
-                        updateExpression.run();dialog.dismiss();
-                    }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
-        });
-        r.pad(expression,8,10);root.addView(expression,-1,-2);
+        description=r.label("",14,MUTED,false);r.pad(description,4,7);root.addView(description,-1,-2);
+        VoiceSoundControls.add(r,n,root,this::stop,()->{});
+        LinearLayout filterBar=r.box(false);root.addView(filterBar,-1,-2);
+        modelButton=r.chip("",this::chooseModel);r.flex(filterBar,modelButton);filterBar.addView(new Space(r),r.dp(6),1);
+        languageButton=r.chip("",this::chooseLanguage);r.flex(filterBar,languageButton);
+        r.pad(modelButton,4,7);r.pad(languageButton,4,7);
 
         search=new EditText(r);search.setHint(Ui.s(R.string.ui_search_language_region_or_voice));search.setTextSize(15);
         search.setTypeface(r.regular);search.setSingleLine();search.setTextColor(INK);search.setHintTextColor(MUTED);
@@ -136,9 +124,9 @@ final class VoicePicker extends FolioScreen {
             boolean on=t==(phone?system:installedOnly?installed:natural);
             t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
         }
-        description.setText(phone?Ui.s(R.string.ui_offline_voices_from_your_android_spe):
-            installedOnly?Ui.s(R.string.ui_tap_play_to_preview_tap_a_collection):
-            Ui.s(R.string.ui_tap_to_download_hold_a_collection_fo));
+        description.setText(phone?"Browse installed device voices by language.":installedOnly?"Models and voices ready offline.":"Choose a model or language, or search by voice name.");
+        modelButton.setVisibility(phone?View.GONE:View.VISIBLE);
+        if(!languageFilter.isEmpty()&&!languages().contains(languageFilter))languageFilter="";
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
         list();
     }
@@ -147,86 +135,225 @@ final class VoicePicker extends FolioScreen {
         return value.toLowerCase(Locale.ROOT).contains(q);
     }
     private boolean local(int id){return VoicePacks.installed(r.getNoBackupFilesDir(),id);}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused&&rows!=null&&search!=null&&!phone&&active==null&&local(3)!=lastKokoroReady){
+            int y=scroll.getScrollY();list();scroll.post(()->scroll.scrollTo(0,y));
+        }
+    }
+    private boolean model(String key){return modelFilter.equals("all")||modelFilter.equals(key);}
+    private boolean language(String code){return languageFilter.isEmpty()||languageFilter.equals(code);}
+    private String languageName(String code){return Locale.forLanguageTag(code).getDisplayLanguage(Ui.locale());}
+    private String modelName(){for(int i=0;i<MODELS.length;i++)if(MODELS[i].equals(modelFilter))return MODEL_NAMES[i];return "All models";}
+    private void heading(String title){TextView h=r.label(title,16,GlassUI.accent(),true);r.pad(h,4,12);rows.addView(h,-1,-2);}
+    private SortedSet<String> languages(){
+        SortedSet<String> codes=new TreeSet<>(Comparator.comparing((String c)->languageName(c),String.CASE_INSENSITIVE_ORDER).thenComparing(c->c));
+        if(phone){for(Voice v:n.voices)codes.add(v.getLocale().getLanguage());}
+        else{
+            if(model("qwen")&&(!installedOnly||Studio.installed(r)))codes.addAll(Arrays.asList(Director.LANGUAGES));
+            if(model("supertonic")){for(int id=200;id<220;id++)if(!installedOnly||local(id))codes.add(PremiumVoice.lang(id));}
+            if(model("kokoro"))for(int id:NaturalVoices.IDS)if(!installedOnly||local(id))codes.add(NaturalVoices.language(id));
+            if(model("pocket")&&(!installedOnly||local(230)))codes.add("es");
+            if(model("piper")){
+                for(int id:new int[]{101,100,102,103})if(!installedOnly||local(id))codes.add(id==103?"ro":"es");
+                for(Catalog pack:Catalog.packs.values())if(!installedOnly||local(pack.base))codes.add(pack.locale.getLanguage());
+            }
+        }
+        codes.remove("");return codes;
+    }
+    private void chooseModel(){
+        stop();String[] labels=MODEL_NAMES.clone();
+        new FolioSheet.Builder(r).setTitle("Voice model").setItems(labels,(d,i)->{modelFilter=MODELS[i];if(!languageFilter.isEmpty()&&!languages().contains(languageFilter))languageFilter="";list();}).show();
+    }
+    private void chooseLanguage(){
+        stop();ArrayList<String> codes=new ArrayList<>();codes.add("");codes.addAll(languages());
+        String[] names=new String[codes.size()];names[0]="All languages";
+        for(int i=1;i<codes.size();i++){String code=codes.get(i);Locale loc=Locale.forLanguageTag(code);String name=languageName(code),nativeName=loc.getDisplayLanguage(loc);names[i]=name+(name.equalsIgnoreCase(nativeName)?"":" · "+nativeName);}
+        new FolioSheet.Builder(r).setTitle("Voice language").setItems(names,(d,i)->{languageFilter=codes.get(i);if(Director.supports(languageFilter))qwenLanguage=languageFilter;list();}).show();
+    }
+    private void category(String key,String detail,String icon,boolean available){
+        if(!available)return;
+        int index=Arrays.asList(MODELS).indexOf(key);
+        LinearLayout card=r.box(false);card.setGravity(Gravity.CENTER_VERTICAL);GlassUI.raised(r,card,17);r.pad(card,12,12);
+        Icons glyph=new Icons(r,icon,GlassUI.accent());glyph.setFocusable(false);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(glyph,r.dp(32),r.dp(32));card.addView(new Space(r),r.dp(10),1);
+        LinearLayout words=r.box(true);r.flex(card,words);words.addView(r.label(MODEL_NAMES[index],18,INK,true));words.addView(r.label(detail,13,MUTED,false));
+        TextView arrow=r.label("›",26,MUTED,false);card.addView(arrow);
+        card.setOnClickListener(v->{stop();modelFilter=key;list();});card.setContentDescription(MODEL_NAMES[index]+", "+detail);rows.addView(card,-1,-2);rows.addView(new Space(r),1,r.dp(7));
+    }
+    private boolean overview(){
+        if(phone||!modelFilter.equals("all")||!search.getText().toString().trim().isEmpty()||!languageFilter.isEmpty())return false;
+        heading("Voice models");
+        category("qwen","9 voices · 10 languages · "+(Studio.installed(r)?"Ready offline":"Expressive narration"),"Person",!installedOnly||Studio.installed(r));
+        category("kokoro",NaturalVoices.IDS.length+" voices · 7 languages · "+(local(3)?"Ready offline":"Shared model"),"Saved audio",!installedOnly||local(3));
+        category("supertonic","20 voices · English and Spanish","Voice",!installedOnly||local(200)||local(210));
+        category("pocket","Lola · Spanish","Person",!installedOnly||local(230));
+        int collections=0;for(Catalog pack:Catalog.packs.values())if(!installedOnly||local(pack.base))collections++;
+        for(int id:new int[]{101,100,102,103})if(!installedOnly||local(id))collections++;
+        category("piper",collections+" voice collections · many languages","Book",collections>0);
+        return true;
+    }
     private void list(){
+        lastKokoroReady=local(3);
         options.clear();rows.removeAllViews();scroll.scrollTo(0,0);
+        modelButton.setText(modelName()+" ▾");languageButton.setText((languageFilter.isEmpty()?"All languages":languageName(languageFilter))+" ▾");
+        if(overview()){paint();return;}
         if(!phone){
-            if(!global&&n.archive==null&&matches("Ultra Natural Voices Qwen premium narrator characters "+Director.languageList())&&(!installedOnly||Studio.installed(r)||Studio.bundled(r)))ultraSection();
-            rows.addView(r.label(Ui.t("Standard offline voices"),16,MUTED,true),-1,-2);
-            String bookLanguage=n.language(n.id);
-            if(matches("Lola Spanish Español Pocket TTS native natural"))row("Lola · Pocket Spanish","Español · new native Spanish model · included",230,null);
-            for(int pass=0;pass<2;pass++){
-                String lang=(pass==0&&"es".equals(bookLanguage)||pass==1&&!"es".equals(bookLanguage))?"es":"en";
-                for(int j=0;j<10;j++){
-                    int id=("es".equals(lang)?210:200)+j;
-                    String region="es".equals(lang)?"Español · Spanish":"English";
-                    if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium"))row(PremiumVoice.name(id),region+(PremiumVoice.studio(id)?" · Supertonic Compact · included":" · Supertonic 3 · included"),id,null);
+            boolean qwenShown=false;
+            if(model("qwen")&&(languageFilter.isEmpty()||Director.supports(languageFilter))){
+                if(!languageFilter.isEmpty())qwenLanguage=languageFilter;
+                qwenShown=qwenVoicesSection();
+            }
+            if(model("kokoro"))kokoroSection();
+            if(model("supertonic")){
+                boolean heading=false;String bookLanguage=n.language(n.id);
+                for(int pass=0;pass<2;pass++){
+                    String lang=(pass==0&&"es".equals(bookLanguage)||pass==1&&!"es".equals(bookLanguage))?"es":"en";
+                    if(!language(lang))continue;
+                    boolean group=false;
+                    for(int j=0;j<10;j++){
+                        int id=("es".equals(lang)?210:200)+j;String region="es".equals(lang)?"Español · Spanish":"English";
+                        if(matches(PremiumVoice.name(id)+" "+region+" Supertonic premium")&&(!installedOnly||local(id))){
+                            if(!heading){heading("Supertonic");heading=true;}
+                            if(!group){heading(languageName(lang));group=true;}
+                            row(PremiumVoice.name(id),region+" · Included",id,null);
+                        }
+                    }
                 }
             }
-            ArrayList<Integer> featured=new ArrayList<>();
-            for(int id:NaturalVoices.IDS)featured.add(id);
-            String language=n.language(n.id);
-            featured.sort(Comparator.comparingInt(id->NaturalVoices.language(id).equals(language)?0:1));
-            for(int id:featured){
-                Locale locale=Locale.forLanguageTag(NaturalVoices.locale(id));
-                String region=locale.getDisplayName(Ui.locale());
-                if(matches(Neural.name(id)+" "+region+" "+locale.getDisplayName(locale)+" "+locale.toLanguageTag()+" Kokoro") && (!installedOnly || local(id)))
-                    row(Neural.name(id),region+" · Kokoro neural",id,null);
+            if(model("pocket")&&language("es")&&matches("Lola Spanish Español Pocket TTS native natural")&&(!installedOnly||local(230))){
+                heading("Pocket TTS");row("Lola","Español · Pocket TTS · Included",230,null);
             }
-            for(int id:new int[]{101,100,102,103}){
-                String region=id==103?Ui.s(R.string.ui_romanian_rom_n):Ui.s(R.string.ui_spanish_spain_espa_a);
-                if(matches(Neural.name(id)+" "+region+" Piper") && (!installedOnly || local(id)))row(Neural.name(id),region+" · Piper",id,null);
+            if(model("piper")){
+                boolean group=false;
+                for(int id:new int[]{101,100,102,103}){
+                    String region=id==103?Ui.s(R.string.ui_romanian_rom_n):Ui.s(R.string.ui_spanish_spain_espa_a);
+                    if(language(id==103?"ro":"es")&&matches(Neural.name(id)+" "+region+" Piper")&&(!installedOnly||local(id))){
+                        if(!group){heading("Piper");group=true;}row(Neural.name(id),region+" · Piper",id,null);
+                    }
+                }
+                List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());
+                sorted.sort(Comparator.comparing(a->a.locale.getDisplayName(Ui.locale())+" "+a.name));
+                String last="";
+                for(Catalog a:sorted){
+                    String region=a.locale.getDisplayName(Ui.locale());
+                    if(!language(a.locale.getLanguage())||!matches(region+" "+a.locale.getDisplayName(a.locale)+" "+a.key+" "+a.name+" Piper Hugging Face"))continue;
+                    if(installedOnly&&!local(a.base))continue;
+                    if(!group){heading("Piper");group=true;}if(!region.equals(last)){heading(region);last=region;}
+                    int id=Catalog.of(selected)==a?selected:a.base;
+                    row(a.count>1&&!local(id)?a.name:Neural.name(id),region+(a.count>1?" · "+a.count+Ui.s(R.string.ui_speakers):""),id,null);
+                }
             }
-            List<Catalog> sorted=new ArrayList<>(Catalog.packs.values());
-            sorted.sort(Comparator.comparing(a->a.locale.getDisplayName(Ui.locale())+" "+a.name));
-            for(Catalog a:sorted){
-                String region=a.locale.getDisplayName(Ui.locale());
-                if(!matches(region+" "+a.locale.getDisplayName(a.locale)+" "+a.key+" "+a.name+" Piper Hugging Face"))continue;
-                if(installedOnly && !local(a.base))continue;
-                int id=Catalog.of(selected)==a?selected:a.base;
-                row(a.count>1 && !local(id)?a.name:Neural.name(id),
-                    region+(a.count>1?" · "+a.count+Ui.s(R.string.ui_speakers):""),id,null);
-            }
-            if(options.isEmpty()){
-                TextView empty=r.label(installedOnly?Ui.s(R.string.ui_no_matching_downloads_browse_explore):Ui.s(R.string.ui_no_match_try_a_language_or_a_region),15,MUTED,false);
-                r.pad(empty,6,24);rows.addView(empty);
+            if(options.isEmpty()&&!qwenShown&&rows.getChildCount()==0){
+                TextView empty=r.label(installedOnly?"No downloaded voices match these filters.":"No voices match these filters.",15,MUTED,false );r.pad(empty,6,24);rows.addView(empty);
+                rows.addView(r.actionButton("Clear filters",()->{modelFilter="all";languageFilter="";search.setText("");list();},false),-1,-2);
             }
         }else{
             String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
             Map<String,Integer> count=new HashMap<>();
             List<Voice> sorted=new ArrayList<>(n.voices);
             sorted.sort(Comparator.comparing((Voice v)->v.getLocale().getDisplayName(Ui.locale())).thenComparing(Voice::getName));
-            Map<String,String> names=new HashMap<>();
+            String last="";
             for(Voice v:sorted){
-                String locale=v.getLocale().getDisplayName(Ui.locale());
-                int index=count.getOrDefault(locale,0)+1;count.put(locale,index);
-                names.put(v.getName(),locale+" · "+index);
-            }
-            for(Voice v:n.voices){
-                String title=names.get(v.getName());
+                String locale=v.getLocale().getDisplayName(Ui.locale());int index=count.getOrDefault(locale,0)+1;count.put(locale,index);
+                String title=locale+" · "+index;
                 String sub=v.getQuality()>=Voice.QUALITY_HIGH?Ui.s(R.string.ui_high_quality):Ui.s(R.string.ui_standard);
-                if((title+" "+v.getName()+" "+sub).toLowerCase(Locale.ROOT).contains(q))
-                    row(title,sub,-1,v);
+                if(language(v.getLocale().getLanguage())&&(title+" "+v.getName()+" "+sub).toLowerCase(Locale.ROOT).contains(q)){
+                    if(!locale.equals(last)){heading(locale);last=locale;}row(title,sub,-1,v);
+                }
             }
-            if(options.isEmpty()){
-                TextView empty=r.label(n.voices.isEmpty()?(n.error==null?Ui.s(R.string.ui_checking_installed_voices):n.error):Ui.s(R.string.ui_no_match_try_another_language_or_reg),15,MUTED,false);
-                r.pad(empty,8,22);rows.addView(empty);
-            }
+            if(options.isEmpty()){TextView empty=r.label(n.voices.isEmpty()?(n.error==null?Ui.s(R.string.ui_checking_installed_voices):n.error):"No device voices match these filters.",15,MUTED,false);r.pad(empty,8,22);rows.addView(empty);}
         }
         paint();
     }
-    void ultraSection(){
-        LinearLayout card=r.box(true);GlassUI.raised(r,card,20);r.pad(card,12,12);rows.addView(card,-1,-2);
-        card.addView(r.label("ULTRA NATURAL VOICES",12,GlassUI.accent(),true));
-        card.addView(r.label("Expressive narration",21,INK,true));
-        card.addView(r.label("Advanced AI voices · Qwen3-TTS · 10 languages",13,MUTED,false));
-        card.addView(r.label(Director.languageList(),12,MUTED,false));
-        card.addView(r.label(Director.supports(n.studioLanguage())?"This book · "+Director.languageName(n.studioLanguage()):"Not supported for this book’s language",13,GlassUI.accent(),true));
-        card.addView(r.label(Studio.installed(r)?"Ready offline · "+Reader.mb(Studio.preparedBytes(r)):Studio.bundled(r)?"Included in app · prepare once":"Model download required · 1.57 GB",12,MUTED,false));
-        LinearLayout modes=r.box(false);card.addView(modes,-1,-2);
-        r.flex(modes,r.actionButton("Single narrator",()->{dismiss();r.chooseQwenMode(true,r::characterVoices);},true));
-        modes.addView(new Space(r),r.dp(6),1);
-        r.flex(modes,r.actionButton("Multiple voices",()->{dismiss();r.chooseQwenMode(false,r::characterVoices);},false));
-        if(Studio.preparedBytes(r)>0)card.addView(r.actionButton("Delete prepared voice model",()->removeVoice(-2,VoiceStorage.NAME),false),-1,-2);
+    private boolean qwenVoicesSection(){
+        boolean ready=Studio.installed(r);
+        if(installedOnly&&!ready)return false;
+        List<Integer> voices=new ArrayList<>();
+        for(int ref:ModelVoices.options(ModelVoices.QWEN,qwenLanguage))
+            if(matches(ModelVoices.label(ref)+" Qwen Ultra Natural "+Director.languageList()))voices.add(ref);
+        if(voices.isEmpty())return false;
+        LinearLayout card=r.box(true);r.pad(card,12,12);GlassUI.raised(r,card,18);rows.addView(card,-1,-2);
+        card.addView(r.label("Qwen · Ultra Natural voices",20,INK,true));
+        card.addView(r.label((voices.size()==9?"9 voices":voices.size()+" of 9 voices")+" · "+(ready?"Ready offline":Studio.bundled(r)?"Included · prepare once":"Shared model · 1.57 GB download"),13,MUTED,false));
+        if(languageFilter.isEmpty())card.addView(r.actionButton("Sample language · "+Director.languageName(qwenLanguage)+" ▾",()->{
+            String[] labels=Arrays.stream(Director.LANGUAGES).map(Director::languageName).toArray(String[]::new);
+            new FolioSheet.Builder(r).setTitle("Qwen preview language").setItems(labels,(d,i)->{stop();qwenLanguage=Director.LANGUAGES[i];list();}).show();
+        },false),-1,-2);
+        if(!global&&n.archive==null&&Director.supports(n.studioLanguage())){
+            LinearLayout modes=r.box(false);card.addView(modes,-1,-2);
+            r.flex(modes,r.actionButton("Single narrator",()->{dismiss();r.chooseQwenMode(true,r::characterVoices);},true));modes.addView(new Space(r),r.dp(6),1);
+            r.flex(modes,r.actionButton("Character voices",()->{dismiss();r.chooseQwenMode(false,r::characterVoices);},false));
+        }
+        if(Studio.preparedBytes(r)>0)card.addView(r.chip("Remove shared model",()->removeVoice(-2,VoiceStorage.NAME)),-1,-2);
+        if(!ready)card.addView(r.actionButton(qwenPreparing?"Preparing Qwen…":"Prepare Qwen model",this::prepareQwenVoices,false),-1,-2);
+        for(int ref:voices){
+            LinearLayout line=r.box(false);line.setGravity(Gravity.CENTER_VERTICAL);r.pad(line,8,10);rows.addView(line,-1,-2);
+            LinearLayout words=r.box(true);r.flex(line,words);String name=ModelVoices.name(ref);
+            words.addView(r.label(name,17,INK,true));words.addView(r.label(ModelVoices.gender(ref)+" · Qwen · "+Director.languageName(qwenLanguage),13,MUTED,false));
+            if(!global&&n.archive==null&&Director.supports(n.studioLanguage())){
+                TextView select=r.chip("Use",()->{
+                    if(n.rendering()||n.making){n.message("Stop generation before switching voices.");return;}
+                    stop();dismiss();r.chooseQwenMode(true,()->n.assignQwenVoice("Narrator",ref));
+                });r.pad(select,5,5);line.addView(select);
+            }
+            Icons play=r.icon(line,"Play",48,0,INK,null);play.setContentDescription("Preview "+name+" (Qwen)");
+            play.setOnClickListener(v->{if(active==play){stop();return;}stop();if(n.rendering()){n.message("Pause book generation before previewing.");return;}previewQwen(play,ref);});
+            View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
+        }
+        return true;
+    }
+    private void prepareQwenVoices(){
+        if(qwenPreparing||Studio.installed(r))return;
+        if(n.rendering()||n.castDownloading){n.message("Wait for current model activity to finish.");return;}
+        new FolioSheet.Builder(r).setTitle("Prepare Qwen voices?")
+            .setMessage("Allow at least 1.8 GB of free storage. All nine Qwen voices share a model; no book settings will change.")
+            .setPositiveButton("Prepare",(d,i)->{
+                stop();qwenPreparing=true;n.castDownloading=true;list();feedback("Preparing Qwen model…",true);
+                new Thread(()->{
+                    try{
+                        Studio.install(r.getApplicationContext(),pct->n.main.post(()->{if(isShowing())feedback("Preparing Qwen · "+pct+"%",true);}));
+                        n.main.post(()->{qwenPreparing=false;n.castDownloading=false;if(isShowing()){list();feedback("Qwen ready. Tap Play to preview.",false);}n.refresh();});
+                    }catch(Exception|LinkageError e){n.main.post(()->{qwenPreparing=false;n.castDownloading=false;if(isShowing()){list();feedback("Qwen preparation failed · "+VoiceStorage.display(e.getMessage()),false);}n.refresh();});}
+                },"Qwen library model preparation").start();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void previewQwen(Icons icon,int ref){
+        String lang=qwenLanguage;String passage=ModelVoices.sample(lang);
+        if(passage.length()>180){int end=passage.lastIndexOf('.',180);passage=passage.substring(0,end>40?end+1:180);}
+        Cast.Part part=ModelVoices.withRef(new Cast.Part(passage,"Narrator",ModelVoices.raw(ref),1f,1f),ref,lang);
+        List<Cast.Part> parts=Collections.singletonList(part);
+        if(!Studio.installed(r)&&!n.neural.hasCastPreview(parts)){prepareQwenVoices();return;}
+        if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message("Audio is in use.");return;}
+        active=icon;int request=++previewSerial;previewLoading=true;playingCachedSample=false;icon.type="Pause";icon.invalidate();
+        icon.setContentDescription("Loading Qwen sample · tap to cancel");
+        previewBegan=android.os.SystemClock.elapsedRealtime();previewEstimateKey="preview.time.qwen."+ref+"."+lang;
+        final String voiceName=ModelVoices.name(ref)+" · Qwen";feedback("Preparing "+voiceName+" · "+RemainingTime.format(n.prefs.getLong(previewEstimateKey,-1)),true);
+        n.neural.demo(parts,false,(index,hit)->{
+            if(request==previewSerial&&active!=null&&!n.neural.waiting){playingCachedSample=hit;previewPlaying(request);feedback((hit?"Playing saved sample · ":"Playing · ")+voiceName,false);}
+        },()->{if(request==previewSerial)stop();},()->{if(request==previewSerial)previewFailed("Qwen sample failed · retry");});
+    }
+    private void kokoroSection(){
+        ArrayList<Integer> voices=new ArrayList<>();
+        for(int id:NaturalVoices.IDS){
+            Locale loc=Locale.forLanguageTag(NaturalVoices.locale(id));
+            String region=loc.getDisplayName(Ui.locale());
+            if(language(loc.getLanguage())&&matches(Neural.name(id)+" "+region+" "+loc.getDisplayName(loc)+" "+loc.toLanguageTag()+" "+NaturalVoices.gender(id)+" Kokoro")&&(!installedOnly||local(id)))voices.add(id);
+        }
+        if(voices.isEmpty())return;
+        boolean ready=local(3);
+        LinearLayout card=r.box(true);r.pad(card,12,12);GlassUI.raised(r,card,18);rows.addView(card,-1,-2);
+        card.addView(r.label("Kokoro · multilingual voices",20,INK,true));
+        card.addView(r.label(NaturalVoices.IDS.length+" voices · English, Spanish, French, Hindi, Italian, Portuguese and Mandarin Chinese · "+(ready?"Shared model ready offline":"One 88 MB download unlocks all voices"),13,MUTED,false));
+        if(!ready)card.addView(r.actionButton("Download shared Kokoro model",()->{DownloadWork.voice(r,3);r.downloads();},false),-1,-2);
+        String language=n.language(n.id);
+        voices.sort(Comparator.comparingInt((Integer id)->NaturalVoices.language(id).equals(language)?0:1).thenComparing(NaturalVoices::locale));
+        String last="";
+        for(int id:voices){
+            Locale loc=Locale.forLanguageTag(NaturalVoices.locale(id));
+            String region=loc.getDisplayName(Ui.locale());
+            if(!loc.toLanguageTag().equals(last)){TextView heading=r.label(region,15,GlassUI.accent(),true);r.pad(heading,4,12);rows.addView(heading);last=loc.toLanguageTag();}
+            row(Neural.name(id),NaturalVoices.gender(id)+" · "+region+" · Kokoro",id,null);
+        }
     }
     void removeVoice(int id,String name){
         if(n.rendering()||n.making||n.castDownloading||downloading>=0||deleting){n.message("Stop generation or voice downloads before deleting a model.");return;}
@@ -261,7 +388,7 @@ final class VoicePicker extends FolioScreen {
         options.put(line,v==null?"#"+id:v.getName());
         LinearLayout words=r.box(true);r.pad(words,4,0);r.flex(line,words);
         TextView heading=r.label(name,17,INK,true);words.addView(heading);
-        String source=id==230||PremiumVoice.is(id)?"Included in app":pack==null?"GitHub":"Hugging Face";
+        String source=id==230||PremiumVoice.is(id)?"Included in app":id<100?"Shared Kokoro model":pack==null?"GitHub":"Hugging Face";
         words.addView(r.label(detail,13,MUTED,false));
         if(v==null)words.addView(r.label((ready?Ui.s(R.string.ui_on_device_210):(VoicePacks.size(id)+999999)/1000000+" MB")+"  ·  "+source,12,MUTED,false));
         TextView check=r.label("✓",18,INK,true);r.pad(check,3,0);line.addView(check);
@@ -270,7 +397,7 @@ final class VoicePicker extends FolioScreen {
         };
         line.setOnClickListener(b->{
             choose.run();
-            if(ready && pack!=null && pack.count>1){
+            if(pack!=null && pack.count>1){
                 speakers(pack,id);
             }
         });
@@ -289,7 +416,7 @@ final class VoicePicker extends FolioScreen {
         }
         if(v==null&&VoiceStorage.hasCopy(r,id)){TextView remove=r.chip("Delete",()->removeVoice(id,name));r.pad(remove,5,5);line.addView(remove);}
         else if(v!=null){TextView manage=r.chip("Manage",()->settings.performClick());r.pad(manage,5,5);line.addView(manage);}
-        if(!ready && (pack!=null || (id>=0 && id<100 && !legacyPreview(id))))return;
+        // Undownloaded voices can play their real comparison sample without installing a model.
         Icons play=r.icon(line,"Play",48,0,INK,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
         play.setOnClickListener(b->{
@@ -306,66 +433,91 @@ final class VoicePicker extends FolioScreen {
             row.getChildAt(1).setVisibility(picked?View.VISIBLE:View.INVISIBLE);row.setSelected(picked);
         }
         boolean enabled=options.containsValue(key);
-        use.setEnabled(enabled && downloading<0&&!deleting);use.setAlpha(enabled?1:.65f);
+        use.setEnabled(enabled && downloading<0&&!deleting);use.setAlpha(enabled?1:.65f);use.setVisibility(enabled||downloading>=0||deleting?View.VISIBLE:View.GONE);
         boolean local=VoicePacks.installed(r.getNoBackupFilesDir(),selected);
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
-    private static boolean legacyPreview(int id){
-        for(int old:Neural.IDS)if(old==id)return true;
-        for(int old:VoicePacks.IDS)if(old==id)return true;
-        return false;
-    }
     private String sampleText(int id){
-        String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():NaturalVoices.language(id);
+        String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():id==103?"ro":id>=100?"es":NaturalVoices.language(id);
         if(id==230||PremiumVoice.studio(id))return "La noche era tranquila. De pronto, oyó un ruido. ¿Estás ahí? ¡Qué alegría volver a verte! Al fin, sonrió y cerró los ojos.";
-        if(lang.equals(n.language(n.id))&&!n.lines.isEmpty())return n.lines.get(n.pos);
-        switch(lang){
-            case "es":return "Cuando abrió la ventana, una brisa suave llenó la habitación. ¿Qué aventuras le esperaban hoy?";
-            case "pt":return "Quando abriu a janela, uma brisa suave entrou no quarto. Que aventuras o esperavam hoje?";
-            case "fr":return "Elle ouvrit la fenêtre. Une brise légère traversa la pièce. Que lui réservait cette journée ?";
-            case "it":return "Aprì la finestra e una brezza leggera entrò nella stanza. Che cosa sarebbe successo oggi?";
-            default:return "She opened the window and felt the gentle morning breeze. What adventures would today bring?";
-        }
+        String passage=VoiceSampleText.forLanguage(lang);
+        return passage==null?VoiceSampleText.forLanguage("en"):passage;
     }
     private void preview(Icons icon,int id,Voice voice){
         if(deleting)return;
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
-        active=icon;int request=++previewSerial;previewLoading=true;icon.type="Pause";icon.invalidate();icon.setContentDescription("Loading preview · tap to cancel");
+        active=icon;int request=++previewSerial;previewLoading=true;playingCachedSample=false;icon.type="Pause";icon.invalidate();icon.setContentDescription("Loading preview · tap to cancel");
         previewBegan=android.os.SystemClock.elapsedRealtime();previewEstimateKey="preview.time."+id+"."+(voice==null?"local":"phone");
         long learned=n.prefs.getLong(previewEstimateKey,-1);feedback("Preparing voice · "+selection+" · "+RemainingTime.format(learned),true);
         n.main.postDelayed(()->{if(request==previewSerial&&previewLoading&&active!=null)feedback("Still preparing "+selection+" · "+(learned>12000?RemainingTime.format(learned-12000):"Estimating time…")+" · tap Pause to cancel",true);},12000);
-        n.previewStarted=()->previewPlaying(request);
-        if(id==230 || PremiumVoice.is(id) || id>=10000 || (id>=0&&id<100&&local(id))){
-            String passage=(id==230||PremiumVoice.is(id)||id<100)?sampleText(id):(n.lines.isEmpty()?"Welcome to Folio.":n.lines.get(n.pos));
-            if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
-            n.neural.speak(null,0,false,passage,null,id,n.speed,()->previewPlaying(request),()->{if(request==previewSerial)stop();},
-                ()->{if(request==previewSerial)previewFailed(Ui.s(R.string.ui_could_not_preview_this_voice));},()->{});
+        java.util.function.Consumer<Boolean> playing=hit->{
+            if(request==previewSerial&&active!=null){playingCachedSample=hit;previewPlaying(request);}
+        };
+        Runnable done=()->{if(request==previewSerial)stop();};
+        Runnable failed=()->{if(request==previewSerial)previewFailed(Ui.s(R.string.ui_could_not_preview_this_voice));};
+        if(voice!=null){
+            if(n.engine==null){failed.run();return;}
+            String code=voice.getLocale().getLanguage();
+            String passage=VoiceSampleText.forLanguage(code);
+            if(passage==null)passage=code.equals(n.language(n.id))&&!n.lines.isEmpty()?n.lines.get(n.pos):"Hello, welcome to Folio.";
+            if(passage.length()>200)passage=passage.substring(0,200);
+            n.neural.previewPhone(passage,n.engine.getDefaultEngine(),voice.getName(),voice.getLocale().toLanguageTag(),n.speed,playing,done,failed);
             return;
         }
-        if(voice==null){
-            try(AssetFileDescriptor file=r.getAssets().openFd("previews/"+id+".mp3")){
-                sample=new MediaPlayer();
-                sample.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                sample.setDataSource(file.getFileDescriptor(),file.getStartOffset(),file.getLength());
-                sample.setOnCompletionListener(p->{if(sample==p)stop();});
-                sample.setOnErrorListener((p,a,b)->{if(sample==p)previewFailed(Ui.s(R.string.ui_preview_unavailable));return true;});
-                sample.setOnPreparedListener(p->{if(sample==p&&request==previewSerial){try{p.start();previewPlaying(request);}catch(RuntimeException e){previewFailed(Ui.s(R.string.ui_preview_unavailable));}}});
-                sample.prepareAsync();
-                return;
-            }catch(Exception e){previewFailed(Ui.s(R.string.ui_preview_unavailable));return;}
+        if(id<0){failed.run();return;}
+        String passage=sampleText(id);
+        if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
+        if(!local(id)&&!n.neural.hasNarratorPreview(id,passage,n.speed)){previewUndownloaded(id,request);return;}
+        n.neural.preview(passage,id,n.speed,playing,done,()->{
+            if(request!=previewSerial)return;
+            if(!local(id))previewUndownloaded(id,request);else failed.run();
+        });
+    }
+    private File previewDirectory(){return new File(r.getNoBackupFilesDir(),"voice-preview-cache");}
+    private void previewUndownloaded(int id,int request){
+        File root=previewDirectory();
+        new Thread(()->{
+            File cached=VoicePreviewCache.cached(root,id);
+            try{
+                final boolean hit=cached!=null;
+                if(cached==null){
+                    String asset=id<100?"previews/kokoro/"+id+".mp3":"previews/"+id+".mp3";
+                    InputStream bundled=null;
+                    try{bundled=r.getApplicationContext().getAssets().open(asset);}catch(IOException missing){}
+                    if(bundled!=null){
+                        try(InputStream in=bundled){cached=VoicePreviewCache.save(root,id,in,()->request!=previewSerial);}
+                    }else{
+                        Catalog pack=Catalog.of(id);
+                        if(pack==null)throw new IOException("Sample not included for this voice");
+                        String[] parts=pack.key.split("-");
+                        String path=pack.locale.getLanguage()+"/"+parts[0]+"/"+parts[1]+"/"+parts[2]+"/samples/speaker_"+(id-pack.base)+".mp3";
+                        cached=VoicePreviewCache.fetch(root,id,new URL("https://huggingface.co/rhasspy/piper-voices/resolve/main/"+path),()->request!=previewSerial);
+                    }
+                }
+                File file=cached;
+                n.main.post(()->{if(request==previewSerial&&active!=null&&isShowing())playCached(file,id,request,hit);});
+            }catch(Exception error){n.main.post(()->{if(request==previewSerial&&active!=null)previewFailed("Voice sample unavailable. Check your connection and retry.");});}
+        },"Folio voice sample").start();
+    }
+    private void playCached(File file,int id,int request,boolean hit){
+        if(n.neural.smoothing(null)!=0){
+            n.neural.previewSampleFile(file,id,"",n.speed,processedHit->{if(request==previewSerial){playingCachedSample=hit&&processedHit;previewPlaying(request);}},()->{if(request==previewSerial)stop();},()->{if(request==previewSerial)previewFailed("Styled sample unavailable · retry");});
+            return;
         }
-        n.previewError=()->previewFailed(Ui.s(R.string.ui_preview_unavailable));
-        n.previewToken="preview"+System.nanoTime();
-        String passage=n.lines.isEmpty()?"Hello, welcome to Folio.":n.lines.get(n.pos);
-        n.engine.setSpeechRate(n.speed);
-        if(n.engine.setVoice(voice)!=0 || n.engine.speak(passage,TextToSpeech.QUEUE_FLUSH,null,n.previewToken)!=0){
-            previewFailed(Ui.s(R.string.ui_preview_unavailable));
-        }
+        try{
+            playingCachedSample=hit;
+            sample=new MediaPlayer();
+            sample.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            sample.setDataSource(file.getAbsolutePath());
+            sample.setOnCompletionListener(p->{if(sample==p)stop();});
+            sample.setOnErrorListener((p,a,b)->{if(sample==p){file.delete();previewFailed("Sample could not be played. Tap again to retry.");}return true;});
+            sample.setOnPreparedListener(p->{if(sample==p&&request==previewSerial){try{p.start();previewPlaying(request);}catch(RuntimeException e){previewFailed("Sample could not be played.");}}});
+            sample.prepareAsync();
+        }catch(Exception e){file.delete();previewFailed("Sample could not be played. Tap again to retry.");}
     }
     private void feedback(String text,boolean loading){if(previewStatus==null)return;previewStatus.setText(text);previewStatus.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);previewPulse.active(loading);}
-    private void previewPlaying(int request){if(request!=previewSerial||active==null)return;previewLoading=false;long measured=android.os.SystemClock.elapsedRealtime()-previewBegan;long previous=n.prefs.getLong(previewEstimateKey,measured);n.prefs.edit().putLong(previewEstimateKey,(previous*3+measured)/4).apply();active.setContentDescription(Ui.s(R.string.ui_stop_preview));feedback("Playing · "+selection,false);}
+    private void previewPlaying(int request){if(request!=previewSerial||active==null)return;previewLoading=false;long measured=android.os.SystemClock.elapsedRealtime()-previewBegan;long previous=n.prefs.getLong(previewEstimateKey,measured);n.prefs.edit().putLong(previewEstimateKey,(previous*3+measured)/4).apply();active.setContentDescription(Ui.s(R.string.ui_stop_preview));feedback((playingCachedSample?"Playing saved sample · ":"Playing · ")+selection,false);}
     private void previewFailed(String message){stop();feedback(message,false);}
     private void stop(){
         previewSerial++;previewLoading=false;n.previewStarted=null;n.previewError=null;feedback("",false);

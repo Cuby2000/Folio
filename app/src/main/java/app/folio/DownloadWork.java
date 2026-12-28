@@ -25,7 +25,7 @@ public final class DownloadWork extends Worker {
     // Check actual files on every launch, not a flag set before the download finishes.
     static List<Integer> phoneVoices(Locale locale){return Arrays.asList(200,210);}
     static String voiceTitle(int id){
-        if(VoicePacks.pack(id)==0)return "English · Kokoro natural voices";
+        if(VoicePacks.pack(id)==0)return "Kokoro · multilingual voice collection";
         if(VoicePacks.pack(id)==100)return "Spanish · Luna and Sol";
         return Neural.name(id);
     }

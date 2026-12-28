@@ -17,7 +17,7 @@ final class FolioSheet extends Dialog {
         String[] items;
         int checked=-1;
         View content;
-        boolean cancelable=true,menuArt;
+        boolean cancelable=true,menuArt,importArt;
         OnClickListener select;
         final String[] actions=new String[3];
         final OnClickListener[] callbacks=new OnClickListener[3];
@@ -27,6 +27,7 @@ final class FolioSheet extends Dialog {
         Builder setView(View v){content=v;return this;}
         Builder setCancelable(boolean b){cancelable=b;return this;}
         Builder setMenuArt(boolean on){menuArt=on;return this;}
+        Builder setImportArt(){importArt=true;return this;}
         Builder setItems(String[] a,OnClickListener f){items=a;select=f;return this;}
         Builder setSingleChoiceItems(String[] a,int i,OnClickListener f){checked=i;return setItems(a,f);}
         Builder setPositiveButton(String label,OnClickListener f){actions[0]=label;callbacks[0]=f;return this;}
@@ -114,13 +115,14 @@ final class FolioSheet extends Dialog {
             public long getItemId(int i){return i;}
             public View getView(int i,View recycled,ViewGroup parent){
                 boolean selected=i==spec.checked;
-                LinearLayout row=r.box(false);r.pad(row,8,8);row.setMinimumHeight(r.dp(48));
+                LinearLayout row=r.box(false);row.setGravity(Gravity.CENTER_VERTICAL);r.pad(row,8,spec.importArt?10:8);row.setMinimumHeight(r.dp(spec.importArt?64:48));
                 String[] parts=getItem(i).split("\n",2);
                 String icon=spec.menuArt?MenuArt.type(parts[0]):null;
-                if(icon!=null){Icons art=new Icons(r,icon,selected?GlassUI.deep():INK);art.setFocusable(false);art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);art.setBackground(r.round(GlassUI.tint(),12));row.addView(art,r.dp(30),r.dp(30));row.addView(new Space(r),r.dp(12),1);}
+                if(spec.importArt){ImportMenuArt art=new ImportMenuArt(r,i);row.addView(art,r.dp(46),r.dp(46));row.addView(new Space(r),r.dp(12),1);}
+                else if(icon!=null){Icons art=new Icons(r,icon,selected?GlassUI.deep():INK);art.setFocusable(false);art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);art.setBackground(r.round(GlassUI.tint(),12));row.addView(art,r.dp(30),r.dp(30));row.addView(new Space(r),r.dp(12),1);}
                 LinearLayout words=r.box(true);r.flex(row,words);
-                words.addView(r.label(parts[0],15,selected?GlassUI.deep():INK,selected||parts.length>1));
-                if(parts.length>1)words.addView(r.label(parts[1],15,MUTED,false));
+                words.addView(r.label(parts[0],spec.importArt?16:15,selected?GlassUI.deep():INK,spec.importArt||selected||parts.length>1));
+                if(parts.length>1)words.addView(r.label(parts[1],spec.importArt?13:15,MUTED,false));
                 if(selected){row.setBackground(r.round(GlassUI.tint(),16));row.addView(r.label("✓",18,GlassUI.deep(),true));}
                 else if(spec.checked<0)row.addView(r.label("›",22,MUTED,false));
                 row.setSelected(selected);

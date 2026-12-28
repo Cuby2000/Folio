@@ -12,7 +12,7 @@ final class OpusStorage implements Recording.Codec {
     private static final int RATE=48000;
     OpusStorage(Context context){this.context=context.getApplicationContext();}
     public boolean encode(File dest,Recording.Clip clip)throws IOException{
-        if(Build.VERSION.SDK_INT<29||clip.rate!=24000)return false;
+        if(Build.VERSION.SDK_INT<29||clip.rate<4000||clip.rate>192000||clip.pcm.length==0||clip.pcm.length>24000*600)return false;
         File ogg=File.createTempFile("folio-opus-",".ogg",context.getCacheDir());
         MediaCodec codec=null;MediaMuxer mux=null;boolean started=false;
         try{
@@ -21,13 +21,13 @@ final class OpusStorage implements Recording.Codec {
             format.setInteger(MediaFormat.KEY_BIT_RATE,32000);format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,8192);
             codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start();
             mux=new MediaMuxer(ogg.getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG);
-            int index=0,track=-1,total=clip.pcm.length*2;boolean inDone=false,outDone=false;
+            int index=0,track=-1,total=AudioResampling.frames(clip.pcm.length,clip.rate,RATE);boolean inDone=false,outDone=false;
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();long deadline=System.nanoTime()+30_000_000_000L;
             while(!outDone&&System.nanoTime()<deadline){
                 if(!inDone){int i=codec.dequeueInputBuffer(5000);if(i>=0){
                     ByteBuffer b=codec.getInputBuffer(i).order(ByteOrder.LITTLE_ENDIAN);b.clear();
                     int n=Math.min(total-index,b.remaining()/2);
-                    for(int j=0;j<n;j++){int k=index+j,a=k/2;short v=clip.pcm[a];if((k&1)!=0&&a+1<clip.pcm.length)v=(short)((v+(int)clip.pcm[a+1])/2);b.putShort(v);}
+                    for(int j=0;j<n;j++)b.putShort(AudioResampling.sample(clip.pcm,index+j,clip.rate,RATE));
                     codec.queueInputBuffer(i,0,n*2,index*1000000L/RATE,n==0?MediaCodec.BUFFER_FLAG_END_OF_STREAM:0);index+=n;inDone=n==0;
                 }}
                 int i=codec.dequeueOutputBuffer(info,5000);
@@ -63,7 +63,8 @@ final class OpusStorage implements Recording.Codec {
             if(!outDone)throw new IOException("Opus decode timed out");
             short[] samples=new short[raw.size()/2];ByteBuffer.wrap(raw.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
             if(samples.length==0||Math.abs(samples.length/(double)hz-frames/(double)rate)>.12)throw new IOException("Opus duration mismatch");
-            short[] pcm=new short[frames];for(int i=0;i<frames;i++){double at=i*(double)hz/rate;int a=(int)at;if(a>=samples.length)break;int b=Math.min(samples.length-1,a+1);pcm[i]=(short)(samples[a]+(samples[b]-samples[a])*(at-a));}
+            if(rate<4000||rate>192000||frames<1||frames>24000*600)throw new IOException("Invalid original PCM size");
+            short[] pcm=new short[frames];for(int i=0;i<frames;i++)pcm[i]=AudioResampling.sample(samples,i,hz,rate);
             return new Recording.Clip(pcm,rate);
         }catch(Exception e){throw new IOException("Opus playback failed",e);}finally{extractor.release();if(codec!=null)try{codec.release();}catch(Exception ignored){}}
     }

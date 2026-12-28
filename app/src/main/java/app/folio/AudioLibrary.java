@@ -18,8 +18,6 @@ final class AudioLibrary extends FolioScreen {
     final Narrator n;
     LinearLayout list;
     TextView summary,make;
-    volatile boolean canceled;
-    boolean running;
     Controls.Meter bar;
     TextView progress;
     int revision;
@@ -49,9 +47,12 @@ final class AudioLibrary extends FolioScreen {
         bar=new Controls.Meter(r,true);bar.setMax(n.lines.size());
         panel.addView(bar,-1,r.dp(16));
         make=r.chip(Ui.s(R.string.ui_make_full_audiobook),()->{
-            if(running){cancelJob();return;}
             if(n.archive!=null){dismiss();n.open(original(n.archive));return;}
-            if(n.studio()){dismiss();n.startQwenRender();return;}
+            if(n.rendering()){
+                if(n.renderJob.recording.dir.equals(n.edition().dir)){n.stopQwenRender();dismiss();}
+                else n.message("Another audiobook is generating.");
+                return;
+            }
             confirm();
         });
         make.setTextColor(Color.BLACK);make.setBackground(r.round(0xffffd2a7,25));r.pad(make,6,13);panel.addView(make,-1,-2);
@@ -77,7 +78,7 @@ final class AudioLibrary extends FolioScreen {
                 if(item.bytes>0)items.add(item);
             }
             n.main.post(()->{
-                if(!isShowing() || request!=revision || running)return;
+                if(!isShowing() || request!=revision)return;
                 list.removeAllViews();
                 long total=0;int count=0;
                 Map<String,List<Item>> groups=new LinkedHashMap<>();
@@ -97,9 +98,11 @@ final class AudioLibrary extends FolioScreen {
                 bar.setMax(target.total);bar.setProgress(count);
                 make.setEnabled(true);
                 if(n.archive!=null)make.setText(n.books.contains(target.book) || Narrator.SAMPLE.equals(target.book)?Ui.s(R.string.ui_open_source_book):Ui.s(R.string.ui_open_sample_book));
-                else if(count==target.total){make.setText(Ui.s(R.string.ui_audiobook_complete));make.setEnabled(false);}
-                else if(n.studio())make.setText("Generate audiobook in background");
-                else make.setText(count==0?Ui.s(R.string.ui_make_full_audiobook):Ui.s(R.string.ui_generate_remaining_audio));
+                else if(n.rendering()){
+                    boolean same=n.renderJob.recording.dir.equals(target.dir);
+                    make.setText(same?"Stop background generation":"Another audiobook is generating");make.setEnabled(same);
+                }else if(count==target.total)make.setText("Optimize saved audio");
+                else make.setText(count==0?"Generate audiobook in background":"Resume background generation");
             });
         });
     }
@@ -141,10 +144,10 @@ final class AudioLibrary extends FolioScreen {
         }
     }
     void export(Item item){
-        if(item.bytes>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
+        if(item.decoded>0xffffffffL-36){n.message(Ui.s(R.string.ui_this_recording_exceeds_the_4_gb_wav));return;}
         Recording rec=item.rec;
         r.exportDir=rec.dir.getName();
-        String file=n.books.getString(rec.book,rec.title)+" - "+rec.voice+" "+r.rate(rec.speed);
+        String file=n.books.getString(rec.book,rec.title)+" - "+VoiceStorage.display(rec.voice)+" "+r.rate(rec.speed);
         if(item.indices.length!=rec.total)file+=Ui.s(R.string.ui_partial);
         dismiss();
         r.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -199,67 +202,9 @@ final class AudioLibrary extends FolioScreen {
         if(!n.castEnabled()&&!VoicePacks.installed(r.getNoBackupFilesDir(),n.speaker)){
             dismiss();r.voices();return;
         }
-        if(!n.castEnabled()&&n.speaker<0 && !n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
-        new FolioSheet.Builder(r).setTitle(Ui.s(R.string.ui_generate_missing_sentences))
-            .setMessage(Ui.s(R.string.ui_playback_will_pause_keep_this_screen))
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->generate()).show();
-    }
-    void generate(){
-        n.pause();n.finishSession();n.making=true;running=true;canceled=false;
-        int request=++revision;
-        Recording rec=n.edition();List<String> text=n.lines;int speaker=n.speaker;
-        List<List<Cast.Part>> cast=n.castEnabled()?n.castPlan():null;
-        make.setText(Ui.s(R.string.ui_stop_generating));list.removeAllViews();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        n.worker.execute(()->{
-            boolean error=false;
-            try{
-                for(int i=0;i<text.size() && !canceled;i++){
-                    if(!rec.part(i).isFile()){
-                        if(cast!=null)n.neural.generateCast(rec,i,cast.get(i),rec.speed).get();
-                        else if(speaker>=0)n.neural.generate(rec,i,text,speaker,rec.speed).get();
-                        else phone(rec,i,text.get(i));
-                    }
-                    int done=i+1;
-                    if(done%25==0 || done==text.size() || !rec.part(done).exists())
-                        n.main.post(()->{if(isShowing() && request==revision){
-                            bar.setProgress(done);progress.setText(done+Ui.s(R.string.ui_of)+rec.total+Ui.s(R.string.ui_sentences_ready));
-                        }});
-                }
-            }catch(Exception ex){error=true;}
-            boolean failed=error;
-            n.main.post(()->{
-                n.making=false;running=false;
-                if(isShowing()){
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    reload();
-                    n.message(canceled?Ui.s(R.string.ui_progress_saved):failed?Ui.s(R.string.ui_stopped_check_storage_or_try_another):Ui.s(R.string.ui_audiobook_saved));
-                }
-            });
-        });
-    }
-    void phone(Recording rec,int index,String text)throws Exception{
-        File temp=File.createTempFile("render",".wav",r.getCacheDir());
-        PhoneAudio audio=new PhoneAudio("make"+System.nanoTime(),rec,index);
-        try{
-            n.capture=audio;
-            n.engine.setSpeechRate(rec.speed);
-            if(canceled || n.engine.synthesizeToFile(text,null,temp,audio.token)!=0
-                || !audio.done.await(120,TimeUnit.SECONDS))throw new IOException();
-            rec.save(index,audio.clip(),audio.ticket);
-        }finally{n.capture=null;temp.delete();}
-    }
-    void cancelJob(){
-        canceled=true;
-        if(!n.castEnabled()&&n.speaker<0){
-            PhoneAudio pending=n.capture;
-            n.engine.stop();
-            if(pending!=null)pending.done.countDown();
-        }
-        make.setText(Ui.s(R.string.ui_finishing_sentence));
-    }
-    public void dismiss(){
-        if(running)cancelJob();
-        super.dismiss();
+        if(!n.castEnabled()&&n.speaker<0&&!n.ready){n.message(Ui.s(R.string.ui_select_a_working_offline_voice_first));return;}
+        new FolioSheet.Builder(r).setTitle("Generate audiobook")
+            .setMessage("Folio saves each sentence as it finishes. You can listen to available audio, close this screen or use another app. Pause generation from the progress controls or notification; existing recordings are kept.")
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).setPositiveButton(Ui.s(R.string.ui_generate),(d,i)->{r.requestQwenNotifications();dismiss();n.startRender();}).show();
     }
 }

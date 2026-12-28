@@ -29,6 +29,7 @@ final class Studio {
     private static File file(Context c){return legacy(c).length()==LEGACY_SIZE?legacy(c):target(c);}
     static synchronized long preparedBytes(Context c){return target(c).length()+legacy(c).length();}
     static synchronized void removePrepared(Context c)throws IOException{VoiceStorage.erase(target(c));VoiceStorage.erase(legacy(c));VoiceStorage.erase(new File(target(c)+".part"));}
+    static String previewModelKey(Context c){return file(c).getName();}
     static boolean installed(Context c){return legacy(c).length()==LEGACY_SIZE||target(c).length()==SIZE;}
     static boolean bundled(Context c){
         Boolean known=bundledModel;if(known!=null)return known;
@@ -81,7 +82,7 @@ final class Studio {
         if(installed(c)){progress.accept(100);return;}
         File target=target(c),tmp=new File(target+".part");
         if(tmp.exists()&&!tmp.delete())throw new IOException("Cannot remove incomplete model");
-        if(target.getParentFile().getUsableSpace()<SIZE+150000000L)throw new IOException("Free at least 1.8 GB for Qwen preparation");
+        if(target.getParentFile().getUsableSpace()<SIZE+150000000L)throw new IOException("Free at least 1.8 GB to prepare Ultra Natural Voices");
         try{
             if(bundled(c)){
                 try(InputStream in=bundledStream(c)){
@@ -119,14 +120,15 @@ final class Studio {
         }
         throw new IOException("Too many model redirects");
     }
-    static Recording.Clip generate(Context c,Cast.Part p,float speed)throws IOException{
-        if(!installed(c))throw new IOException("Download Qwen first");
+    static Recording.Clip generate(Context c,Cast.Part p,float speed,int voiceStyle)throws IOException{
+        if(!installed(c))throw new IOException("Prepare Ultra Natural Voices first");
         if(!loaded){System.loadLibrary("director");loaded=true;}
         if(!Director.supports(p.language))throw new IOException("Unsupported Ultra Natural language: "+p.language);
         String text="es".equals(p.language)?SpanishSpeech.prepare(p.text):p.text;
-        String style=p.direction+(speed<.95f?" Speak slowly.":speed>1.05f?" Speak briskly.":"");
+        float pace=VoiceStyle.pace(p.text,p.context,speed,voiceStyle);
+        String style=p.direction+VoiceStyle.direction(voiceStyle,p.text,p.context)+(pace<.95f?" Speak slowly.":pace>1.05f?" Speak briskly.":"");
         float[] raw=render(file(c).getPath(),text,Director.speaker(p.voice),style,p.language,Director.seed(text));
-        if(raw==null||raw.length==0)throw new IOException("Qwen synthesis failed");
-        return new Recording.Clip(SpanishSpeech.transparent(raw),24000);
+        if(raw==null||raw.length==0)throw new IOException("Ultra Natural Voices synthesis failed");
+        return new Recording.Clip(VoiceStyle.pcm(raw,24000,p.text,p.context,voiceStyle),24000);
     }
 }

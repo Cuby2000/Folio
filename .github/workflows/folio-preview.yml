@@ -1,12 +1,13 @@
 name: Build Folio voice preview
 on:
   push:
-    branches: [main, folio-emotional-voice]
+    branches: [main, folio-emotional-voice, folio-reader-stability]
     paths:
       - '.github/workflows/folio-preview.yml'
       - 'app/**'
       - 'gradle.properties'
       - 'tools/voices.py'
+      - 'tools/kokoro_previews.py'
       - 'tools/bundle_qwen.py'
       - 'tools/bundle_dictionary.py'
       - 'tools/bundle_ambience.py'
@@ -95,6 +96,16 @@ jobs:
           mkdir -p /tmp/folio-recording-concurrency
           javac -encoding UTF-8 -d /tmp/folio-recording-concurrency app/src/main/java/app/folio/{Recording,WordTiming}.java tests/RecordingConcurrencyTest.java
           java -cp /tmp/folio-recording-concurrency app.folio.RecordingConcurrencyTest
+      - name: Test all-engine audio compression and asynchronous recording
+        run: |
+          mkdir -p /tmp/folio-all-engines
+          javac -encoding UTF-8 -d /tmp/folio-all-engines app/src/main/java/app/folio/{Recording,WordTiming,AudioResampling,PhoneWave}.java tests/AllEngineRecordingTest.java
+          java -cp /tmp/folio-all-engines app.folio.AllEngineRecordingTest
+      - name: Test interrupted audio segment recovery
+        run: |
+          mkdir -p /tmp/folio-audio-repair
+          javac -encoding UTF-8 -d /tmp/folio-audio-repair app/src/main/java/app/folio/{Recording,WordTiming}.java tests/InvalidAudioRecoveryTest.java
+          java -cp /tmp/folio-audio-repair app.folio.InvalidAudioRecoveryTest
       - name: Test word alignment mapping and timing persistence
         run: |
           mkdir -p /tmp/folio-word-timing
@@ -121,6 +132,34 @@ jobs:
           javac -encoding UTF-8 -d /tmp/folio-timeline app/src/main/java/app/folio/{AudioTimeline,Recording,WordTiming}.java tests/AudioTimelineTest.java
           java -cp /tmp/folio-timeline app.folio.AudioTimelineTest
           python3 tests/resources.py
+      - name: Test compact first-launch language resource plan
+        run: |
+          mkdir -p /tmp/folio-starter-test
+          javac -encoding UTF-8 -d /tmp/folio-starter-test app/src/main/java/app/folio/{SetupRules,NaturalVoices,Catalog,DictionarySources}.java tests/StarterLanguageTest.java
+          java -cp /tmp/folio-starter-test app.folio.StarterLanguageTest
+      - name: Test persistent voice preview cache
+        run: |
+          mkdir -p /tmp/folio-preview-test
+          javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/VoicePreviewCache.java tests/VoicePreviewCacheTest.java
+          java -cp /tmp/folio-preview-test app.folio.VoicePreviewCacheTest
+          javac -encoding UTF-8 -d /tmp/folio-preview-test app/src/main/java/app/folio/GeneratedPreviewCache.java tests/GeneratedPreviewCacheTest.java
+          java -cp /tmp/folio-preview-test app.folio.GeneratedPreviewCacheTest
+      - name: Test demo model selection and isolated saved audio
+        run: |
+          mkdir -p /tmp/folio-demo-test
+          javac -encoding UTF-8 -d /tmp/folio-demo-test app/src/main/java/app/folio/{ModelVoices,Cast,Director,NaturalVoices,GeneratedPreviewCache,DemoAudioStore}.java tests/{ModelVoicesTest,DemoAudioStoreTest}.java
+          java -cp /tmp/folio-demo-test app.folio.ModelVoicesTest
+          java -cp /tmp/folio-demo-test app.folio.DemoAudioStoreTest
+      - name: Test model-independent multilingual voice style
+        run: |
+          mkdir -p /tmp/folio-style-test
+          javac -encoding UTF-8 -d /tmp/folio-style-test app/src/main/java/app/folio/{VoiceStyle,VoiceSmooth,VoiceExpression,SpanishSpeech,GeneratedPreviewCache,Catalog,VoiceSampleText}.java tests/VoiceStyleTest.java
+          java -cp /tmp/folio-style-test app.folio.VoiceStyleTest
+      - name: Test responsive library layout preferences and shelf geometry
+        run: |
+          mkdir -p /tmp/folio-layout-test
+          javac -encoding UTF-8 -d /tmp/folio-layout-test app/src/main/java/app/folio/LibraryArrangement.java tests/LibraryArrangementTest.java
+          java -cp /tmp/folio-layout-test app.folio.LibraryArrangementTest
       - name: Build Qwen offline runtime
         run: python3 tools/studio.py
       - name: Prepare verified offline speech assets
@@ -132,6 +171,12 @@ jobs:
         run: |
           python -m pip install sherpa-onnx==2.0.1 soundfile numpy
           python tests/pocket_spanish_smoke.py
+      - name: Generate genuine multilingual Kokoro comparison samples
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -m venv /tmp/folio-kokoro-preview
+          /tmp/folio-kokoro-preview/bin/pip install sherpa-onnx==1.13.8 numpy
+          /tmp/folio-kokoro-preview/bin/python tools/kokoro_previews.py
       - name: Bundle verified offline Qwen voice model
         run: python3 tools/bundle_qwen.py
       - name: Bundle Spanish offline dictionary
@@ -140,6 +185,8 @@ jobs:
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           python3 tools/bundle_ambience.py
+      - name: Verify offline visual assets
+        run: python3 tests/visual_assets.py
       - name: Compile preview APK
         run: |
           free -h
@@ -160,6 +207,8 @@ jobs:
           python3 tools/bundle_qwen.py --check-apk "$APK"
           python3 tools/bundle_dictionary.py --check-apk "$APK"
           python3 tools/bundle_ambience.py --check-apk "$APK"
+          python3 tests/visual_assets.py "$APK"
+          python3 tools/kokoro_previews.py --check-apk "$APK"
           test "$(stat -c%s "$APK")" -lt 2147483648
           cp "$APK" Folio-Reader.apk
       - uses: actions/upload-artifact@v4

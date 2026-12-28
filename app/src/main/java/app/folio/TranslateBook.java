@@ -124,8 +124,10 @@ final class TranslateBook extends FolioScreen {
         save.setEnabled(!same);listen.setEnabled(!same&&(voice>=0||localVoices.containsKey(code)));downloadLanguages.setEnabled(!same);listen.setAlpha(same?.5f:1);
     }
     void update(String label,int percent){
-        r.runOnUiThread(()->{
+        n.main.post(()->{
             if(canceled || !running)return;
+            n.translationProgress(label,percent);
+            if(!isShowing()||r.isDestroyed())return;
             status.setText(label);bar.setIndeterminate(percent<0);if(percent>=0)bar.setProgress(percent);
         });
     }
@@ -142,12 +144,15 @@ final class TranslateBook extends FolioScreen {
         String src=source(),dst=target(),existing=versions.get(dst);
         if(src.equals(dst))return;
         int voice=speaker(dst);
-        List<String> lines=n.lines;
-        n.pause();n.finishSession();n.making=true;running=true;
+        List<String> lines=new ArrayList<>(n.lines);
+        String sourceLayout=n.layout;float sourceSpeed=n.speed;
+        canceled=false;
+        if(!n.beginTranslation("Translating · "+base,()->canceled=true)){n.message("Finish the active audiobook or other task before translating.");return;}
+        running=true;
         n.prefs.edit().putString("from",src).putString("to",dst).putString("lang."+sourceId,src).apply();
-        from.setEnabled(false);to.setEnabled(false);close.setText(Ui.s(R.string.ui_pause));
+        from.setEnabled(false);to.setEnabled(false);close.setText(Reader.tr("Continue in background","Continuar en segundo plano","Continuă în fundal","Continuer en arrière-plan"));
         listen.setVisibility(View.GONE);save.setVisibility(View.GONE);downloadLanguages.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        
         update(Ui.s(R.string.ui_preparing_language_models),-1);
         n.worker.execute(()->{
             String book=existing;
@@ -155,27 +160,27 @@ final class TranslateBook extends FolioScreen {
             try{
                 if(book==null){
                     TranslatorOptions settings=new TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build();
-                    File log=new File(r.getFilesDir(),"translation-"+sourceId+"-"+src+"-"+dst+"-"+n.layout);
+                    File log=new File(n.getFilesDir(),"translation-"+sourceId+"-"+src+"-"+dst+"-"+sourceLayout);
                     String result;
                     RemainingTime eta=new RemainingTime();
                     try(Translator translator=Translation.getClient(settings)){
-                        await(translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()),600);
+                        await(translator.downloadModelIfNeeded((Ui.prefs().getBoolean("wifiDownloads",false)?new DownloadConditions.Builder().requireWifi():new DownloadConditions.Builder()).build()),600);
                         result=TranslationJob.run(log,lines,
                             text->{long started=SystemClock.elapsedRealtime();String translated=await(translator.translate(text),90);eta.sample(SystemClock.elapsedRealtime()-started,1);return translated;},
                             ()->canceled,i->update(Ui.s(R.string.ui_translating_sentence)+i+Ui.s(R.string.ui_of)+lines.size()+" · "+eta.label(lines.size()-i),(int)(i*100L/lines.size())));
                     }
                     if(canceled)throw new CancellationException();
-                    book=Documents.save(r,base+" · "+language(dst),result);
+                    book=Documents.save(n,base+" · "+language(dst),result);
                     n.prefs.edit().putString("family."+book,root).putString("base."+book,base)
                         .putString("lang."+book,dst).putInt("speaker."+book,voice)
-                        .putString("phone."+book,localVoices.get(dst)).putFloat("rate."+book,n.speed).commit();
+                        .putString("phone."+book,localVoices.get(dst)).putFloat("rate."+book,sourceSpeed).commit();
                     log.delete();
                 }
                 if(play && !canceled){
-                    if(!VoicePacks.installed(r.getNoBackupFilesDir(),voice)){
+                    if(!VoicePacks.installed(n.getNoBackupFilesDir(),voice)){
                         update(Ui.s(R.string.ui_getting)+Neural.name(voice)+"…",0);
                         RemainingTime downloadEta=new RemainingTime();downloadEta.progress(SystemClock.elapsedRealtime(),0);
-                        VoicePacks.download(r.getNoBackupFilesDir(),voice,p->{
+                        VoicePacks.download(n.getNoBackupFilesDir(),voice,p->{
                             if(canceled)throw new CancellationException();
                             downloadEta.progress(SystemClock.elapsedRealtime(),p);update(Ui.s(R.string.ui_downloading)+Neural.name(voice)+" · "+p+"% · "+downloadEta.label(100-p),p);
                         });
@@ -190,16 +195,18 @@ final class TranslateBook extends FolioScreen {
             }
             String key=book,problem=error;
             n.main.post(()->{
-                n.making=false;running=false;
-                if(canceled || r.isDestroyed() || !isShowing())return;
+                running=false;
+                if(!n.translating())return;
+                n.finishTranslation(canceled?"Translation progress saved. Choose the same languages to resume.":problem!=null?problem:"Translation saved in your library.");
+                if(r.isDestroyed()||!isShowing())return;
+                boolean visible=getWindow()!=null&&getWindow().getDecorView().hasWindowFocus();
                 dismiss();
-                if(problem!=null)n.message(problem);
-                if(key!=null)n.open(key,play && problem==null);
+                if(!canceled&&visible&&key!=null)n.open(key,play&&problem==null);
             });
         });
     }
     public void dismiss(){
-        if(running){canceled=true;n.message(Ui.s(R.string.ui_pausing_choose_the_same_languages_to));}
+        // Closing the dialog leaves its foreground job running. Pause from the notification.
         super.dismiss();
     }
 }

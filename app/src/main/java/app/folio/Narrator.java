@@ -43,6 +43,56 @@ public class Narrator extends Service {
     Runnable previewFinished,voicesUpdated,previewStarted,previewError;
     String previewToken;
     boolean choosing,making,warned;
+    // Translation is a foreground data-sync task, independent of its dialog.
+    String translationTitle="",translationStatus="";
+    int translationPercent=-1;
+    private Runnable translationCancel;
+    private PowerManager.WakeLock translationLock;
+    private long lastTranslationNotice;
+    boolean translating(){return translationCancel!=null;}
+    boolean beginTranslation(String name,Runnable cancel){
+        if(making||rendering()||recoveringRender||castDownloading||loading)return false;
+        pause();finishSession();main.removeCallbacks(expire);
+        translationTitle=name;translationStatus="Preparing…";translationPercent=-1;translationCancel=cancel;making=true;
+        try{
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("folio_translation","Book translation",NotificationManager.IMPORTANCE_LOW));
+            startForegroundService(new Intent(this,Narrator.class).setAction("translation-started"));
+            if(Build.VERSION.SDK_INT>=29)startForeground(1,translationNotification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(1,translationNotification());
+            translationLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Folio:translation");
+            translationLock.setReferenceCounted(false);translationLock.acquire(6*60*60*1000L);
+            refresh();return true;
+        }catch(RuntimeException e){finishTranslation("Could not start background translation. Please retry.");return false;}
+    }
+    Notification translationNotification(){
+        PendingIntent open=PendingIntent.getActivity(this,7,new Intent(this,Reader.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,"folio_translation").setSmallIcon(R.drawable.notification_folio)
+            .setContentTitle(translationTitle).setContentText(translationStatus).setContentIntent(open)
+            .setOnlyAlertOnce(true).setOngoing(true).setProgress(100,Math.max(0,translationPercent),translationPercent<0)
+            .addAction(R.drawable.notification_stop,"Pause translation",command("translation-stop")).build();
+    }
+    void translationProgress(String status,int percent){
+        if(!translating())return;
+        translationStatus=status;translationPercent=percent;
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastTranslationNotice>=1000||percent==100){lastTranslationNotice=now;getSystemService(NotificationManager.class).notify(1,translationNotification());refresh();}
+    }
+    void pauseTranslation(){if(translating()){translationCancel.run();translationProgress("Pausing · saving progress…",-1);}}
+    void finishTranslation(String status){
+        if(!translating())return;
+        translatingCleanup();
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+        getSystemService(NotificationManager.class).notify(7,new Notification.Builder(this,"folio_translation")
+            .setSmallIcon(R.drawable.notification_folio).setContentTitle("Book translation").setContentText(status)
+            .setStyle(new Notification.BigTextStyle().bigText(status)).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(this,7,new Intent(this,Reader.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).build());
+        refresh();message(status);
+    }
+    private void translatingCleanup(){
+        translationCancel=null;making=false;translationTitle="";translationStatus="";translationPercent=-1;
+        if(translationLock!=null&&translationLock.isHeld())translationLock.release();translationLock=null;
+    }
+
     volatile PhoneAudio capture;
     Recording archive;
     int[] order;
@@ -98,23 +148,39 @@ public class Narrator extends Service {
     }
     String voiceAssignmentKey(){return "qwen.assign."+(studioSingle()?"single.":"cast.")+id;}
     Map<String,Integer> assignedVoices(){
-        Map<String,Integer> choices=new TreeMap<>();try{org.json.JSONObject json=new org.json.JSONObject(prefs.getString(voiceAssignmentKey(),"{}"));java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next();int voice=json.optInt(key,-1);for(int v:Director.selectable)if(v==voice)choices.put(key,voice);}}catch(Exception ignored){}return choices;
+        Map<String,Integer> choices=new TreeMap<>();try{org.json.JSONObject json=new org.json.JSONObject(prefs.getString(voiceAssignmentKey(),"{}"));java.util.Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next();int voice=json.optInt(key,-1);if(ModelVoices.valid(ModelVoices.normalized(voice),studioLanguage()))choices.put(key,voice);}}catch(Exception ignored){}return choices;
     }
     void assignQwenVoice(String character,int voice){
         if(!studio()||loading||making||rendering()){message("Stop audiobook generation before changing voices.");return;}
-        Map<String,Integer> choices=assignedVoices();if(voice<0)choices.remove(character);else choices.put(character,voice);
+        Map<String,Integer> choices=assignedVoices();if(voice<0)choices.remove(character);else if(ModelVoices.valid(ModelVoices.normalized(voice),studioLanguage()))choices.put(character,voice);else return;
         org.json.JSONObject json=new org.json.JSONObject();for(Map.Entry<String,Integer> e:choices.entrySet())try{json.put(e.getKey(),e.getValue());}catch(org.json.JSONException ignored){}
         pause();prefs.edit().putString(voiceAssignmentKey(),json.toString()).apply();plannedLines=null;refresh();
     }
     List<List<Cast.Part>> castPlan(){
         String lang=studio()?studioLanguage():castLang();
-        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.applyVoices(castParts,assignedVoices());Director.plan(castParts,0,72);}plannedLang=lang;plannedLines=lines;}
+        if(plannedLines!=lines||!lang.equals(plannedLang)){castParts=studio()?Director.multilingualCast(lines,lang,studioSingle()):Cast.plan(lines,lang,pocketCastDemo());if(studio()){Director.plan(castParts,0,72);ModelVoices.applyOverrides(castParts,assignedVoices(),lang);}plannedLang=lang;plannedLines=lines;}
         return castParts;
     }
     boolean castReady(){
-        if(studio())return Studio.installed(this);
+        if(studio()){
+            if(!Studio.installed(this))return false;
+            for(int saved:assignedVoices().values()){
+                int ref=ModelVoices.normalized(saved);
+                if(ModelVoices.model(ref)!=ModelVoices.QWEN&&!VoicePacks.installed(getNoBackupFilesDir(),ModelVoices.raw(ref)))return false;
+            }
+            return true;
+        }
         for(int voice:Cast.packs(castLang(),pocketCastDemo()))if(!VoicePacks.installed(getNoBackupFilesDir(),voice))return false;
         return true;
+    }
+    boolean queueMissingCharacterVoices(){
+        boolean queued=false;
+        for(int saved:assignedVoices().values()){
+            int ref=ModelVoices.normalized(saved),raw=ModelVoices.raw(ref);
+            if(ModelVoices.model(ref)!=ModelVoices.QWEN&&!VoicePacks.installed(getNoBackupFilesDir(),raw)){DownloadWork.voice(this,raw);queued=true;}
+        }
+        if(queued)message("Selected character voices queued. See Downloads.");
+        return queued;
     }
     void setCast(boolean enabled,String lang){
         if(id==null||archive!=null||making)return;
@@ -153,10 +219,15 @@ public class Narrator extends Service {
     String audioGroup(String book){return TranslationJob.group(family(book),language(book));}
     Recording edition(){
         String name=castEnabled()?("es".equals(castLang())?(pocketCastDemo()?"Character cast v6 Pocket Spanish (Mara) · ":"Character cast v5 Compact Spanish · "):"Character cast v3 · ")+castLang():speaker>=0?Neural.name(speaker):voice==null?"Phone":voice.getName();
+        int voiceStyle=neural.smoothing(null);
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))
-            name+=VoiceSmooth.suffix(prefs.getInt("spanish.smoothing",0))+VoiceExpression.suffix(prefs.getInt("spanish.expression",0));
+            name+=VoiceSmooth.suffix(VoiceStyle.smooth(voiceStyle))+VoiceExpression.suffix(VoiceStyle.expression(voiceStyle));
         if(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker))name+=" · Narration v5";
         if(studio()){String version="es".equals(studioLanguage())?"Qwen ES v1":"Qwen "+studioLanguage().toUpperCase(java.util.Locale.ROOT)+" v1";name=(studioSingle()?"Single narrator · ":"Character cast · ")+version;Map<String,Integer> choices=assignedVoices();if(!choices.isEmpty())name+=" · custom "+UUID.nameUUIDFromBytes(choices.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        if(voiceStyle!=0){
+            if(!studio()&&(castEnabled()?"es".equals(castLang()):Neural.spanish(speaker)))name+=" · Global voice style v1";
+            else name+=VoiceStyle.suffix(voiceStyle);
+        }
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -177,7 +248,7 @@ public class Narrator extends Service {
     void savePhone(PhoneAudio data){
         if(worker.isShutdown())return;
         worker.execute(()->{
-            try{data.recording.save(data.index,data.clip(),data.ticket);}
+            try{Recording.Clip clip=data.clip();data.recording.saveLive(data.index,clip,data.ticket);data.recording.saveWords(data.index,clip.words,data.ticket);}
             catch(IOException e){main.post(this::saveWarning);}
         });
     }
@@ -186,20 +257,24 @@ public class Narrator extends Service {
     AudioManager audio;
     AudioFocusRequest focus;
     PowerManager.WakeLock lock,renderLock;
-    QwenJob renderJob;
+    volatile QwenJob renderJob;
+    boolean phoneInitialized,savedPhonePlayback;
     String lastRenderStatus="";
     private static final String RENDER_BOOK="qwen.resume.book",RENDER_EDITION="qwen.resume.edition",RENDER_FROM="qwen.resume.from";
     boolean recoveringRender;
     void clearRenderResume(){prefs.edit().remove(RENDER_BOOK).remove(RENDER_EDITION).remove(RENDER_FROM).commit();}
     void recoverRender(String key){
-        if(!key.equals(prefs.getString(RENDER_BOOK,"")))return;
-        if(!studio()||!Studio.installed(this)||!edition().dir.getName().equals(prefs.getString(RENDER_EDITION,""))){
+        if(!key.equals(prefs.getString(RENDER_BOOK,""))||rendering()||loading)return;
+        boolean phone=!castEnabled()&&speaker<0;
+        if(phone&&!phoneInitialized)return; // Voice selection is finalized by TextToSpeech.onInit.
+        boolean available=castEnabled()?castReady():phone?ready&&voice!=null:Neural.assetsReady(this,speaker);
+        if(!available||!edition().dir.getName().equals(prefs.getString(RENDER_EDITION,""))){
             clearRenderResume();recoveringRender=false;
             lastRenderStatus="Saved audio kept. Voice or book changed; tap Generate Audio to resume.";
             if(!playing)stopForeground(STOP_FOREGROUND_REMOVE);
             refresh();return;
         }
-        startQwenRender(prefs.getInt(RENDER_FROM,pos));
+        startRender(prefs.getInt(RENDER_FROM,pos));
     }
     final BroadcastReceiver noisy=new BroadcastReceiver(){
         public void onReceive(Context c,Intent i){pause();if(previewFinished!=null)previewFinished.run();}
@@ -242,7 +317,9 @@ public class Narrator extends Service {
                 engine.setOnUtteranceProgressListener(listener);
                 scanVoices();
             }
+            phoneInitialized=true;
             if(!ready)error=Ui.s(R.string.ui_install_an_offline_voice_in_android);
+            if(id!=null&&!loading&&!rendering()&&id.equals(prefs.getString(RENDER_BOOK,"")))recoverRender(id);
             if(voicesUpdated!=null)voicesUpdated.run();
             if(phonePending){phonePending=false;if(ready)play();else message(error);}
             refresh();
@@ -326,10 +403,10 @@ public class Narrator extends Service {
                 AmbienceTimeline cues=sourceMatches?AmbienceTimeline.loadOrBuild(getFilesDir(),signature,all):AmbienceTimeline.empty(0);
                 main.post(()->{
                     if(token!=loadCount)return;
-                    loading=false;offsetMs=0;
+                    loading=false;offsetMs=0;savedPhonePlayback=false;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
-                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+rec.voice;
+                    title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
                     lines=parts;chapters=index;ambienceTimeline=cues;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
@@ -363,7 +440,7 @@ public class Narrator extends Service {
     String renderStatus(){
         QwenJob job=renderJob;
         if(job==null)return lastRenderStatus;
-        return (job.canceled?"Stopping after this sentence · ":"Generating · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes)+" saved · "+Reader.mb(job.storedBytes)+" · "+job.estimate();
+        return (job.canceled?"Stopping after this sentence · ":"Generating · ")+job.recording.title+" · "+job.completed+"/"+job.recording.total+" sentences · "+QwenJob.duration(job.bytes,job.recording.hz>0?job.recording.hz:24000)+" saved · "+Reader.mb(job.storedBytes)+" · "+job.estimate();
     }
     void promoteForeground(){
         if(Build.VERSION.SDK_INT>=29){
@@ -373,13 +450,29 @@ public class Narrator extends Service {
             startForeground(1,notification(),type);
         }else startForeground(1,notification());
     }
-    void startQwenRender(){startQwenRender(pos);}
-    void startQwenRender(int from){
-        if(!studio()||!Studio.installed(this)||loading||making||lines.isEmpty()||archive!=null)return;
+    void startQwenRender(){if(studio())startRender(pos);}
+    void startRender(){startRender(pos);}
+    private boolean renderWork(Recording rec,int index){
+        if(!rec.hasPart(index))return true;
+        try{return (Build.VERSION.SDK_INT>=29&&rec.compressedFrames(rec.part(index))<0)
+            ||(rec.isQwen()&&QwenAlignment.installed(this)&&!rec.timings(index).isFile());}
+        catch(IOException e){return true;}
+    }
+    void startRender(int from){
+        if(loading||making||choosing||lines.isEmpty()||archive!=null||id==null)return;
         if(rendering()){if(!renderJob.recording.dir.equals(edition().dir))message("Another audiobook is generating. Stop it first or let it finish.");return;}
+        boolean phone=!castEnabled()&&speaker<0;
+        if(castEnabled()&&!castReady()){if(studio()){if(!queueMissingCharacterVoices())message("Prepare Ultra Natural Voices first.");}else downloadCast(castLang());return;}
+        if(!castEnabled()&&!phone&&!Neural.assetsReady(this,speaker)){DownloadWork.voice(this,speaker);message("Voice download queued. Tap Generate Audio once ready.");return;}
+        if(phone&&(!ready||engine==null||voice==null||voice.isNetworkConnectionRequired())){message("Choose an installed offline device voice first.");return;}
+        if(phone&&!language(id).isEmpty()&&!voice.getLocale().getLanguage().equals(language(id))){message("Choose an offline device voice in the book's language.");return;}
         Recording rec=edition();
-        QwenJob job=new QwenJob(rec,castPlan(),from);java.util.List<String> sourceLines=new java.util.ArrayList<>(lines);
-        renderJob=job;lastRenderStatus="";neural.backgroundQwen=true;
+        QwenJob job=new QwenJob(rec,castEnabled()?castPlan():null,from,speaker);
+        List<String> sourceLines=new ArrayList<>(lines);
+        String phoneName=phone?voice.getName():null,phoneEngine=phone?engine.getDefaultEngine():null;
+        boolean resumePhone=phone&&playing;
+        if(resumePhone)pause();
+        renderJob=job;lastRenderStatus="";neural.backgroundQwen=rec.isQwen();
         try{
             if(!recoveringRender)startForegroundService(new Intent(this,Narrator.class).setAction("render-started"));
             promoteForeground();renderLock.acquire();recoveringRender=false;
@@ -390,27 +483,43 @@ public class Narrator extends Service {
         }
         updateGenerationNotice();main.removeCallbacks(generationNoticeTick);main.postDelayed(generationNoticeTick,4000);
         refresh();
-        new Thread(()->{
-            String failure=null;
+        Thread renderThread=new Thread(()->{
+            String failure=null;PhoneRender device=null;
             try{
-                job.scan();job.storedBytes=rec.bytes(rec.indices());
+                job.scan();
                 boolean[] work=new boolean[rec.total];int pending=0;
-                for(int i=0;i<rec.total;i++)if(!rec.part(i).isFile()||rec.compressedFrames(rec.part(i))<0||(QwenAlignment.installed(this)&&!rec.timings(i).isFile())){work[i]=true;pending++;}
+                for(int i=0;i<rec.total;i++)if(renderWork(rec,i)){work[i]=true;pending++;}
                 job.remainingWork=pending;main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(!rec.part(index).isFile()||rec.compressedFrames(rec.part(index))<0||(QwenAlignment.installed(this)&&!rec.timings(index).isFile())){
+                    if(renderWork(rec,index)){
                         job.processing=index;main.post(()->{if(renderJob==job)renderProgress(job);});
-                        long before=SystemClock.elapsedRealtime(),oldSize=rec.part(index).length();
-                        neural.generateCast(rec,index,job.parts.get(index),rec.speed,sourceLines.get(index)).get();
-                        job.eta.sample(SystemClock.elapsedRealtime()-before,1);job.storedBytes=Math.max(0,job.storedBytes+rec.part(index).length()-oldSize);
+                        long before=SystemClock.elapsedRealtime();
+                        if(job.parts!=null)neural.generateCast(rec,index,job.parts.get(index),rec.speed,rec.isQwen()?sourceLines.get(index):null).get();
+                        else if(!rec.hasPart(index)){
+                            if(job.phone()){
+                                if(device==null){device=new PhoneRender(this);device.prepare(phoneEngine,phoneName,()->job.canceled);}
+                                device.generate(rec,index,sourceLines.get(index),()->job.canceled);
+                            }else neural.generate(rec,index,sourceLines,job.speaker,rec.speed).get();
+                        }
+                        if(job.canceled)break;
+                        if(!rec.isQwen()&&rec.hasPart(index)&&Build.VERSION.SDK_INT>=29)rec.optimize(index,Recording.epoch);
+                        job.eta.sample(SystemClock.elapsedRealtime()-before,1);
                     }
+                    if(!rec.hasPart(index))throw new IOException("Sentence "+(index+1)+" was not saved");
                     if(work[index])job.remainingWork=Math.max(0,job.remainingWork-1);
-                    job.mark(index);job.processing=-1;main.post(()->renderProgress(job));
+                    job.mark(index);
+                    // Some standard voices generate adjacent sentences together.
+                    if(index+1<rec.total&&rec.hasPart(index+1))job.mark(index+1);
+                    job.processing=-1;main.post(()->renderProgress(job));
                 }
+                if(!job.canceled){job.scan();if(job.completed!=rec.total)throw new IOException("Audiobook is incomplete; resume generation.");}
             }catch(Exception|LinkageError e){failure=e.getCause()==null?e.toString():e.getCause().toString();}
+            finally{if(device!=null)device.close();}
             String result=failure;main.post(()->finishRender(job,result));
-        },"Folio full Qwen audiobook").start();
+        },"Folio background audiobook");
+        renderThread.start();
+        if(resumePhone)play();
     }
     long lastGenerationNotice;
     final Runnable generationNoticeTick=new Runnable(){public void run(){
@@ -431,7 +540,7 @@ public class Narrator extends Service {
     Notification generationNotification(QwenJob job){
         int percent=(int)(100L*job.completed/Math.max(1,job.recording.total));
         String detail=job.completed+"/"+job.recording.total+" "+Ui.t("sentences saved")+" · "+AudioTimeline.clock(job.bytes*500/Math.max(1,job.recording.hz==0?24000:job.recording.hz))+" "+Ui.t("Audio saved");
-        boolean sameEdition=!loading&&archive==null&&studio()&&java.util.Objects.equals(id,job.recording.book)&&edition().dir.equals(job.recording.dir);
+        boolean sameEdition=!loading&&archive==null&&java.util.Objects.equals(id,job.recording.book)&&edition().dir.equals(job.recording.dir);
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Reader.class),PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,"qwen-progress").setSmallIcon(R.drawable.notification_folio)
             .setContentTitle((job.canceled?"Stopping":"Generating audiobook")+" · "+percent+"%")
@@ -459,6 +568,7 @@ public class Narrator extends Service {
         refresh();message(lastRenderStatus);
     }
     @Override public void onTimeout(int startId,int fgsType){
+        if(translating()){pauseTranslation();finishTranslation("Android background time limit reached. Open Folio and choose the same languages to resume.");return;}
         main.removeCallbacks(generationNoticeTick);clearRenderResume();recoveringRender=false;
         if(renderJob!=null){
             QwenJob job=renderJob;job.canceled=true;renderJob=null;neural.backgroundQwen=false;
@@ -510,7 +620,7 @@ public class Narrator extends Service {
     void play(){
         if(choosing||making||playing||loading||lines.isEmpty())return;
         if(castEnabled()&&!castReady()){
-            if(studio())message("Download Qwen from the Voice menu first.");else downloadCast(castLang());return;
+            if(studio()){if(!queueMissingCharacterVoices())message("Prepare Ultra Natural Voices from the Voice menu first.");}else downloadCast(castLang());return;
         }
         if(!castEnabled() && speaker==-1 && ready && !language(id).isEmpty() && (voice==null || !voice.getLocale().getLanguage().equals(language(id)))){
             message(Ui.s(R.string.ui_select_a_phone_voice_in)+Ui.language(language(id))+Ui.s(R.string.ui_first));return;
@@ -550,6 +660,9 @@ public class Narrator extends Service {
         }
         if(i==null && !prefs.getBoolean("active",false)&&!rendering()){stopSelf();return START_NOT_STICKY;}
         String action=i==null?"resume":i.getAction();
+        if("translation-started".equals(action))return START_NOT_STICKY;
+        if("translation-stop".equals(action)){pauseTranslation();return START_NOT_STICKY;}
+        if(translating())return START_NOT_STICKY;
         if("render-started".equals(action))return rendering()?START_STICKY:START_NOT_STICKY;
         if("render-stop".equals(action)){stopQwenRender();return playing?START_STICKY:START_NOT_STICKY;}
         if("stop".equals(action)){pause();finishSession();if(!rendering())stopSelf();return START_NOT_STICKY;}
@@ -563,12 +676,14 @@ public class Narrator extends Service {
         return playing||autoPlay||rendering()||recoveringRender?START_STICKY:START_NOT_STICKY;
     }
     public void onTaskRemoved(Intent root){
+        if(translating()){super.onTaskRemoved(root);return;} // No automatic restart; the active foreground job keeps running.
         if(playing)checkpoint(false);
         if(rendering()){promoteForeground();renderProgress(renderJob);}
         super.onTaskRemoved(root);
     }
     void finishSession(){
         main.removeCallbacks(expire);
+        if(translating())return;
         if(rendering()){sessionStarted=false;session.setActive(false);promoteForeground();return;}
         if(!sessionStarted)return;
         sessionStarted=false;
@@ -608,7 +723,7 @@ public class Narrator extends Service {
         refresh();
     }
     long offsetMs,phoneStarted;
-    boolean phoneSpeech(){return archive==null&&!castEnabled()&&speaker<0;}
+    boolean phoneSpeech(){return archive==null&&!castEnabled()&&speaker<0&&!savedPhonePlayback;}
     long elapsedMs(){
         if(!playing)return offsetMs;
         if(phoneSpeech())return phoneStarted==0?0:SystemClock.elapsedRealtime()-phoneStarted;
@@ -627,7 +742,17 @@ public class Narrator extends Service {
         if(engine!=null)engine.setSpeechRate(speed);
         String token="read"+(++revision);
         Recording rec=archive==null?edition():archive;
-        if(archive!=null||castEnabled()||speaker>=0){
+        boolean phone=archive==null&&!castEnabled()&&speaker<0;
+        final java.util.function.BooleanSupplier growing=()->{
+            QwenJob j=renderJob;return j!=null&&j.phone()&&!j.canceled&&j.recording.dir.equals(rec.dir);
+        };
+        final boolean styledPhone=phone&&VoiceStyle.fromRecording(rec.voice)!=0;
+        savedPhonePlayback=phone&&(styledPhone||growing.getAsBoolean()||rec.hasPart(pos));
+        if(phone){
+            if(savedPhonePlayback){if(engine!=null)engine.stop();capture=null;}
+            else neural.stop();
+        }
+        if(archive!=null||castEnabled()||speaker>=0||savedPhonePlayback){
             neural.readBook(rec,archive==null?null:order,offsetMs,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
                 if(!playing||!("read"+revision).equals(token))return;
                 if(index!=pos){
@@ -639,7 +764,11 @@ public class Narrator extends Service {
                 }
                 updateSoundscape();
                 refresh();
-            },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->listener.onError(token),this::saveWarning);
+            },(sentence,a,b)->{if(playing&&("read"+revision).equals(token)&&pos==sentence){start=a;end=b;refresh();}},()->listener.onDone(token),()->{
+                // If a canceled render leaves a gap, continue with live device speech.
+                if(phone&&!styledPhone&&playing&&("read"+revision).equals(token)&&!growing.getAsBoolean()&&!rec.hasPart(pos)){offsetMs=0;speak();}
+                else listener.onError(token);
+            },this::saveWarning,growing,styledPhone&&engine!=null?engine.getDefaultEngine():null,styledPhone&&voice!=null?voice.getName():null);
         }else{
             phoneStarted=0;capture=new PhoneAudio(token,rec,pos);
             if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
@@ -666,6 +795,7 @@ public class Narrator extends Service {
             }
         }
         public void onRangeStart(String token,int a,int b,int frame){
+            PhoneAudio data=capture;if(data!=null&&data.token.equals(token))data.range(a,b,frame);
             main.post(()->{if(current(token)){start=a;end=b;refresh();}});
         }
         void finishPreview(String token){
@@ -697,6 +827,7 @@ public class Narrator extends Service {
         }
     };
     public void onDestroy(){
+        if(translating()){translationCancel.run();translatingCleanup();}
         main.removeCallbacks(sleep);main.removeCallbacks(generationNoticeTick);
         loadCount++;
         update=null;

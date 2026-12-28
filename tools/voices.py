@@ -28,7 +28,7 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
             for i in range(54):
                 selected[i*stride:(i+1)*stride]=data[i*stride:(i+1)*stride]
             z.writestr(name,selected)
-        elif name=='tokens.txt' or name.startswith('espeak-ng-data/'):
+        elif name in {'tokens.txt','lexicon-us-en.txt','lexicon-zh.txt','date-zh.fst','phone-zh.fst','number-zh.fst','LICENSE'} or name.startswith('espeak-ng-data/'):
             z.writestr(name,src.extractfile(item).read())
 
 # Bundle the complete verified model once; no separate English/Spanish download.
