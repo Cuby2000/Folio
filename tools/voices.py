@@ -10,7 +10,7 @@ def get(url,filename,digest):
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==digest,filename
     return dest
 aar=get('v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar','sherpa-1.13.8.aar','b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471')
-archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653')
+archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7')
 libs=root/'app/libs'
 libs.mkdir(exist_ok=True)
 shutil.copyfile(aar,libs/'sherpa.aar')

@@ -47,7 +47,7 @@ def generate(model_dir):
     import sherpa_onnx as s
     import numpy as np
     assert s.__version__ == '1.13.8', s.__version__
-    assert (model_dir / 'model.int8.onnx').stat().st_size == 114202993
+    assert (model_dir / 'model.int8.onnx').stat().st_size == 114260535
     assert (model_dir / 'voices.bin').stat().st_size == 54*510*256*4
     OUT.mkdir(parents=True, exist_ok=True)
     for lang in TEXT:
@@ -83,7 +83,7 @@ if __name__ == '__main__':
         model=args.model_dir
         if model is None:
             archive=ROOT/'build/speech/kok.tar.bz2'
-            assert hashlib.sha256(archive.read_bytes()).hexdigest()=='72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653'
+            assert hashlib.sha256(archive.read_bytes()).hexdigest()=='986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7'
             target=ROOT/'build/speech/kokoro-preview'
             target.mkdir(exist_ok=True)
             with tarfile.open(archive,'r:bz2') as tar: tar.extractall(target,filter='data')
