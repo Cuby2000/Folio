@@ -23,6 +23,7 @@ import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
     static final int MAX=4000000;
+    private static final long IMPORT_RESERVE=32L*1024*1024;
     static String read(InputStream in,int limit) throws IOException {
         try(InputStream stream=in; ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];
@@ -86,10 +87,18 @@ final class Documents {
             try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
                 if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
                 byte[] buf=new byte[32768];
-                int total=0,last=0;
+                long total=0,last=0;
+                if(fileSize>tmp.getUsableSpace()-IMPORT_RESERVE)
+                    throw new IOException("Not enough free storage to import this document");
+                long remaining=0;
                 for(int n;(n=in.read(buf))!=-1;){
-                    if((total+=n)>100*1024*1024) throw new IOException(Ui.s(R.string.ui_maximum_file_size_is_100_mb));
+                    if(remaining<n)remaining=tmp.getUsableSpace()-IMPORT_RESERVE;
+                    if(remaining<n)throw new IOException("Not enough free storage to import this document");
                     out.write(buf,0,n);
+                    total+=n;
+                    remaining-=n;
+                    // Refresh periodically in case another process is also using storage.
+                    if(total/(4*1024*1024)!=(total-n)/(4*1024*1024))remaining=0;
                     if(total-last>=256*1024){last=total;progress.update(name,0,"Reading file · "+(total/1024)+" KB",total,fileSize);}
                 }
             }
@@ -154,11 +163,11 @@ final class Documents {
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
                 throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
-            try{
-                String text=pdfBoxText(doc,name,progress);
+            try(PdfOcr ocr=new PdfOcr(file)){
+                String text=pdfBoxText(doc,name,progress,ocr);
                 if(!text.trim().isEmpty())return text;
                 first=new IOException("PDFBox found no readable text");
-            }catch(PdfLimitException limit){throw limit;}
+            }catch(PdfLimitException | PdfOcr.Failure error){throw error;}
             catch(IOException | RuntimeException e){first=e;}
             catch(StackOverflowError e){first=new IOException("PDF structure is too deeply nested",e);}
         }
@@ -177,8 +186,7 @@ final class Documents {
         }
         throw new IOException("PDF import failed: "+describe(first),first);
     }
-    static String pdfBoxText(PDDocument doc) throws IOException {return pdfBoxText(doc,"PDF",SILENT);}
-    static String pdfBoxText(PDDocument doc,String name,Progress progress) throws IOException {
+    private static String pdfBoxText(PDDocument doc,String name,Progress progress,PdfOcr ocr) throws IOException {
         StringBuilder result=new StringBuilder();
         int pages=doc.getNumberOfPages();
         for(int page=1;page<=pages;page++){
@@ -187,6 +195,10 @@ final class Documents {
             catch(IOException | RuntimeException e){
                 // Some font/layout errors only occur during position sorting.
                 text=pdfPage(doc,page,false);
+            }
+            if(PdfOcr.needsRecognition(text)){
+                progress.update(name,1,"Recognizing text on page "+page+" / "+pages,page-1,pages);
+                text=ocr.supplement(page-1,text);
             }
             appendPdfPage(result,text);
             if(page==1||page==pages||page%3==0)progress.update(name,1,"Extracting page "+page+" / "+pages,page,pages);
@@ -222,7 +234,7 @@ final class Documents {
             PdfRenderer renderer;
             try{renderer=new PdfRenderer(fd);}
             catch(IOException | RuntimeException | LinkageError e){fd.close();throw e;}
-            try(PdfRenderer closeable=renderer){
+            try(PdfRenderer closeable=renderer; PdfOcr ocr=new PdfOcr(file)){
                 for(int p=0;p<renderer.getPageCount();p++){
                     try(PdfRenderer.Page page=renderer.openPage(p)){
                         StringBuilder text=new StringBuilder();
@@ -233,7 +245,12 @@ final class Documents {
                             if(text.length()>0)text.append('\n');
                             text.append(value);
                         }
-                        appendPdfPage(result,text.toString());
+                        String extracted=text.toString();
+                        if(PdfOcr.needsRecognition(extracted)){
+                            progress.update(name,1,"Recognizing text on page "+(p+1)+" / "+renderer.getPageCount(),p,renderer.getPageCount());
+                            extracted=ocr.supplement(page,extracted);
+                        }
+                        appendPdfPage(result,extracted);
                         int pages=renderer.getPageCount();if(p==0||p+1==pages||p%3==0)progress.update(name,1,"Extracting page "+(p+1)+" / "+pages,p+1,pages);
                     }
                 }
