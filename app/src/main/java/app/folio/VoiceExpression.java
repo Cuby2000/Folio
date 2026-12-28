@@ -10,43 +10,94 @@ final class VoiceExpression {
     private VoiceExpression(){}
     static int clamp(int level){return Math.max(0,Math.min(2,level));}
     static String label(int level){return new String[]{"Off","Gentle","Expressive"}[clamp(level)];}
-    static String suffix(int level){return " · Expression v3 "+label(level);}
+    static String suffix(int level){return " · Expression v4 "+label(level);}
     static int fromRecording(String name,int fallback){
-        for(int i=0;i<3;i++)if(name.contains(suffix(i))||name.contains(" · Expression v2 "+label(i)))return i;
+        for(int i=0;i<3;i++)if(name.contains(suffix(i))||name.contains(" · Expression v3 "+label(i))||name.contains(" · Expression v2 "+label(i)))return i;
         return clamp(fallback);
     }
-    enum Mood {NARRATIVE,QUESTION,WH_QUESTION,EXCITED,REFLECTIVE,SOFT,FEAR,ANGER,JOY}
+    enum Mood {NARRATIVE,QUESTION,WH_QUESTION,EXCITED,REFLECTIVE,SOFT,FEAR,ANGER,JOY,TENDER,IRONY,SURPRISE,HESITANT}
     static Mood mood(String text){
         String s=Normalizer.normalize(text,Normalizer.Form.NFC).toLowerCase(Locale.ROOT).trim();
-        if(s.matches("(?s).*\\b(susurró|murmuró|en voz baja|suavemente|con ternura)\\b.*"))return Mood.SOFT;
-        if(s.contains("¿")||s.contains("?")){
-            if(s.matches("(?s).*¿?\\b(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)\\b.*"))return Mood.WH_QUESTION;
+        if(s.matches("(?s).*\\b(susurró|murmuró|en voz baja|suavemente|con ternura)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
+        if(s.contains("¿")||s.contains("?")||s.contains("？")||s.contains("؟")){
+            if(s.matches("(?s).*¿?\\b(qué|quién|quiénes|cómo|cuándo|dónde|cuál|cuáles|cuánto|cuánta|cuántos|cuántas|what|who|how|when|where|which|why|pourquoi|comment|quand|wer|wie|wann|warum|wo|cosa|come|quando|perché|como|onde|por que|почему|когда|где)(?![\\p{L}\\p{N}_]).*"))return Mood.WH_QUESTION;
             return Mood.QUESTION;
         }
-        if(s.matches("(?s).*\\b(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)\\b.*"))return Mood.FEAR;
-        if(s.matches("(?s).*\\b(enfadad[oa]|furios[oa]|rabia|angry|furious)\\b.*"))return Mood.ANGER;
-        if(s.matches("(?s).*\\b(feliz|content[oa]|sonrió|happy|delighted)\\b.*"))return Mood.JOY;
-        if(s.contains("¡")||s.contains("!"))return Mood.EXCITED;
-        if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)\\b.*"))return Mood.REFLECTIVE;
+        if(s.matches("(?s).*\\b(miedo|asustad[oa]|terror|temblaba|fear|afraid|terrified)(?![\\p{L}\\p{N}_]).*"))return Mood.FEAR;
+        if(s.matches("(?s).*\\b(enfadad[oa]|furios[oa]|rabia|angry|furious)(?![\\p{L}\\p{N}_]).*"))return Mood.ANGER;
+        if(s.matches("(?s).*\\b(feliz|content[oa]|sonrió|happy|delighted)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
+        if(s.contains("¡")||s.contains("!")||s.contains("！"))return Mood.EXCITED;
+        if(s.contains("…")||s.contains("...")||s.matches("(?s).*\\b(triste|tristeza|lloró|recordó|nostalgia|lentamente|suspiró)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        // Language-neutral punctuation above and conservative multilingual delivery cues.
+        if(s.matches("(?s).*(?<![\\p{L}])(whispered|softly|chuchota|doucement|flüsterte|leise|sussurrò|sussurrou|șopti|шепотом|тихо|همس)(?![\\p{L}]).*")||contains(s,"轻声","低声","ささや","속삭","धीरे से"))return Mood.SOFT;
+        if(s.matches("(?s).*(?<![\\p{L}])(triste|sad|sadly|traurig|tristemente|trist|грустно|حزين)(?![\\p{L}]).*")||contains(s,"悲伤","悲し","슬픈","उदास"))return Mood.REFLECTIVE;
+        if(s.matches("(?s).*(?<![\\p{L}])(heureux|heureuse|glücklich|felice|feliz|fericit|радостно|سعيد)(?![\\p{L}]).*")||contains(s,"开心","高兴","嬉し","기쁜","खुश"))return Mood.JOY;
+        if(s.matches("(?s).*(?<![\\p{L}])(peur|angst|paura|medo|frică|страх|خائف)(?![\\p{L}]).*")||contains(s,"害怕","恐れ","무서","डर"))return Mood.FEAR;
+        if(s.matches("(?s).*(?<![\\p{L}])(furieux|furieuse|wütend|arrabbiato|zangado|furios|сердито|غاضب)(?![\\p{L}]).*")||contains(s,"生气","怒っ","화가","गुस्सा"))return Mood.ANGER;
         return Mood.NARRATIVE;
     }
+    private static boolean contains(String text,String... cues){for(String cue:cues)if(text.contains(cue))return true;return false;}
     // Dialogue tags describe delivery but must never be inserted into spoken text.
+    private static Mood evidence(String s){
+        s=s.replaceAll("\\b(no (?:tenía|tengo|siento) miedo|sin miedo|not afraid|no estaba triste)\\b","");
+        if(s.matches(".*\\b(ironía|sarc[aá]smo|sarcástic[oa]|sarcastically|rolled (his|her) eyes)(?![\\p{L}\\p{N}_]).*"))return Mood.IRONY;
+        if(s.matches(".*\\b(ternura|acarició|mi amor|cariño|tenderly|darling)(?![\\p{L}\\p{N}_]).*"))return Mood.TENDER;
+        if(s.matches(".*\\b(sorprendid[oa]|boquiabiert[oa]|no puede ser|astonished|surprised)(?![\\p{L}\\p{N}_]).*"))return Mood.SURPRISE;
+        if(s.matches(".*\\b(vaciló|titubeó|dudó|no sé si|hesitated|unsure)(?![\\p{L}\\p{N}_]).*"))return Mood.HESITANT;
+        if(s.matches(".*\\b(sollozó|lloraba|falleció|murió|duelo|lágrimas|echo de menos|died|tears|sobbed|grief|sadly)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        if(s.matches(".*\\b(peligro|pánico|temblaban|amenaza|danger|trembling)(?![\\p{L}\\p{N}_]).*"))return Mood.FEAR;
+        if(s.matches(".*\\b(alegría|alivio|celebraron|reía|relieved|laughed)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
+        return mood(s.replaceAll("[¡!¿?…！？؟]",""));
+    }
     static Mood delivery(String text,String context){
-        String c=Normalizer.normalize(context==null?"":context,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-        if(c.matches("(?s).*\\b(susurró|murmuró|en voz baja|con ternura)\\b.*"))return Mood.SOFT;
-        if(c.matches("(?s).*\\b(sollozó|lloró|suspiró|con tristeza)\\b.*"))return Mood.REFLECTIVE;
-        if(c.matches("(?s).*\\b(gritó|exclamó|vociferó)\\b.*")){
-            Mood m=mood(text);
-            return m==Mood.ANGER||m==Mood.FEAR||m==Mood.JOY?m:Mood.EXCITED;
+        String[] scene=(context==null?"":context).toLowerCase(Locale.ROOT).split("\u001f",-1);
+        String cue=scene[0];
+        if(cue.matches(".*\\b(whispered|murmured|susurró|murmuró|en voz baja)(?![\\p{L}\\p{N}_]).*"))return Mood.SOFT;
+        if(cue.matches(".*\\b(suspiró|sighed|sobbed|sollozó|lloró|con tristeza)(?![\\p{L}\\p{N}_]).*"))return Mood.REFLECTIVE;
+        if(cue.matches(".*\\b(se ri[oó]|laughed)(?![\\p{L}\\p{N}_]).*"))return Mood.JOY;
+        String line=text.toLowerCase(Locale.ROOT);
+        Mood local=evidence(line);
+        if(local!=Mood.NARRATIVE)return local;
+        if(cue.matches(".*\\b(gritó|shouted|exclamó|vociferó|exclaimed)(?![\\p{L}\\p{N}_]).*"))return Mood.EXCITED;
+        if(scene.length==7){
+            // A positive reply to a failure can reverse the literal meaning.
+            if(line.matches(".*\\b(genial|estupendo|perfecto|great|perfect)(?![\\p{L}\\p{N}_]).*")&&
+                scene[2].matches(".*\\b(averió|rompió|falló|perdimos|broke|failed)(?![\\p{L}\\p{N}_]).*"))return Mood.IRONY;
+            int[] votes=new int[Mood.values().length];
+            for(int j=2;j<=5;j++){
+                String neighbor=scene[j];
+                boolean same=neighbor.contains(scene[1]);
+                if(!same&&neighbor.matches(".*[«“\"—].*"))continue;
+                Mood hint=evidence(neighbor);
+                if(hint==Mood.NARRATIVE||hint==Mood.SOFT)continue;
+                votes[hint.ordinal()]+=(j==5?1:5-j)+(same?2:0);
+            }
+            Mood best=Mood.NARRATIVE;
+            for(Mood m:Mood.values())if(votes[m.ordinal()]>=3&&votes[m.ordinal()]>votes[best.ordinal()])best=m;
+            if(best!=Mood.NARRATIVE)return best;
         }
-        return mood(text);
+        return mood(line.replaceAll("no tengo miedo|sin miedo|not afraid",""));
+    }
+    // Native prosody carries pitch. Apply only a slow amplitude envelope.
+    static float[] envelope(float[] input,Mood mood,int level){
+        if(level==0)return input;
+        float[] result=new float[input.length];
+        for(int i=0;i<input.length;i++){
+            double gain=dynamics(mood,i/(double)input.length);
+            result[i]=(float)(input[i]*(1+(gain-1)*clamp(level)*.32));
+        }
+        return result;
     }
     // Change timing in the acoustic model rather than stretching the entire waveform.
     static float pace(String text,String context,float requested,int level){
         if(clamp(level)==0)return requested;
         double relative;
         switch(delivery(text,context)){
-            case SOFT:relative=.86;break;
+            case TENDER:relative=.935;break;
+            case IRONY:relative=.925;break;
+            case SURPRISE:relative=1.045;break;
+            case HESITANT:relative=.91;break;
+            case SOFT:relative=.89;break;
             case REFLECTIVE:relative=.88;break;
             case FEAR:relative=1.07;break;
             case ANGER:relative=1.06;break;
@@ -88,6 +139,10 @@ final class VoiceExpression {
             case ANGER:return shape(x,1.10,1.18,.96);
             case JOY:return shape(x,1.03,1.12,.98);
             case REFLECTIVE:return shape(x,.96,.88,.72);
+            case TENDER:return shape(x,.98,.96,.82);
+            case IRONY:return shape(x,1.06,.95,.91);
+            case SURPRISE:return shape(x,.96,1.18,1.03);
+            case HESITANT:return shape(x,.86,1.01,.89);
             case SOFT:return shape(x,.80,.88,.72);
             default:return shape(x,1.0,1.06,.91);
         }

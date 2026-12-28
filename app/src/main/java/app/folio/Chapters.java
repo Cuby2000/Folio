@@ -7,203 +7,195 @@ import java.util.regex.*;
 /** Index over existing sentence positions; never changes bookmarks or recordings. */
 final class Chapters {
     static final class Entry {
-        final int position;
-        final String title;
-        Entry(int position, String title) {
-            this.position = position;
-            this.title = title;
-        }
+        final int position; final String title;
+        Entry(int position,String title){this.position=position;this.title=title;}
     }
-
-    private static final String ROMAN = "[ivxlcdm]{1,15}";
-    private static final String NUMBER = "[0-9]{1,4}";
-    private static final int[] ROMAN_VALUES = {1, 5, 10, 50, 100, 500, 1000};
-    private static final List<String> ENGLISH = Arrays.asList(
-        "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten");
-    private static final List<String> SPANISH = Arrays.asList(
-        "", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez");
-    private static final Pattern EXPLICIT = Pattern.compile(
-        "^(chapter|capitulo|chapitre|capitol(?:ul)?|kapitel|capitolo|c\\s*a\\s*p\\.?|"
-        + "part(?:e|ie)?|book|libro|livre|section|seccion|sectiunea|abschnitt)\\s+("
-        + NUMBER + "|" + ROMAN + "|" + String.join("|", ENGLISH.subList(1, ENGLISH.size()))
-        + "|" + String.join("|", SPANISH.subList(1, SPANISH.size()))
-        + ")(?=$|[\\s.:)–—-])(.*)$");
-    private static final Pattern SPACED_CAP = Pattern.compile(
-        "^c\\s*a\\s*p\\.?\\s+([ivxlcdm](?:\\s*[ivxlcdm]){0,14})[.)]?$");
-    private static final Pattern NUMBERED_TITLE = Pattern.compile(
-        "^(" + NUMBER + "|" + ROMAN + ")([.)]|\\s+[-–—:])?\\s+\\p{Lu}.{1,99}$");
-    private static final Pattern VALID_ROMAN = Pattern.compile(
-        "m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})");
-    private static final Pattern FRONT = Pattern.compile(
-        "^(?:introduction|introduccion|introducere|prologue|prologo|prolog|preface|prefacio|prefata|"
-        + "epilogue|epilogo|epilog|conclusion|concluzie|afterword|acknowledgments|agradecimientos)"
-        + "(?:\\s*[:—–-]\\s*.+)?$");
-    private static final Pattern CONTENTS = Pattern.compile(
-        "^(?:table of contents|contents|contenido|indice|sommaire|cuprins|inhaltsverzeichnis)\\s*:?$");
-    private static final Pattern PAGE_LEADER = Pattern.compile("(?:\\.{2,}|…+|(?:\\.\\s+){2,})\\s*\\d+$");
-    private static final Pattern MARKDOWN = Pattern.compile("^#{1,6}\\s+(\\S.*?)(?:\\s+#+)?$");
-
-    private static final class Candidate {
-        final Entry entry;
-        final String family;
-        final int number;
-        final boolean weak;
-
-        Candidate(Entry entry, String family, int number, boolean weak) {
-            this.entry = entry;
-            this.family = family;
-            this.number = number;
-            this.weak = weak;
-        }
+    private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
+    private static final Pattern CAP=Pattern.compile("(?iu)^c\\s*a\\s*p\\s*\\.?\\s+([0-9]{1,3}|[ivxlcdm](?:\\s*[ivxlcdm]){0,9})\\s*[.]?$");
+    private static final Pattern NUMBER=Pattern.compile("^\\s*(\\d{1,3})[.)]?\\s+(\\p{Lu}[^\\n]{3,150})$");
+    private static final Pattern FRONT=Pattern.compile("(?iu)^(?:introduction|introducci[oó]n|prologue|pr[oó]logo|preface|prefacio|epilogue|ep[ií]logo|conclusion|conclusi[oó]n|afterword|acknowledgments|agradecimientos)(?:\\s*[:—–-]\\s*.*)?$");
+    private static final Pattern CONTENTS=Pattern.compile("(?iu)^(?:table of contents|contents|contenido|[ií]ndice|sommaire|cuprins)\\s*$");
+    private static final Pattern BACK=Pattern.compile("(?iu)^(?:notes|notas(?: al final)?|endnotes|footnotes|references|referencias(?: bibliogr[aá]ficas)?|bibliograf[ií]a|bibliography|[ií]ndice anal[ií]tico|index|works cited)\\s*[:.]?$");
+    private static final Pattern CITATION=Pattern.compile("(?iu)^(?:este p[aá]rrafo|esta l[ií]nea|esta frase|esta cita|this paragraph|this line|this quote|see(?: also)?|cf|ibid|op[.] cit|ibíd|cited in|quoted in|footnote|nota al pie|citado en|v[eé]ase|consultado|retrieved|adaptado|adapted)\\b.*");
+    private static final Pattern SOURCE=Pattern.compile("(?iu).*(?:\\b(?:pp?|vol|ed|fig)\\.\\s*\\d|\\bet al\\b|\\b(?:doi|isbn)\\b|https?://|\\.{3,}\\s*\\d+\\s*$|\\b\\p{L}+,\\s*\\p{L}\\.).*");
+    private static String tidy(String s){return s.replaceAll("\\s+"," ").trim();}
+    private static String norm(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
+    static boolean heading(String s){
+        if(s.length()<2||s.length()>170||SOURCE.matcher(s).matches())return false;
+        if(EXPLICIT.matcher(s).matches()||CAP.matcher(s).matches()||FRONT.matcher(s).matches())return true;
+        Matcher number=NUMBER.matcher(s);
+        if(!number.matches())return false;
+        String title=number.group(2);
+        return title.split("\\s+").length<=16&&!title.matches(".*[.!?]$")&&!CITATION.matcher(title).matches()
+            &&!title.matches("(?iu).*(?:https?://|www\\.|\\b(?:doi|isbn)\\b|\\b(?:18|19|20)\\d{2}\\b|[«»“”]).*");
     }
-
-    private static String tidy(String s) {
-        return s.replaceAll("\\s+", " ").trim();
+    private static int number(String s){
+        Matcher m=Pattern.compile("(?iu)^(?:(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel)\\s+)?(\\d{1,3})(?:\\b|[.)])").matcher(s);
+        return m.find()?Integer.parseInt(m.group(1)):-1;
     }
-
-    private static String normalize(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "")
-            .toLowerCase(Locale.ROOT);
+    private static boolean compatible(String a,String b){
+        String x=norm(a),y=norm(b);
+        return x.equals(y)||x.startsWith(y+" ")||y.startsWith(x+" ")||
+            (x.matches("(?iu)(chapter|capitulo|chapitre|capitol|kapitel) \\d+")&&number(a)==number(b));
     }
-
-    private static int number(String token) {
-        if (token.matches(NUMBER)) return Integer.parseInt(token);
-        int word = Math.max(ENGLISH.indexOf(token), SPANISH.indexOf(token));
-        if (word > 0) return word;
-        if (token.isEmpty() || !VALID_ROMAN.matcher(token).matches()) return -1;
-        int total = 0, previous = 0;
-        for (int i = token.length() - 1; i >= 0; i--) {
-            int value = "ivxlcdm".indexOf(token.charAt(i));
-            int digit = ROMAN_VALUES[value];
-            total += digit < previous ? -digit : digit;
-            previous = digit;
-        }
-        return total;
+    private static String key(String s){
+        String n=norm(s);
+        Matcher m=Pattern.compile("^(chapter|capitulo|chapitre|capitolul|capitol|kapitel) ([0-9]+|[ivxlcdm]+)\\b").matcher(n);
+        if(m.find())return "chapter "+m.group(2);
+        m=NUMBER.matcher(s);
+        if(m.matches())return "chapter "+m.group(1);
+        return n;
     }
-
-    private static Candidate classify(String line, int position, boolean standalone) {
-        if (line.length() > 170 || PAGE_LEADER.matcher(line).find()) return null;
-        String normalized = normalize(line);
-        Entry entry = new Entry(position, line);
-        Matcher markdown = MARKDOWN.matcher(line);
-        if (markdown.matches() && !CONTENTS.matcher(normalize(markdown.group(1))).matches())
-            return new Candidate(new Entry(position, markdown.group(1)), "", 0, false);
-        if (FRONT.matcher(normalized).matches()) return new Candidate(entry, "", 0, false);
-
-        Matcher spaced = SPACED_CAP.matcher(normalized);
-        if (spaced.matches()) {
-            int value = number(spaced.group(1).replace(" ", ""));
-            if (value > 0) return new Candidate(entry, "chapter", value, false);
+    private static void add(List<Entry> found,String title,int index,List<String> passages){
+        if(index<0||index>=passages.size())return;
+        String needle=norm(title),actual=norm(passages.get(index));
+        // Do not clamp a failed source mapping to the last sentence.
+        if(!(actual.equals(needle)||actual.startsWith(needle+" ")||(" "+actual+" ").contains(" "+needle+" ")))return;
+        for(int i=found.size()-1;i>=0&&found.get(i).position>=index;i--){
+            Entry old=found.get(i);
+            if(old.position==index&&key(old.title).equals(key(title)))return;
         }
-        Matcher explicit = EXPLICIT.matcher(normalized);
-        if (explicit.matches()) {
-            int value = number(explicit.group(2));
-            String suffix = explicit.group(3).trim();
-            String label = explicit.group(1);
-            boolean abbreviated = label.replace(" ", "").matches("cap\\.?");
-            boolean hasSeparator = suffix.matches("[:–—-]\\s*\\S.*");
-            boolean shortTitle = standalone && suffix.length() <= 65 && !suffix.matches(".*[.!?]$");
-            if (value > 0 && (suffix.isEmpty() || suffix.matches("[.)]") ||
-                hasSeparator || (!abbreviated && shortTitle))) {
-                String family = label.startsWith("part") ? "part"
-                    : label.matches("book|libro|livre") ? "book"
-                    : label.matches("section|seccion|sectiunea|abschnitt") ? "section" : "chapter";
-                return new Candidate(entry, family, value, false);
-            }
-        }
-
-        if (!standalone) return null;
-        // Bare Arabic numbers are indistinguishable from page numbers in text.
-        String roman = normalize(line.replaceFirst("[.)]$", ""));
-        if (line.equals(line.toUpperCase(Locale.ROOT)) && roman.matches(ROMAN)) {
-            int value = number(roman);
-            if (value > 0) return new Candidate(entry, "bare roman", value, true);
-        }
-        Matcher titled = NUMBERED_TITLE.matcher(line);
-        if (titled.matches() && !line.matches(".*[.!?]$")) {
-            String token = titled.group(1);
-            int value = number(normalize(token));
-            if (value > 0 && (token.matches(NUMBER) || token.equals(token.toUpperCase(Locale.ROOT))))
-                return new Candidate(entry, "numbered title", value, true);
-        }
-        return null;
+        found.add(new Entry(index,title));
     }
-
-    static List<Entry> scan(String raw, List<String> passages) {
-        if (passages.isEmpty()) return Collections.emptyList();
-        List<Candidate> candidates = new ArrayList<>();
-        int position = 0, contents = -1;
-        for (String block : raw.replace("\r", "").split("\\n\\s*\\n")) {
-            String flattened = tidy(block);
-            if (flattened.isEmpty()) continue;
-            String[] rows = block.split("\\n");
-            int start = 0, end = 0;
-            for (String row : rows) {
-                String line = tidy(row);
-                if (line.isEmpty()) continue;
-                // Locate the physical line in the same flattened text used by Passages.
-                // Matching in order avoids jumping to an earlier mention of the heading.
-                while (end <= start && position < passages.size()) {
-                    String passage = passages.get(position++);
-                    int match = flattened.indexOf(passage, end);
-                    if (match < 0) break;
-                    end = match + passage.length();
+    static List<Entry> scan(String raw,List<String> passages){
+        if(passages.isEmpty())return Collections.emptyList();
+        List<Entry> candidates=new ArrayList<>(),capChapters=new ArrayList<>();
+        int offset=0,toc=-1,back=-1;
+        for(String block:raw.replace("\r","").split("\\n\\s*\\n")){
+            List<String> parts=Passages.split(block);
+            if(parts.isEmpty())continue;
+            if(offset+parts.size()>passages.size())return Collections.emptyList();
+            int next=0;
+            String[] rows=block.split("\\n");
+            for(int j=0;j<rows.length;j++){
+                String line=tidy(rows[j]);
+                if(j>0&&!EXPLICIT.matcher(line).matches()&&!CAP.matcher(line).matches()&&!FRONT.matcher(line).matches()&&!CONTENTS.matcher(line).matches()&&!BACK.matcher(line).matches()&&!heading(tidy(rows[j-1])))continue;
+                if(line.matches("\\d{1,3}[.)]?")&&j+1<rows.length)line+=" "+tidy(rows[j+1]);
+                boolean contents=CONTENTS.matcher(line).matches(),end=BACK.matcher(line).matches();
+                if(!contents&&!end&&!heading(line))continue;
+                String needle=norm(line);
+                for(int k=next;k<parts.size();k++){
+                    String match=norm(parts.get(k));
+                    if(match.equals(needle)||match.startsWith(needle+" ")||(" "+match+" ").contains(" "+needle+" ")){
+                        int index=offset+k;
+                        if(contents&&toc<0&&index<Math.max(80,passages.size()/5))toc=index;
+                        else if(end&&back<0&&(index>passages.size()/2||line.matches("(?iu)(bibliography|works cited|bibliograf[ií]a|references|referencias)[:.]?")&&!candidates.isEmpty()))back=index;
+                        else if(!contents&&!end){add(candidates,line,index,passages);if(CAP.matcher(line).matches())add(capChapters,line,index,passages);}
+                        next=k;break;
+                    }
                 }
-                if (end <= start) return Collections.emptyList();
-                Candidate candidate = classify(line, position - 1, flattened.equals(line));
-                if (candidate != null) candidates.add(candidate);
-                if (position <= 80 && CONTENTS.matcher(normalize(line.replaceFirst("^#{1,6}\\s+", ""))).matches())
-                    contents = position - 1;
-                start += line.length() + 1;
             }
-            // The final physical line can contain several sentences.
-            while (end < flattened.length() && position < passages.size()) {
-                String passage = passages.get(position++);
-                int match = flattened.indexOf(passage, end);
-                if (match < 0) return Collections.emptyList();
-                end = match + passage.length();
+            // Only source headings, never arbitrary sentence fragments.
+            offset+=parts.size();
+        }
+        if(offset!=passages.size())return Collections.emptyList();
+        // Explicit CAP headings provide stronger evidence than numbered verses.
+        // Preserve repeated chapter numbers after a different chapter, as books restart.
+        if(capChapters.size()>=2){
+            List<Entry> result=new ArrayList<>();
+            String previous="";
+            for(Entry e:capChapters){
+                Matcher m=CAP.matcher(e.title);m.matches();
+                String current=norm(m.group(1)).replace(" ","");
+                if(!current.equals(previous)){result.add(e);previous=current;}
+            }
+            if(result.size()>=2)return Collections.unmodifiableList(result);
+        }
+        candidates.sort(Comparator.comparingInt(e->e.position));
+        final int cutoff=back;
+        if(cutoff>=0)candidates.removeIf(e->e.position>=cutoff);
+        // Contents entries are usually a tightly packed run. Remove only the early
+        // entries for which a matching title also occurs in the body.
+        int boundary=-1;
+        if(toc>=0){
+            boundary=toc;
+            for(Entry e:candidates){
+                if(e.position<=toc)continue;
+                if(e.position-boundary>6||e.position-toc>Math.max(35,Math.min(120,passages.size()/8)))break;
+                boundary=e.position;
+            }
+        }else if(candidates.size()>=3){
+            int first=candidates.get(0).position;
+            if(first<Math.max(30,passages.size()/10)){
+                int last=first,count=0;
+                for(Entry e:candidates){if(e.position-last>4||e.position-first>40)break;last=e.position;count++;}
+                if(count>=3)boundary=last;
             }
         }
-        return select(candidates, contents);
-    }
-
-    private static List<Entry> select(List<Candidate> candidates, int contents) {
-        Set<String> seen = new HashSet<>();
-        Set<Candidate> indexCopies = new HashSet<>();
-        if (contents >= 0) {
-            for (int i = candidates.size() - 1; i >= 0; i--) {
-                Candidate current = candidates.get(i);
-                if (current.entry.position < contents) break;
-                String key = current.weak || current.family.isEmpty()
-                    ? normalize(current.entry.title) : current.family + ":" + current.number;
-                if (!seen.add(key) && current.entry.position - contents <= 35) indexCopies.add(current);
+        // A short book can fit entirely inside the TOC window. A repeated first
+        // heading after prose marks the start of the body, even with a changed subtitle.
+        if(toc>=0){
+            Set<String> seen=new HashSet<>();
+            for(Entry e:candidates)if(e.position>toc&&e.position<=boundary){
+                if(!seen.add(key(e.title))){boundary=e.position-1;break;}
             }
         }
-        candidates.removeAll(indexCopies);
-        long explicit = candidates.stream().filter(c -> c.family.equals("chapter")).count();
-        Set<Candidate> supported = new HashSet<>();
-        Map<String, Candidate> previousWeak = new HashMap<>();
-        for (Candidate current : candidates) {
-            if (!current.weak) continue;
-            Candidate previous = previousWeak.put(current.family, current);
-            if (previous != null && current.number == previous.number + 1 &&
-                current.entry.position - previous.entry.position >= 2) {
-                supported.add(previous);
-                supported.add(current);
-            }
+        // A numbered chapter sequence must begin at one and move forward in the body.
+        // Prefer title agreement with the early contents, not just a matching number.
+        Map<Integer,List<Entry>> numbered=new TreeMap<>();
+        Map<Integer,List<Entry>> contentsTitles=new HashMap<>();
+        for(Entry e:candidates){
+            int number=number(e.title);
+            if(number<1)continue;
+            if(e.position<=boundary)contentsTitles.computeIfAbsent(number,k->new ArrayList<>()).add(e);
+            else numbered.computeIfAbsent(number,k->new ArrayList<>()).add(e);
         }
-        List<Entry> result = new ArrayList<>();
-        Map<String, Integer> lastNumber = new HashMap<>();
-        for (Candidate current : candidates) {
-            if (current.weak && (explicit >= 2 || !supported.contains(current))) continue;
-            if (!result.isEmpty() && result.get(result.size() - 1).position == current.entry.position) continue;
-            if (!current.family.isEmpty()) {
-                Integer previous = lastNumber.put(current.family, current.number);
-                if (previous != null && previous == current.number) continue;
-                if (current.family.equals("part") || current.family.equals("book")) lastNumber.remove("chapter");
+        List<Entry> sequence=new ArrayList<>();
+        int previous=boundary;
+        for(int num=1;num<=999;num++){
+            List<Entry> options=numbered.get(num);
+            if(options==null)continue;
+            Entry best=null;int score=-1;
+            for(Entry e:options){
+                if(e.position<=previous)continue;
+                int quality=EXPLICIT.matcher(e.title).matches()?2:0;
+                List<Entry> titles=contentsTitles.get(num);
+                if(titles!=null){
+                    boolean match=false;
+                    for(Entry title:titles)if(compatible(title.title,e.title)){match=true;break;}
+                    if(!match)continue;
+                    quality+=8;
+                }
+                // A gap is allowed only for a heading with strong independent evidence.
+                int expected=sequence.isEmpty()?1:number(sequence.get(sequence.size()-1).title)+1;
+                if(num!=expected&&quality==0)continue;
+                if(quality>score){best=e;score=quality;}
             }
-            result.add(current.entry);
+            if(best==null)continue;
+            List<Entry> titles=contentsTitles.get(num);
+            if(titles!=null)for(Entry title:titles)if(compatible(title.title,best.title)&&title.title.length()>best.title.length())best=new Entry(best.position,title.title);
+            sequence.add(best);previous=best.position;
         }
-        return Collections.unmodifiableList(result);
+        if(!sequence.isEmpty()){
+            List<Entry> clean=new ArrayList<>(sequence);
+            int first=sequence.get(0).position,last=sequence.get(sequence.size()-1).position;
+            Set<String> seenFront=new HashSet<>();
+            for(Entry e:candidates){
+                if(e.position<=boundary||number(e.title)>0)continue;
+                String title=norm(e.title);
+                boolean front=title.matches("^(introduction|introduccion|prologue|prologo|preface|prefacio)( .*|$)");
+                boolean end=title.matches("^(epilogue|epilogo|conclusion|afterword|acknowledgments|agradecimientos)( .*|$)");
+                if((front&&e.position<first||end&&e.position>last||EXPLICIT.matcher(e.title).matches())&&seenFront.add(key(e.title)))clean.add(e);
+            }
+            clean.sort(Comparator.comparingInt(e->e.position));
+            return Collections.unmodifiableList(clean);
+        }
+        Map<String,Entry> found=new LinkedHashMap<>();
+        for(Entry e:candidates){
+            if(number(e.title)>0&&!EXPLICIT.matcher(e.title).matches())continue;
+            if(e.position<=boundary){
+                boolean later=false;
+                for(Entry other:candidates)if(other.position>boundary&&key(other.title).equals(key(e.title))){later=true;break;}
+                if(later)continue;
+            }
+            // Never replace a real chapter with a later endnote of the same number.
+            String k=key(e.title);
+            if(!found.containsKey(k))found.put(k,e);
+        }
+        List<Entry> result=new ArrayList<>(found.values());
+        result.sort(Comparator.comparingInt(e->e.position));
+        List<Entry> unique=new ArrayList<>();
+        for(Entry e:result)if(unique.isEmpty()||unique.get(unique.size()-1).position!=e.position)unique.add(e);
+        return Collections.unmodifiableList(unique);
     }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/generation_content"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingTop="2dp" android:paddingBottom="2dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/generation_book" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/generation_percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingStart="8dp" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textStyle="bold"/>
+    </LinearLayout>
+    <TextView android:id="@+id/generation_count" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@android:style/TextAppearance.Material.Notification.Line2" android:maxLines="1"/>
+    <ProgressBar android:id="@+id/generation_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp" android:progressTint="#D4B581"/>
+    <ImageView android:id="@+id/generation_map" android:layout_width="match_parent" android:layout_height="22dp" android:scaleType="fitXY" android:contentDescription="Book generation map: gold saved, gray pending, line listening position"/>
+    <TextView android:id="@+id/generation_times" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@android:style/TextAppearance.Material.Notification.Line2" android:maxLines="2"/>
+    <TextView android:id="@+id/generation_activity" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@android:style/TextAppearance.Material.Notification.Line2" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

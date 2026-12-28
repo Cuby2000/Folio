@@ -40,6 +40,7 @@ final class VoiceSmooth {
         double attack=1-Math.exp(-1.0/(rate*.006));
         double release=1-Math.exp(-1.0/(rate*.085));
         double hp=0,lp=0,atten=0;
+        double reduction=new double[]{0,.35,.55,.72}[level];
         double staticCut=new double[]{0,.08,.15,.23}[level];
         double dynamicCut=new double[]{0,.12,.24,.34}[level];
         for(int i=0;i<in.length;i++){
@@ -55,7 +56,7 @@ final class VoiceSmooth {
             double targetGate=1;
             if(reliable){
                 double relative=Math.max(0,Math.min(1,(rms[i/frame]-floor*1.15)/(floor*3.5)));
-                targetGate=1-(new double[]{0,.35,.55,.72}[level])*(1-relative);
+                targetGate=1-reduction*(1-relative);
             }
             gate+=(targetGate>gate?attack:release)*(targetGate-gate);
             out[i]=(float)((body+high*(1-staticCut-atten))*gate);

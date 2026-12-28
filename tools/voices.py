@@ -9,8 +9,8 @@ def get(url,filename,digest):
         subprocess.run(['curl','-fLsS','--retry','2','https://github.com/k2-fsa/sherpa-onnx/releases/download/'+url,'-o',dest],check=True)
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==digest,filename
     return dest
-aar=get('v2.0.1/sherpa-onnx-static-link-onnxruntime-2.0.1.aar','sherpa-2.0.1.aar','07e042d97f3a6bd5b7fe74d4eef0513dc01a714b16c15a903250095aba43a575')
-archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7')
+aar=get('v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar','sherpa-1.13.8.aar','b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471')
+archive=get('tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2','kok.tar.bz2','72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653')
 libs=root/'app/libs'
 libs.mkdir(exist_ok=True)
 shutil.copyfile(aar,libs/'sherpa.aar')
@@ -28,7 +28,7 @@ with tarfile.open(archive,'r|bz2') as src,zipfile.ZipFile(out/'english.zip','w',
             for i in range(54):
                 selected[i*stride:(i+1)*stride]=data[i*stride:(i+1)*stride]
             z.writestr(name,selected)
-        elif name=='tokens.txt' or name.startswith('espeak-ng-data/'):
+        elif name in {'tokens.txt','lexicon-us-en.txt','lexicon-zh.txt','date-zh.fst','phone-zh.fst','number-zh.fst','LICENSE'} or name.startswith('espeak-ng-data/'):
             z.writestr(name,src.extractfile(item).read())
 
 # Bundle the complete verified model once; no separate English/Spanish download.

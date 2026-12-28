@@ -13,7 +13,14 @@ class FolioScreen extends Dialog {
     private final Reader owner;
     FolioScreen(Reader reader){
         super(reader,R.style.Folio);owner=reader;
+        if(Themes.dark()){
+            getWindow().setStatusBarColor(Reader.PAPER);
+            getWindow().setNavigationBarColor(Reader.PAPER);
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
+        if(FolioMotion.enabled()&&getWindow()!=null)getWindow().setWindowAnimations(R.style.FolioScreenMotion);
     }
+    @Override public void setContentView(View view){GlassUI.screen(owner,view);super.setContentView(view);}
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(focused)focus(owner,getWindow());
@@ -40,7 +47,7 @@ class FolioScreen extends Dialog {
             bottom=frame.getRootWindowInsets().getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()).bottom;
         lp.setMargins(r.dp(16),0,r.dp(16),bottom+r.dp(22));
         label.setOnClickListener(v->frame.removeView(v));
-        frame.addView(label,lp);
+        frame.addView(label,lp);FolioMotion.enter(label,0,r.dp(10));
         label.postDelayed(()->frame.removeView(label),text.length()>70?6000:3500);
         return true;
     }

@@ -42,11 +42,12 @@ final class ReadingTools {
         TextView note=r.label(Ui.s(R.string.voice_note),13,MUTED,false);r.pad(note,12,6);panel.addView(note,-1,-2);
         heading(panel,Ui.s(R.string.ui_playback));
         boolean es=Ui.locale().getLanguage().equals("es");
-        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false)||p.getBoolean(Soundscape.MUSIC,false);
-        button(panel,(es?"Ambiente y música":"Background sound & music")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
+        boolean soundOn=p.getBoolean(Soundscape.AMBIENCE,false);
+        button(panel,(es?"Sonidos del entorno":"Background sounds")+" · "+(soundOn?(es?"Activado":"On"):(es?"Desactivado":"Off")),()->{dialog.dismiss();soundscape();});
         toggle(panel,Ui.s(R.string.ui_repeat_book),"repeat",false);
         toggle(panel,Ui.s(R.string.ui_keep_display_on_while_reading),"awake",true);
         heading(panel,Ui.s(R.string.ui_reading));
+        button(panel,es?"Texto y papel":"Text and paper",()->{dialog.dismiss();r.appearance();});
         TextView size=r.label("",16,INK,true);size.setGravity(Gravity.CENTER);
         LinearLayout font=r.box(false);panel.addView(font,-1,-2);
         font.addView(r.chip("A −",()->resize(-2,size)));r.flex(font,size);font.addView(r.chip("A +",()->resize(2,size)));
@@ -60,24 +61,23 @@ final class ReadingTools {
         boolean es=Ui.locale().getLanguage().equals("es");
         LinearLayout panel=r.box(true);
         ScrollView scroll=new ScrollView(r);scroll.addView(panel,-1,-2);
-        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los audios se descargan al necesitarlos y luego funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Audio downloads when needed and works offline afterward. Book text is never sent.",14,MUTED,false);
+        TextView info=r.label(es?"Opcional. Folio elige sonidos según el texto actual y reciente. Los sonidos incluidos funcionan sin internet. No se envía el texto del libro.":"Optional. Folio chooses sounds from the current and recent text. Sounds are included and work offline. Book text is never sent.",14,MUTED,false);
         r.pad(info,12,10);panel.addView(info,-1,-2);
         soundToggle(panel,es?"Sonidos del entorno":"Contextual ambience",Soundscape.AMBIENCE);
         soundVolume(panel,es?"Volumen del ambiente":"Ambience volume",Soundscape.AMBIENCE_VOLUME);
-        soundToggle(panel,es?"Música clásica":"Contextual classical music",Soundscape.MUSIC);
-        soundVolume(panel,es?"Volumen de la música":"Music volume",Soundscape.MUSIC_VOLUME);
-        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Los sonidos no se incluyen en los audiolibros exportados.":"When no matching scene is detected, only the voice plays. Background sounds are not included in exported audiobooks.",13,MUTED,false);
+        panel.addView(r.label(Soundscape.library(r,es),13,MUTED,false));
+        TextView note=r.label(es?"Si no se reconoce el contexto, solo se escucha la voz. Solo se guardan las indicaciones de inicio y fin. La narración y los audios exportados no incluyen el ambiente.":"When no matching scene is detected, only the voice plays. Only a small start/stop cue sheet is saved. Narration and exported audio stay clean. Toggle ambience at any time.",13,MUTED,false);
         r.pad(note,12,8);panel.addView(note,-1,-2);
         button(panel,es?"Grabaciones y licencias":"Recording credits & licenses",()->{
             ScrollView credits=new ScrollView(r);
-            TextView text=r.label(SoundScenes.credits(),13,INK,false);r.pad(text,14,10);
+            TextView text=r.label(Soundscape.credits(r),13,INK,false);r.pad(text,14,10);
             text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
             android.text.util.Linkify.addLinks(text,android.text.util.Linkify.WEB_URLS);
             text.setTextIsSelectable(true);credits.addView(text,-1,-2);
             new FolioSheet.Builder(r).setTitle(es?"Créditos":"Recording credits").setView(credits)
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();
         });
-        new FolioSheet.Builder(r).setTitle(es?"Ambiente y música":"Background sound & music").setView(scroll)
+        new FolioSheet.Builder(r).setTitle(es?"Sonidos del entorno":"Background sounds").setView(scroll)
             .setPositiveButton(Ui.s(R.string.ui_done),null).show();
     }
     void soundToggle(LinearLayout panel,String title,String key){
