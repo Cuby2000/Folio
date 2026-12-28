@@ -22,7 +22,7 @@ import java.util.zip.*;
 import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
-    static final int MAX=4000000;
+    static final int MAX=16000000;
     private static final long IMPORT_RESERVE=32L*1024*1024;
     static String read(InputStream in,int limit) throws IOException {
         try(InputStream stream=in; ByteArrayOutputStream out=new ByteArrayOutputStream()){
