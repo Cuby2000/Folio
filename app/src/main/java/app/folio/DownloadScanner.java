@@ -129,39 +129,19 @@ final class DownloadScanner extends FolioScreen {
     private void importSelected(){
         if(closed||importing||selected.isEmpty())return;
         if(!permitted(r)){status.setText("Storage access revoked. Reopen Scan downloads.");return;}
-        if(!Imports.active.compareAndSet(false,true)){Ui.notifyUser("An import is already running.");return;}
-        importing=true;importButton.setEnabled(false);search.setEnabled(false);
-        ArrayList<File> list=new ArrayList<>(selected);cancelImport=false;
-        ImportScreen progress=new ImportScreen(r,true,()->cancelImport=true);r.importProgress=progress;progress.show();
-        new Thread(()->{
-            int added=0,skipped=0,failed=0;ArrayList<File> done=new ArrayList<>();
-            try{
-                String boundary=root.getCanonicalPath()+File.separator;
-                for(File file:list){
-                    if(closed||cancelImport)break;
-                    try{
-                        if(!permitted(r)||!file.getCanonicalPath().startsWith(boundary)||!file.isFile()||!SetupRules.supported(file.getName())){failed++;continue;}
-                        if(known(file)){skipped++;done.add(file);continue;}
-                        if(file.length()>100L*1024*1024||r.getFilesDir().getUsableSpace()<file.length()+32000000L){failed++;continue;}
-                        final String message="Importing "+(added+skipped+failed+1)+"/"+list.size()+"\n"+file.getName();
-                        final int completed=added+skipped+failed;
-                        main.post(()->{if(!closed){status.setText(message);progress.batchCount(completed,list.size());progress.update(file.getName(),0,"Opening file…",0,0);}});
-                        String id=Documents.load(r.getApplicationContext(),Uri.fromFile(file),(name,stage,detail,processed,total)->main.post(()->{if(progress.isShowing())progress.update(name,stage,detail,processed,total);}));
-                        imported.edit().putString(key(file),id).apply();done.add(file);added++;
-                    }catch(Exception e){failed++;}
-                }
-            }catch(Exception e){failed++;}
-            finally{
-                Imports.active.set(false);final int a=added,k=skipped,f=failed;
-                main.post(()->{
-                    progress.dismiss();if(r.importProgress==progress)r.importProgress=null;
-                    String report=a+" imported · "+k+" already imported · "+f+" failed";
-                    if(closed){Ui.notifyUser(report);return;}
-                    importing=false;found.removeAll(done);selected.removeAll(done);known+=done.size();search.setEnabled(true);render();status.setText(report+"\n"+found.size()+" documents remain");
-                    if(a>0)new FolioSheet.Builder(r).setTitle("Import complete").setMessage(report).setPositiveButton("My library",(d,i)->{dismiss();if(r.shelf!=null&&r.shelf.isShowing())r.shelf.dismiss();r.library();}).setNegativeButton("Done",null).show();
-                });
+        int queued=0,failed=0;
+        try{
+            String boundary=root.getCanonicalPath()+File.separator;
+            for(File file:selected){
+                try{
+                    if(!file.getCanonicalPath().startsWith(boundary)||!file.isFile()||!SetupRules.supported(file.getName())){failed++;continue;}
+                    ImportWork.enqueueFile(r.getApplicationContext(),Uri.fromFile(file),key(file));queued++;
+                }catch(Exception e){failed++;}
             }
-        },"Folio import downloads").start();
+        }catch(IOException e){failed++;}
+        String message=queued+" book"+(queued==1?"":"s")+" queued for background import.";
+        if(failed>0)message+=" "+failed+" could not be queued.";
+        Ui.notifyUser(message);dismiss();
     }
     @Override public void dismiss(){closed=true;super.dismiss();}
 }

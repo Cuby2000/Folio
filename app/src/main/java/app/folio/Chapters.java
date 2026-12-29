@@ -7,8 +7,9 @@ import java.util.regex.*;
 /** Index over existing sentence positions; never changes bookmarks or recordings. */
 final class Chapters {
     static final class Entry {
-        final int position; final String title;
-        Entry(int position,String title){this.position=position;this.title=title;}
+        final int position; final String title; final String book;
+        Entry(int position,String title){this(position,title,null);}
+        Entry(int position,String title,String book){this.position=position;this.title=title;this.book=book;}
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
     private static final Pattern CAP=Pattern.compile("(?iu)^c\\s*a\\s*p\\s*\\.?\\s+([0-9]{1,3}|[ivxlcdm](?:\\s*[ivxlcdm]){0,9})\\s*[.]?$");
@@ -64,6 +65,49 @@ final class Chapters {
         if(!match.matches())return "";
         String number=norm(match.group(1)).replace(" ","");
         return number.matches("[0-9]+")||ROMAN.matcher(number).matches()?number:"";
+    }
+    // Only recognize complete, standalone names, not names mentioned in prose.
+    // Keep the source spelling as the displayed label.
+    private static final Pattern BIBLE_BOOK=Pattern.compile("(?iu)^(?:(?:cartea|book|libro|libro de|cartea lui|cartea a) )?(?:(?:[1-4]|i{1,3}|iv|prim[au]|al doilea|a doua|first|second|third|primera|segunda) )?(?:genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|psalms?|proverbs|ecclesiastes|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation|facerea|geneza|iesirea|exodul|leviticul|numerii|deuteronomul|iosua|judecatori|rut|regi|imparati|cronici|psalmi|psalmii|pildele|eclesiastul|isaia|ieremia|iezechiel|daniel|osea|ioil|iona|miheia|matei|marcu|luca|ioan|faptele apostolilor|romani|corinteni|galateni|efeseni|filipeni|coloseni|tesaloniceni|timotei|evrei|iacov|petru|apocalipsa|genesis|exodo|levitico|numeros|deuteronomio|josue|jueces|reyes|cronicas|salmos|proverbios|isaias|jeremias|ezequiel|oseas|jonas|mateo|marcos|lucas|juan|hechos|romanos|corintios|galatas|efesios|filipenses|colosenses|hebreos|santiago|pedro|apocalipsis)$");
+    private static List<Entry> groupCaps(String raw,List<Entry> caps){
+        List<Entry> headings=new ArrayList<>();
+        int offset=0;
+        for(String block:raw.replace("\r","").split("\\n\\s*\\n")){
+            List<String> parts=Passages.split(block);
+            int from=0;
+            for(String row:block.split("\\n")){
+                String title=tidy(row), normalized=norm(title);
+                if(!BIBLE_BOOK.matcher(normalized).matches())continue;
+                for(int k=from;k<parts.size();k++){
+                    String part=norm(parts.get(k));
+                    if((" "+part+" ").contains(" "+normalized+" ")){
+                        headings.add(new Entry(offset+k,title));from=k;break;
+                    }
+                }
+            }
+            offset+=parts.size();
+        }
+        List<Entry> grouped=new ArrayList<>();
+        String active=null,previousNumber=""; int h=0,groups=0,previousPosition=-1;
+        for(Entry cap:caps){
+            String candidate=active;
+            boolean changedHeading=false;
+            while(h<headings.size()&&headings.get(h).position<=cap.position){
+                Entry heading=headings.get(h++);
+                if(candidate!=null&&!norm(candidate).equals(norm(heading.title))){
+                    if(heading.position<=previousPosition||changedHeading)return caps;
+                    changedHeading=true;
+                }
+                candidate=heading.title;
+            }
+            String number=capNumber(cap.title);
+            boolean first=number.equals("i")||number.equals("1");
+            boolean changed=candidate!=null&&(active==null||!norm(candidate).equals(norm(active)));
+            if(candidate==null||(changed&&!first)||(!changed&&first&&!previousNumber.isEmpty()&&!previousNumber.equals("i")&&!previousNumber.equals("1")))return caps;
+            if(changed){active=candidate;groups++;}
+            grouped.add(new Entry(cap.position,cap.title,active));previousNumber=number;previousPosition=cap.position;
+        }
+        return groups>=2?Collections.unmodifiableList(grouped):caps;
     }
     private static void collectCapHeadings(String block,List<String> parts,int offset,List<Entry> found){
         String flattened=tidy(block);
@@ -139,7 +183,7 @@ final class Chapters {
                     previous=current;
                 }
             }
-            if(result.size()>=2)return Collections.unmodifiableList(result);
+            if(result.size()>=2)return groupCaps(raw,Collections.unmodifiableList(result));
             if(!result.isEmpty()){
                 candidates.removeIf(e->CAP.matcher(e.title).matches());
                 candidates.addAll(result);

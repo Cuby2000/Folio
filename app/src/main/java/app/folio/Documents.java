@@ -50,11 +50,14 @@ final class Documents {
         return detail.length()>240?detail.substring(0,240)+"…":detail;
     }
     static String save(Context c,String title,String text) throws IOException {
+        return save(c,title,text,UUID.randomUUID().toString());
+    }
+    static String save(Context c,String title,String text,String id) throws IOException {
         text=text.trim();
         if(text.isEmpty()) throw new IOException(Ui.s(R.string.ui_no_readable_text_scanned_pages_need));
         if(text.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
-        String id=UUID.randomUUID().toString();
         File target=new File(c.getFilesDir(),id);
+        if(target.isFile()&&c.getSharedPreferences("books",0).contains(id))return id;
         try{
             Files.write(target.toPath(),text.getBytes(StandardCharsets.UTF_8));
             if(!c.getSharedPreferences("books",0).edit().putString(id,title).commit())
@@ -71,6 +74,9 @@ final class Documents {
     static final Progress SILENT=(name,stage,message,done,total)->{};
     static String load(Context c,Uri uri) throws Exception {return load(c,uri,SILENT);}
     static String load(Context c,Uri uri,Progress progress) throws Exception {
+        return load(c,uri,progress,null,null);
+    }
+    static String load(Context c,Uri uri,Progress progress,File job,String bookId) throws Exception {
         ContentResolver cr=c.getContentResolver();
         String name=Ui.s(R.string.ui_document);
         if(uri==null)throw new IOException("No document selected");
@@ -82,17 +88,19 @@ final class Documents {
         progress.update(name,0,"Reading document…",0,fileSize);
         String ext=name.toLowerCase(Locale.ROOT),mime=null;
         try{mime=cr.getType(uri);}catch(RuntimeException ignored){}
-        File tmp=File.createTempFile("import",null,c.getCacheDir());
+        if(job!=null&&!job.isDirectory()&&!job.mkdirs())throw new IOException("Could not prepare import storage");
+        File tmp=job==null?File.createTempFile("import",null,c.getCacheDir()):new File(job,"source");
+        File volume=job==null?tmp:job;
         try {
-            try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(tmp)){
+            if(job==null||!tmp.isFile())try(InputStream in=cr.openInputStream(uri); OutputStream out=new FileOutputStream(job==null?tmp:new File(job,"source.part"))){
                 if(in==null)throw new IOException("The selected file could not be opened. Download it to the device and try again.");
                 byte[] buf=new byte[32768];
                 long total=0,last=0;
-                if(fileSize>tmp.getUsableSpace()-IMPORT_RESERVE)
+                if(fileSize>volume.getUsableSpace()-IMPORT_RESERVE)
                     throw new IOException("Not enough free storage to import this document");
                 long remaining=0;
                 for(int n;(n=in.read(buf))!=-1;){
-                    if(remaining<n)remaining=tmp.getUsableSpace()-IMPORT_RESERVE;
+                    if(remaining<n)remaining=volume.getUsableSpace()-IMPORT_RESERVE;
                     if(remaining<n)throw new IOException("Not enough free storage to import this document");
                     out.write(buf,0,n);
                     total+=n;
@@ -102,10 +110,11 @@ final class Documents {
                     if(total-last>=256*1024){last=total;progress.update(name,0,"Reading file · "+(total/1024)+" KB",total,fileSize);}
                 }
             }
+            if(job!=null&&!tmp.isFile()&&!new File(job,"source.part").renameTo(tmp))throw new IOException("Could not save import source");
             progress.update(name,1,"Extracting readable text…",0,0);
             String s;
             if(ext.endsWith(".pdf") || "application/pdf".equalsIgnoreCase(mime) || hasPdfHeader(tmp)){
-                s=pdf(c,tmp,name,progress);
+                s=pdf(c,tmp,name,progress,job);
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
                 try(ZipFile z=new ZipFile(tmp)){
                     if(ext.endsWith(".epub")) s=epub(z);
@@ -130,15 +139,16 @@ final class Documents {
                 if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s);
             }
             progress.update(name,2,"Saving text to your library…",0,0);
-            String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            String id=bookId==null?save(c,name.replaceFirst("\\.[^.]+$",""),s):save(c,name.replaceFirst("\\.[^.]+$",""),s,bookId);
             progress.update(name,2,"Preparing book cover…",0,0);
             ImportArt.extract(c,tmp,id,ext);
             if(ext.endsWith(".pdf")||"application/pdf".equalsIgnoreCase(mime)||hasPdfHeader(tmp)){
-                try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+                try{if(job==null)Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    else Files.copy(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
                 catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
             }
             return id;
-        } finally { tmp.delete(); }
+        } finally { if(job==null)tmp.delete(); }
     }
     // Some Android document providers report generic MIME types or omit the extension.
     static boolean hasPdfHeader(File file) throws IOException {
@@ -156,6 +166,9 @@ final class Documents {
     }
     static String pdf(Context c,File file) throws Exception {return pdf(c,file,"PDF",SILENT);}
     static String pdf(Context c,File file,String name,Progress progress) throws Exception {
+        return pdf(c,file,name,progress,null);
+    }
+    static String pdf(Context c,File file,String name,Progress progress,File job) throws Exception {
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
@@ -164,10 +177,11 @@ final class Documents {
             if(!doc.getCurrentAccessPermission().canExtractContent())
                 throw new IOException(Ui.s(R.string.ui_text_extraction_is_disabled_for_this));
             try(PdfOcr ocr=new PdfOcr(file)){
-                String text=pdfBoxText(doc,name,progress,ocr);
+                String text=pdfBoxText(doc,name,progress,ocr,job);
                 if(!text.trim().isEmpty())return text;
                 first=new IOException("PDFBox found no readable text");
-            }catch(PdfLimitException | PdfOcr.Failure error){throw error;}
+            }catch(java.util.concurrent.CancellationException error){throw error;}
+            catch(PdfLimitException | PdfOcr.Failure error){throw error;}
             catch(IOException | RuntimeException e){first=e;}
             catch(StackOverflowError e){first=new IOException("PDF structure is too deeply nested",e);}
         }
@@ -176,20 +190,26 @@ final class Documents {
         if(Build.VERSION.SDK_INT>=35){
             try{
                 progress.update(name,1,"Trying alternate PDF text extraction…",0,0);
-                String recovered=NativePdf.text(file,name,progress);
+                String recovered=NativePdf.text(file,name,progress,job);
                 if(!recovered.trim().isEmpty())return recovered;
                 throw new IOException("Android PDF engine found no readable text");
-            }catch(PdfLimitException limit){throw limit;}
+            }catch(java.util.concurrent.CancellationException stopped){throw stopped;}
+            catch(PdfLimitException limit){throw limit;}
             catch(Exception | LinkageError e){
                 throw new IOException("PDF import failed: "+describe(first)+"; recovery: "+describe(e),e);
             }
         }
         throw new IOException("PDF import failed: "+describe(first),first);
     }
-    private static String pdfBoxText(PDDocument doc,String name,Progress progress,PdfOcr ocr) throws IOException {
+    private static String pdfBoxText(PDDocument doc,String name,Progress progress,PdfOcr ocr,File job) throws IOException {
         StringBuilder result=new StringBuilder();
         int pages=doc.getNumberOfPages();
         for(int page=1;page<=pages;page++){
+            progress.update(name,1,"Extracting page "+page+" / "+pages,page-1,pages);
+            File checkpoint=job==null?null:new File(job,"pdfbox-"+page);
+            if(checkpoint!=null&&checkpoint.isFile()){
+                appendPdfPage(result,ImportCheckpoint.read(checkpoint));continue;
+            }
             String text;
             try{text=pdfPage(doc,page,true);}
             catch(IOException | RuntimeException e){
@@ -201,6 +221,7 @@ final class Documents {
                 text=ocr.supplement(page-1,text);
             }
             appendPdfPage(result,text);
+            if(checkpoint!=null)ImportCheckpoint.write(checkpoint,text);
             if(page==1||page==pages||page%3==0)progress.update(name,1,"Extracting page "+page+" / "+pages,page,pages);
         }
         return normalizePdf(result.toString());
@@ -229,6 +250,9 @@ final class Documents {
     static final class NativePdf {
         static String text(File file) throws IOException {return text(file,"PDF",SILENT);}
         static String text(File file,String name,Progress progress) throws IOException {
+            return text(file,name,progress,null);
+        }
+        static String text(File file,String name,Progress progress,File job) throws IOException {
             StringBuilder result=new StringBuilder();
             ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
             PdfRenderer renderer;
@@ -236,6 +260,11 @@ final class Documents {
             catch(IOException | RuntimeException | LinkageError e){fd.close();throw e;}
             try(PdfRenderer closeable=renderer; PdfOcr ocr=new PdfOcr(file)){
                 for(int p=0;p<renderer.getPageCount();p++){
+                    progress.update(name,1,"Extracting page "+(p+1)+" / "+renderer.getPageCount(),p,renderer.getPageCount());
+                    File checkpoint=job==null?null:new File(job,"native-"+(p+1));
+                    if(checkpoint!=null&&checkpoint.isFile()){
+                        appendPdfPage(result,ImportCheckpoint.read(checkpoint));continue;
+                    }
                     try(PdfRenderer.Page page=renderer.openPage(p)){
                         StringBuilder text=new StringBuilder();
                         for(PdfPageTextContent block:page.getTextContents()){
@@ -251,6 +280,7 @@ final class Documents {
                             extracted=ocr.supplement(page,extracted);
                         }
                         appendPdfPage(result,extracted);
+                        if(checkpoint!=null)ImportCheckpoint.write(checkpoint,extracted);
                         int pages=renderer.getPageCount();if(p==0||p+1==pages||p%3==0)progress.update(name,1,"Extracting page "+(p+1)+" / "+pages,p+1,pages);
                     }
                 }

@@ -369,13 +369,39 @@ public class Reader extends Activity {
                 .setMessage(es?"No se detectaron encabezados claros en este documento. Puedes buscar un título en Ajustes.":"No clear chapter headings were detected in this document. You can search for a title in Settings.")
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
         }
+        if(entries.get(0).book!=null){chapterBooks(entries,es);return;}
+        chapterEntries(entries,es,null);
+    }
+    void chapterBooks(List<Chapters.Entry> entries,boolean es){
+        ArrayList<String> names=new ArrayList<>();
+        ArrayList<List<Chapters.Entry>> groups=new ArrayList<>();
+        for(Chapters.Entry entry:entries){
+            if(entry.book==null)return;
+            if(names.isEmpty()||!names.get(names.size()-1).equals(entry.book)){
+                names.add(entry.book);groups.add(new ArrayList<>());
+            }
+            groups.get(groups.size()-1).add(entry);
+        }
+        final String book=n.id;
+        new FolioSheet.Builder(this).setTitle(es?"Libros de la Biblia":"Bible books")
+            .setItems(names.toArray(new String[0]),(d,i)->{
+                if(n!=null&&book.equals(n.id)&&i>=0&&i<groups.size())chapterEntries(groups.get(i),es,entries);
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void chapterEntries(List<Chapters.Entry> entries,boolean es,List<Chapters.Entry> parent){
         String[] labels=new String[entries.size()];
         int currentChapter=-1;
         for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title;if(e.position<=n.pos)currentChapter=i;}
+        if(parent!=null){
+            Chapters.Entry current=null;
+            for(Chapters.Entry e:parent)if(e.position<=n.pos)current=e;
+            if(currentChapter>=0&&entries.get(currentChapter)!=current)currentChapter=-1;
+        }
         if(currentChapter>=0)labels[currentChapter]+="\n"+(es?"Capítulo actual":"Current chapter");
         final String book=n.id;
-        new FolioSheet.Builder(this).setTitle(es?"Capítulos":"Chapters").setSingleChoiceItems(labels,currentChapter,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}})
-            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+        FolioSheet.Builder sheet=new FolioSheet.Builder(this).setTitle(parent==null?(es?"Capítulos":"Chapters"):entries.get(0).book).setSingleChoiceItems(labels,currentChapter,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}});
+        if(parent!=null)sheet.setNeutralButton(es?"Volver a los libros":"Back to books",(d,i)->{if(n!=null&&book.equals(n.id))chapterBooks(parent,es);});
+        sheet.setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void tools(){
         if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
@@ -1594,7 +1620,15 @@ public class Reader extends Activity {
         }
         if(request==7 && result==RESULT_OK && data!=null && data.getData()!=null){
             Uri uri=data.getData();
-            importBook("Selected document",p->Documents.load(getApplicationContext(),uri,p));
+            try{
+                getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ImportWork.enqueue(getApplicationContext(),uri);
+                Ui.notifyUser("Import started. You can leave Folio; progress appears in notifications.");
+            }catch(SecurityException e){
+                new FolioSheet.Builder(this).setTitle("Cannot import in the background")
+                    .setMessage("This file provider did not grant lasting access. Save the file on your device and select it again.")
+                    .setPositiveButton(Ui.t("OK"),null).show();
+            }
         }
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){

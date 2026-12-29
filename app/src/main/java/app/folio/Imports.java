@@ -1,17 +1,8 @@
 package app.folio;
 
-import android.app.*;
 import android.content.*;
-import android.database.Cursor;
 import android.net.Uri;
-import android.os.*;
-import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
-import android.widget.*;
-import java.io.*;
-import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import static android.provider.DocumentsContract.Document.*;
 
 final class Imports {
     static final AtomicBoolean active=new AtomicBoolean();
@@ -30,91 +21,33 @@ final class Imports {
         try{r.startActivityForResult(intent,tree?41:42);}
         catch(ActivityNotFoundException e){Ui.notifyUser(Ui.s(R.string.ui_could_not_open_this_document));}
     }
-    final Context context;
-    final SharedPreferences imported,books;
-    final Handler main=new Handler(Looper.getMainLooper());
-    volatile boolean canceled;
-    int added,duplicates,errors;
-    final ArrayList<String> failures=new ArrayList<>();
-    void failed(String name,Throwable e){
-        errors++;
-        if(failures.size()<5)failures.add(name+": "+Documents.describe(e));
-        android.util.Log.w("FolioImport","Batch import failed",e);
-    }
-    Imports(Context c){
-        context=c.getApplicationContext();
-        imported=context.getSharedPreferences("imports",0);
-        books=context.getSharedPreferences("books",0);
-    }
-    String summary(){return Ui.format(R.string.summary,added,duplicates,errors);}
     static void start(Reader r,int request,Intent result){
-        if(!active.compareAndSet(false,true)){Ui.notifyUser(Ui.s(R.string.ui_importing));return;}
-        Imports job=new Imports(r);
-        ImportScreen progress=new ImportScreen(r,true,()->job.canceled=true);progress.show();
-        progress.update("Selected documents",0,"Finding books…",0,0);
-        r.importProgress=progress;
-        new Thread(()->{
+        if(request==41){
+            Uri tree=result.getData();
+            if(tree==null)return;
             try{
-                if(request==41)job.scan(result.getData(),progress);
-                else{
-                    ClipData clips=result.getClipData();
-                    if(clips==null)job.single(result.getData(),progress);
-                    else for(int i=0;i<clips.getItemCount() && !job.canceled;i++){
-                        final int done=i,total=clips.getItemCount();job.main.post(()->progress.batchCount(done,total));
-                        job.single(clips.getItemAt(i).getUri(),progress);
-                    }
-                }
-            }catch(Exception e){job.errors++;}
-            finally{
-                active.set(false);
-                job.main.post(()->{
-                    String msg=job.added+job.duplicates+job.errors==0&&!job.canceled?Ui.s(R.string.empty):job.summary();
-                    if(!job.failures.isEmpty())msg+="\n\n"+android.text.TextUtils.join("\n\n",job.failures);
-                    if(r.isDestroyed()||r.isFinishing()){Ui.notifyUser(msg);return;}
-                    progress.dismiss();r.importProgress=null;
-                    new FolioSheet.Builder(r).setTitle(Ui.s(R.string.import_files)).setMessage(msg)
-                        .setPositiveButton(Ui.s(R.string.ui_library),(d,i)->r.library())
-                        .setNegativeButton(Ui.s(R.string.ui_done),null).show();
-                });
-            }
-        },"Folio import").start();
-    }
-    void single(Uri uri,ImportScreen progress){
-        try(Cursor c=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
-            if(c==null||!c.moveToFirst()){file(uri,"Document",-1,progress);return;}
-            String name=c.isNull(0)?"Document":c.getString(0);
-            file(uri,name,c.isNull(1)?-1:c.getLong(1),progress);
-        }catch(Exception e){failed("Document",e);}
-    }
-    void scan(Uri tree,ImportScreen progress){
-        ArrayDeque<String> pending=new ArrayDeque<>();
-        Set<String> visited=new HashSet<>();
-        pending.add(DocumentsContract.getTreeDocumentId(tree));
-        while(!pending.isEmpty()&&!canceled){
-            String parent=pending.remove();
-            if(!visited.add(parent))continue;
-            Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
-            try(Cursor c=context.getContentResolver().query(children,new String[]{COLUMN_DOCUMENT_ID,COLUMN_DISPLAY_NAME,COLUMN_MIME_TYPE,COLUMN_SIZE},null,null,null)){
-                if(c==null){errors++;continue;}
-                while(!canceled && c.moveToNext()){
-                    String id=c.getString(0),name=c.getString(1);
-                    if(id==null||name==null||name.startsWith("."))continue;
-                    if(MIME_TYPE_DIR.equals(c.getString(2)))pending.add(id);
-                    else if(SetupRules.supported(name))file(DocumentsContract.buildDocumentUriUsingTree(tree,id),name,c.getLong(3),progress);
-                }
-            }catch(Exception e){errors++;}
+                r.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ImportWork.enqueueTree(r.getApplicationContext(),tree);
+                Ui.notifyUser("Folder queued for background import.");
+            }catch(SecurityException e){Ui.notifyUser("This folder cannot be accessed after closing the app. Choose another folder.");}
+            return;
         }
-    }
-    void file(Uri uri,String name,long size,ImportScreen progress){
-        try{
-            String path=DocumentsContract.isDocumentUri(context,uri)?uri.getAuthority()+"/"+DocumentsContract.getDocumentId(uri):uri.toString();
-            String key=path+"#"+size,old=imported.getString(key,null);
-            if(old!=null && books.contains(old) && new File(context.getFilesDir(),old).isFile()){duplicates++;return;}
-            main.post(()->{if(progress.isShowing())progress.update(name,0,summary(),0,0);});
-            String id=Documents.load(context,uri,(file,stage,message,done,total)->main.post(()->{if(progress.isShowing())progress.update(file,stage,message,done,total);}));
-            imported.edit().putString(key,id).apply();
-            added++;
-        }catch(Exception | StackOverflowError e){failed(name,e);}
-        catch(OutOfMemoryError e){canceled=true;failed(name,new IOException("Not enough memory to import this document"));}
+        if(request==42){
+            int queued=0,failed=0;
+            ClipData clips=result.getClipData();
+            int count=clips==null?1:clips.getItemCount();
+            for(int i=0;i<count;i++){
+                Uri uri=clips==null?result.getData():clips.getItemAt(i).getUri();
+                if(uri==null){failed++;continue;}
+                try{
+                    r.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    ImportWork.enqueue(r.getApplicationContext(),uri,true);queued++;
+                }catch(SecurityException e){failed++;}
+            }
+            String message=queued+" book"+(queued==1?"":"s")+" queued for background import.";
+            if(failed>0)message+=" "+failed+" could not be queued; save those files on the device and select them again.";
+            Ui.notifyUser(message);
+            return;
+        }
     }
 }

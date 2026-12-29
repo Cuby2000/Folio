@@ -395,7 +395,7 @@ public class Narrator extends Service {
                     boolean match=sourceMatches;
                     if(match)for(Chapters.Entry chapter:Chapters.scan(text,all)){
                         int at=Arrays.binarySearch(saved,chapter.position);
-                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title));
+                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title,chapter.book));
                     }
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }

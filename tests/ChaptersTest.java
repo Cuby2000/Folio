@@ -58,6 +58,24 @@ public final class ChaptersTest {
         check(columnChapters.size()==3,"two-column headings replace verse fragments");
         check(columnChapters.get(0).position>0&&columnChapters.get(0).title.equals("C A P X I X"),"jump to heading after earlier mention");
         check(columnChapters.get(1).title.equals("CAP. XX"),"abbreviation across sentence boundary");
+        String groupedBible="Facerea\n\nCAP I\n\nFirst verse.\n\nC A P II\n\nSecond verse.\n\n"
+            +"Ieșirea\n\nCAP I\n\nAnother book.\n\nCAP II\n\nAnother verse.";
+        List<String> groupedParts=Passages.split(groupedBible);
+        List<Chapters.Entry> grouped=Chapters.scan(groupedBible,groupedParts);
+        check(grouped.size()==4,"all CAP headings retained");
+        check("Facerea".equals(grouped.get(0).book)&&"Facerea".equals(grouped.get(1).book),"first Bible book");
+        check("Ieșirea".equals(grouped.get(2).book)&&"Ieșirea".equals(grouped.get(3).book),"restarted CAP belongs to second book");
+        check(groupedParts.get(grouped.get(2).position).equals("CAP I"),"grouping preserves passage target");
+        String groupedColumns="Genesis\n\nCAP I\n\nProse.    C A P I I\nMore prose.\n\nExodus\n\nCAP I\n\nText.";
+        List<Chapters.Entry> columnBooks=Chapters.scan(groupedColumns,Passages.split(groupedColumns));
+        check(columnBooks.size()==3&&"Genesis".equals(columnBooks.get(1).book)&&"Exodus".equals(columnBooks.get(2).book),"two-column CAP headings retain book association");
+        String ambiguous="Genesis\n\nCAP I\n\nText.\n\nCAP II\n\nText.\n\nExodus\n\nLeviticus\n\nCAP I\n\nText.";
+        List<Chapters.Entry> ambiguousIndex=Chapters.scan(ambiguous,Passages.split(ambiguous));
+        check(ambiguousIndex.size()==3&&ambiguousIndex.get(0).book==null,"ambiguous headings do not invent a group");
+        String uncertain="Facerea\n\nCAP I\n\nText.\n\nCAP II\n\nText.\n\nCAP I\n\nText.";
+        List<Chapters.Entry> fallback=Chapters.scan(uncertain,Passages.split(uncertain));
+        check(fallback.size()==3&&fallback.get(0).book==null,"unidentified book restart stays flat");
+        check(columnChapters.get(0).book==null,"ordinary CAP list stays flat");
         System.out.println("Chapter navigation tests passed");
     }
 }
