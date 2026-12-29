@@ -82,17 +82,6 @@ final class HomeScreen extends LinearLayout {
         renderStatus=r.label("",14,MUTED,false);r.pad(renderStatus,0,8);r.flex(renderRow,renderStatus);
         renderStop=r.actionButton(Ui.t("Stop generation"),()->{if(r.n.translating())r.n.pauseTranslation();else r.n.stopQwenRender();},false);generation.addView(renderStop);
         space(content,18);
-        LinearLayout quick=r.box(false);content.addView(quick,-1,-2);
-        r.flex(quick,r.actionButton(Ui.t("Saved audio"),r::audioLibrary,false));
-        quick.addView(new Space(r),r.dp(8),1);
-
-        space(content,12);
-        r.flex(quick,r.actionButton(tr("Add a book","Añadir un libro","Adaugă o carte","Ajouter un livre"),r::add,false));
-        space(content,12);
-        content.addView(r.actionButton(tr("Character voices · Demo","Voces de personajes · Demo","Voci de personaje · Demo","Voix des personnages · Démo"),r::castMenu,false),-1,-2);
-        space(content,12);
-        content.addView(r.actionButton("All voices",r::allVoices,false),-1,-2);
-        space(content,12);
         LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
         downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
         downloadSummary=r.label("",14,MUTED,false);r.pad(downloadSummary,6,6);downloads.addView(downloadSummary,-1,-2);refreshDownloads();

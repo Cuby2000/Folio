@@ -3,10 +3,6 @@ package app.folio;
 import android.content.Context;
 import android.util.Xml;
 import org.xmlpull.v1.XmlPullParser;
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.io.MemoryUsageSetting;
-import com.tom_roush.pdfbox.text.PDFTextStripper;
 import java.io.*;
 import java.net.*;
 import java.nio.file.*;
@@ -47,18 +43,13 @@ final class ArxivCatalog {
             HttpURLConnection connection=BookSource.open("https://arxiv.org/pdf/"+id,30000);
             try(InputStream in=connection.getInputStream();OutputStream out=new FileOutputStream(pdf)){
                 String host=connection.getURL().getHost();if(!"arxiv.org".equals(host)&&!"export.arxiv.org".equals(host))throw new IOException("Unexpected PDF host");
-                byte[] bytes=new byte[32768];long length=0;for(int n;(n=in.read(bytes))!=-1;){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if((length+=n)>100L*1024*1024)throw new IOException("PDF exceeds 100 MB");out.write(bytes,0,n);}
+                Documents.copyImport(in,out,connection.getContentLengthLong(),true,b.title,Documents.SILENT);
             }finally{connection.disconnect();}
-            PDFBoxResourceLoader.init(c);
-            StringBuilder text=new StringBuilder(b.title).append("\n").append(b.author).append("\nhttps://arxiv.org/abs/").append(id).append("\n\n");
-            try(PDDocument doc=PDDocument.load(pdf,MemoryUsageSetting.setupMixed(16000000).setTempDir(c.getCacheDir()))){
-                if(!doc.getCurrentAccessPermission().canExtractContent())throw new IOException("Text extraction unavailable");
-                PDFTextStripper stripper=new PDFTextStripper();stripper.setSortByPosition(true);stripper.setParagraphEnd("\n\n");
-                int initial=text.length();for(int i=1;i<=doc.getNumberOfPages();i+=25){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();stripper.setStartPage(i);stripper.setEndPage(Math.min(i+24,doc.getNumberOfPages()));text.append(stripper.getText(doc)).append("\n\n");if(text.length()>Documents.MAX)throw new IOException("PDF text exceeds reader limit");}
-                if(text.length()-initial<100)throw new IOException("No readable PDF text");
-            }
+            String body=Documents.pdf(c,pdf);
+            if(body.trim().length()<100)throw new IOException("No readable PDF text");
+            String text=b.title+"\n"+b.author+"\nhttps://arxiv.org/abs/"+id+"\n\n"+body;
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-            String saved=Documents.save(c,b.title,text.toString());
+            String saved=Documents.save(c,b.title,text);
             try{Files.move(pdf.toPath(),new File(c.getFilesDir(),"original-"+saved+".pdf").toPath(),StandardCopyOption.ATOMIC_MOVE);}
             catch(IOException error){android.util.Log.w("Folio","Original PDF not retained",error);}
             return saved;

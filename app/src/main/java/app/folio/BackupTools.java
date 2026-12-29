@@ -62,7 +62,7 @@ final class BackupTools {
                     if(!seen.add(name)||seen.size()>200000)throw new IOException("Too many or duplicate files");
                     if(!allowed){long skipped=0;for(int n;(n=zip.read(buf))!=-1;){skipped+=n;total+=n;if(skipped>65536||total>32L*1024*1024*1024)throw new IOException("Invalid archive metadata");}continue;}
                     File file=new File(stage,name);file.getParentFile().mkdirs();long size=0;
-                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(audio?(name.endsWith("/info")?200000L:name.endsWith(".words")?4000000L:64L*1024*1024):drawing?512000L:pdf?100L*1024*1024:20000000L)||total>32L*1024*1024*1024)throw new IOException("Backup too large");out.write(buf,0,n);}}
+                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(audio?(name.endsWith("/info")?200000L:name.endsWith(".words")?4000000L:64L*1024*1024):drawing?512000L:pdf?32L*1024*1024*1024:20000000L)||total>32L*1024*1024*1024)throw new IOException("Backup too large");out.write(buf,0,n);}}
                 }
             }
             JSONObject titles=json(stage,"books"),state=json(stage,"state"),vocab=json(stage,"vocabulary");
@@ -83,7 +83,7 @@ final class BackupTools {
             SharedPreferences.Editor settings=prefs.edit();
             for(String id:added){
                 putIfMissing(settings,prefs,state,id);
-                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
+                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.model.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
             }
             settings.commit();
             NoteStore live=new NoteStore(c.getFilesDir());
@@ -143,6 +143,7 @@ final class BackupTools {
         else if(key.startsWith("readingHistory.")||key.startsWith("pdfHistory.")){if(value instanceof String)out.putString(key,PositionHistory.encode(PositionHistory.decode((String)value,4000001)));}
         else if(key.startsWith("pdfPage.")||key.startsWith("count.")||key.matches("[0-9a-fA-F-]{36}")){if(value instanceof Number){int n=((Number)value).intValue();if(n>=0&&n<=4000000)out.putInt(key,n);}}
         else if(key.startsWith("qwen.assign.")){if(value instanceof String&&((String)value).length()<100000)try{new JSONObject((String)value);out.putString(key,(String)value);}catch(JSONException ignored){}}
+        else if(key.startsWith("cast.model.")){if(value instanceof Number)out.putInt(key,((Number)value).intValue());}
         else if(key.startsWith("cast.lang.")){if("en".equals(value)||"es".equals(value))out.putString(key,(String)value);}
         else if(key.startsWith("readingMode.")){if(value instanceof Number){int mode=((Number)value).intValue();if(mode>=0&&mode<=2)out.putInt(key,mode);}}
         else if(key.startsWith("speaker.")){if(value instanceof Number){int voice=((Number)value).intValue();if(voice>=-1&&voice<10000000)out.putInt(key,voice);}}

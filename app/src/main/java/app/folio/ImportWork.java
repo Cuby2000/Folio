@@ -54,7 +54,7 @@ public final class ImportWork extends Worker {
                     if(DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))pending.add(id);
                     else if(SetupRules.supported(name)){
                         enqueue(c,DocumentsContract.buildDocumentUriUsingTree(tree,id),true,null,false).getResult().get(30,TimeUnit.SECONDS);queued++;
-                        update("Finding books","Queued "+queued+" files",0,0);
+                        update("Finding books",0,"Queued "+queued+" files",0,0);
                     }
                 }
             }

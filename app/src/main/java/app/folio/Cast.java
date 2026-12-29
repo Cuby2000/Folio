@@ -17,7 +17,7 @@ final class Cast {
     }
     static boolean demo(String id){return EN.equals(id)||ES.equals(id);}
     static int[] packs(String lang){return packs(lang,false);}
-    static int[] packs(String lang,boolean pocketDemo){return pocketDemo&&"es".equals(lang)?new int[]{narrator(lang),230}:new int[]{narrator(lang)};}
+    static int[] packs(String lang,boolean pocketDemo){return new int[]{narrator(lang)};}
     static int narrator(String lang){return "es".equals(lang)?210:200;}
     static boolean hasDialogue(String text){
         String sample=text.substring(0,Math.min(text.length(),250000));
@@ -58,6 +58,8 @@ final class Cast {
     }
     private static String attribution(String before,String after){
         Matcher a=BEFORE.matcher(before);
+        if(a.find())return a.group(1);
+        a=Pattern.compile("^\\s*"+NAME+"\\s*:\\s*$").matcher(before);
         if(a.find())return a.group(1);
         a=AFTER.matcher(after);
         if(a.find())return a.group(1)!=null?a.group(1):a.group(2);
@@ -109,9 +111,6 @@ final class Cast {
                 String after=text.substring(q.end());
                 String name=attribution(before,after);
                 Person who=name==null?null:person(people,name);
-                if(who==null&&previous!=null&&people.size()==2&&before.trim().isEmpty()&&after.trim().isEmpty())
-                    for(Person candidate:people.values())if(candidate!=previous){who=candidate;break;}
-                if(who==null)who=person(people,"Unknown");
                 add(out,before,null,before,lang);
                 add(out,q.group(1),who,before+" "+after.split("[«“]",2)[0],lang);
                 previous=who;start=q.end();
@@ -122,7 +121,7 @@ final class Cast {
                 String before=tail.substring(0,opening);
                 String name=attribution(before,"");
                 openCue=before;
-                open=person(people,name==null?"Unknown":name);previous=open;
+                open=name==null?null:person(people,name);previous=open;
                 add(out,before,null,before,lang);
                 add(out,tail.substring(opening+1),open,before,lang);
                 quoteOpen=true;
@@ -131,7 +130,7 @@ final class Cast {
                 if(dash.matches()){
                     String tag=dash.group(2), name=tag==null?null:attribution("",tag);
                     if(tag!=null)tag=tail.substring(dash.start(2));
-                    Person who=person(people,name==null?"Unknown":name);
+                    Person who=name==null?null:person(people,name);
                     add(out,dash.group(1),who,tail,lang);
                     if(tag!=null)add(out,tag,null,tag,lang);
                     previous=who;
@@ -140,13 +139,6 @@ final class Cast {
             if(out.isEmpty())add(out,line,null,line,lang);
             result.add(out);
         }
-        // Only the Spanish comparison demo uses Lola for Mara. Other
-        // characters retain their distinct voices, and books are unchanged.
-        if(pocketDemo&&"es".equals(lang))for(List<Part> parts:result)
-            for(int i=0;i<parts.size();i++){
-                Part part=parts.get(i);
-                if("Mara".equals(part.character))parts.set(i,new Part(part.text,part.character,230,1f,1f,part.context));
-            }
         for(int i=0;i<result.size();i++){
             List<Part> row=result.get(i);
             for(int j=0;j<row.size();j++){

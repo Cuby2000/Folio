@@ -16,7 +16,7 @@ final class FolioSheet extends Dialog {
         String title,message;
         String[] items;
         int checked=-1;
-        View content;
+        View content,header;
         boolean cancelable=true,menuArt,importArt;
         OnClickListener select;
         final String[] actions=new String[3];
@@ -27,7 +27,7 @@ final class FolioSheet extends Dialog {
         Builder setView(View v){content=v;return this;}
         Builder setCancelable(boolean b){cancelable=b;return this;}
         Builder setMenuArt(boolean on){menuArt=on;return this;}
-        Builder setImportArt(){importArt=true;return this;}
+        Builder setImportArt(View options){importArt=true;header=options;return this;}
         Builder setItems(String[] a,OnClickListener f){items=a;select=f;return this;}
         Builder setSingleChoiceItems(String[] a,int i,OnClickListener f){checked=i;return setItems(a,f);}
         Builder setPositiveButton(String label,OnClickListener f){actions[0]=label;callbacks[0]=f;return this;}
@@ -109,6 +109,7 @@ final class FolioSheet extends Dialog {
         ListView list=new ListView(r);
         list.setDivider(GlassUI.separator(r));list.setDividerHeight(r.dp(1));
         list.setSelector(r.round(0x16005fc7,10));
+        if(spec.header!=null)list.addHeaderView(spec.header,null,false);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return spec.items.length;}
             public String getItem(int i){return spec.items[i];}
@@ -130,7 +131,7 @@ final class FolioSheet extends Dialog {
             }
         });
         if(spec.checked>=0)list.setSelection(spec.checked);
-        list.setOnItemClickListener((p,v,i,id)->{dismiss();spec.select.onClick(this,i);});
+        list.setOnItemClickListener((p,v,i,id)->{dismiss();spec.select.onClick(this,i-list.getHeaderViewsCount());});
         return list;
     }
 }

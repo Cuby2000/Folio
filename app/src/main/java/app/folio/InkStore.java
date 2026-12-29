@@ -15,11 +15,11 @@ final class InkStore {
         Stroke(int color,float width,boolean marker,float[] points){this.color=color;this.width=width;this.marker=marker;this.points=points.clone();}
     }
     static String key(String book,String kind,int index,String quote){
-        if(!book.matches("sample|[0-9a-fA-F-]{36}")||!kind.matches("text|pdf")||index<0)throw new IllegalArgumentException("Invalid drawing location");
+        if(!book.matches("sample|cast-demo-en\\.txt|cast-demo-es\\.txt|[0-9a-fA-F-]{36}")||!kind.matches("text|pdf")||index<0)throw new IllegalArgumentException("Invalid drawing location");
         String signature=UUID.nameUUIDFromBytes(quote.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         return book+"_"+kind+"_"+index+"_"+signature+".ink";
     }
-    static boolean validName(String name){return name.matches("(sample|[0-9a-fA-F-]{36})_(text|pdf)_[0-9]{1,8}_[0-9a-fA-F-]{36}\\.ink");}
+    static boolean validName(String name){return name.matches("(sample|cast-demo-en\\.txt|cast-demo-es\\.txt|[0-9a-fA-F-]{36})_(text|pdf)_[0-9]{1,8}_[0-9a-fA-F-]{36}\\.ink");}
     static File file(File root,String key){if(!validName(key))throw new IllegalArgumentException("Invalid drawing name");return new File(new File(root,"ink"),key);}
     static List<Stroke> load(File root,String key)throws IOException{
         File f=file(root,key);List<Stroke> queued=pending.get(f.getAbsolutePath());if(queued!=null)return new ArrayList<>(queued);

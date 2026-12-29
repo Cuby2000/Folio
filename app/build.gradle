@@ -1,14 +1,15 @@
 plugins { id 'com.android.application' version '8.7.3' }
 android {
     namespace 'app.folio'
+    testOptions.unitTests.includeAndroidResources = true
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
         applicationId 'app.folio'
         minSdk 26
         targetSdk 35
-        versionCode 39
-        versionName '1.38'
+        versionCode 45
+        versionName '1.44'
         resValue "string", "folio_revision", System.getenv("GITHUB_SHA") ?: "local"
         manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
@@ -16,9 +17,9 @@ android {
     if (project.hasProperty('folioPreview')) {
         buildTypes {
             debug {
-                applicationIdSuffix '.preview.studio.reader'
+                applicationIdSuffix(project.hasProperty('folioStandalone') ? '.preview.studio.reader.v139' : '.preview.studio.reader')
                 versionNameSuffix '-preview'
-                manifestPlaceholders = [folioLabel: 'Folio Reader']
+                manifestPlaceholders = [folioLabel: project.hasProperty('folioStandalone') ? 'Folio Reader 1.44' : 'Folio Reader']
             }
         }
     }
@@ -26,8 +27,10 @@ android {
     packaging { jniLibs.useLegacyPackaging = true; resources.excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA','META-INF/LICENSE*','META-INF/NOTICE*','META-INF/DEPENDENCIES'] }
 }
 dependencies {
-    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
     implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
     implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'com.google.mlkit:translate:17.0.3'

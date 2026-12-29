@@ -33,6 +33,9 @@ final class VoicePicker extends FolioScreen {
     private int selected;
     private Voice device;
     private MediaPlayer sample;
+    private final RecordedPreview recorded=new RecordedPreview();
+    private boolean stockPreview;
+    private CharSequence originalLabel;
     private Icons active;
     private ActivityPulse previewPulse;
     private TextView previewStatus;
@@ -124,7 +127,7 @@ final class VoicePicker extends FolioScreen {
             boolean on=t==(phone?system:installedOnly?installed:natural);
             t.setBackground(r.round(on?INK:PAPER,12));t.setTextColor(on?Color.WHITE:INK);t.setSelected(on);
         }
-        description.setText(phone?"Browse installed device voices by language.":installedOnly?"Models and voices ready offline.":"Choose a model or language, or search by voice name.");
+        description.setText(phone?"Browse installed device voices by language.":RecordedPreview.hint());
         modelButton.setVisibility(phone?View.GONE:View.VISIBLE);
         if(!languageFilter.isEmpty()&&!languages().contains(languageFilter))languageFilter="";
         settings.setVisibility(phone?View.VISIBLE:View.GONE);
@@ -297,7 +300,17 @@ final class VoicePicker extends FolioScreen {
                 });r.pad(select,5,5);line.addView(select);
             }
             Icons play=r.icon(line,"Play",48,0,INK,null);play.setContentDescription("Preview "+name+" (Qwen)");
-            play.setOnClickListener(v->{if(active==play){stop();return;}stop();if(n.rendering()){n.message("Pause book generation before previewing.");return;}previewQwen(play,ref);});
+            Runnable live=()->{
+                stop();
+                if(n.rendering()){n.message("Pause book generation before previewing.");return;}
+                previewQwen(play,ref);
+            };
+            play.setOnClickListener(v->{
+                if(active==play){stop();return;}
+                stop();
+                previewRecording(play,RecordedPreview.forVoice(ref,qwenLanguage),name+" · Qwen",live);
+            });
+            play.setOnLongClickListener(v->{live.run();return true;});
             View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
         }
         return true;
@@ -416,13 +429,17 @@ final class VoicePicker extends FolioScreen {
         }
         if(v==null&&VoiceStorage.hasCopy(r,id)){TextView remove=r.chip("Delete",()->removeVoice(id,name));r.pad(remove,5,5);line.addView(remove);}
         else if(v!=null){TextView manage=r.chip("Manage",()->settings.performClick());r.pad(manage,5,5);line.addView(manage);}
-        // Undownloaded voices can play their real comparison sample without installing a model.
+        // Short presses use the packaged clip. Hold to audition the current voice settings.
         Icons play=r.icon(line,"Play",48,0,INK,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
         play.setOnClickListener(b->{
             if(active==play){stop();return;}
-            choose.run();preview(play,id,v);
+            choose.run();
+            String path=v==null?RecordedPreview.standard(id):null;
+            previewRecording(play,path,name,()->preview(play,id,v,true));
         });
+        if(v==null&&(RecordedPreview.standard(id)!=null||ready))
+            play.setOnLongClickListener(b->{choose.run();preview(play,id,null,false);return true;});
     }
     private void paint(){
         String key=selected>=0?"#"+selected:device==null?"":device.getName();
@@ -438,13 +455,34 @@ final class VoicePicker extends FolioScreen {
         use.setText(downloading>=0?Ui.s(R.string.ui_downloading)+Neural.name(downloading)+" · "+percent+"%":
             !enabled?Ui.s(R.string.ui_select_a_voice):local?Ui.s(R.string.ui_use)+selection:Ui.s(R.string.ui_download_use)+(VoicePacks.size(selected)+999999)/1000000+" MB");
     }
+    private void previewRecording(Icons icon,String path,String name,Runnable fallback){
+        if(path==null){fallback.run();return;}
+        if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
+            n.message(Ui.s(R.string.ui_audio_in_use));return;
+        }
+        active=icon;
+        originalLabel=icon.getContentDescription();
+        stockPreview=true;
+        int request=++previewSerial;
+        icon.type="Pause";icon.invalidate();
+        icon.setContentDescription(Ui.s(R.string.ui_stop_preview)+" "+name);
+        Runnable retry=()->{
+            if(request!=previewSerial)return;
+            stop();
+            if(isShowing())fallback.run();
+        };
+        boolean opened=recorded.play(r,path,()->{
+            if(request==previewSerial)feedback(RecordedPreview.playing()+" · "+name,false);
+        },()->{if(request==previewSerial)stop();},retry);
+        if(!opened)retry.run();
+    }
     private String sampleText(int id){
         String lang=id==230?"es":PremiumVoice.is(id)?PremiumVoice.lang(id):id>=10000?Catalog.of(id).locale.getLanguage():id==103?"ro":id>=100?"es":NaturalVoices.language(id);
         if(id==230||PremiumVoice.studio(id))return "La noche era tranquila. De pronto, oyó un ruido. ¿Estás ahí? ¡Qué alegría volver a verte! Al fin, sonrió y cerró los ojos.";
         String passage=VoiceSampleText.forLanguage(lang);
         return passage==null?VoiceSampleText.forLanguage("en"):passage;
     }
-    private void preview(Icons icon,int id,Voice voice){
+    private void preview(Icons icon,int id,Voice voice,boolean preferRecording){
         if(deleting)return;
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){n.message(Ui.s(R.string.ui_audio_in_use));return;}
         active=icon;int request=++previewSerial;previewLoading=true;playingCachedSample=false;icon.type="Pause";icon.invalidate();icon.setContentDescription("Loading preview · tap to cancel");
@@ -468,6 +506,19 @@ final class VoicePicker extends FolioScreen {
         if(id<0){failed.run();return;}
         String passage=sampleText(id);
         if(!PremiumVoice.studio(id)&&passage.length()>200)passage=passage.substring(0,200);
+        if(preferRecording&&Catalog.of(id)!=null&&local(id)){
+            // A pack may have been installed after its sample was cached. Reuse it
+            // without making a new network request for an installed voice.
+            new Thread(()->{
+                File clip=VoicePreviewCache.cached(previewDirectory(),id);
+                n.main.post(()->{
+                    if(request!=previewSerial||active!=icon||!isShowing())return;
+                    if(clip!=null)playCached(clip,id,request,true);
+                    else{stop();preview(icon,id,null,false);}
+                });
+            },"Folio cached Piper sample").start();
+            return;
+        }
         if(!local(id)&&!n.neural.hasNarratorPreview(id,passage,n.speed)){previewUndownloaded(id,request);return;}
         n.neural.preview(passage,id,n.speed,playing,done,()->{
             if(request!=previewSerial)return;
@@ -522,11 +573,13 @@ final class VoicePicker extends FolioScreen {
     private void stop(){
         previewSerial++;previewLoading=false;n.previewStarted=null;n.previewError=null;feedback("",false);
         if(active==null)return;
-        n.neural.stop();
+        recorded.stop();
+        if(!stockPreview)n.neural.stop();
+        stockPreview=false;
         if(sample!=null){sample.release();sample=null;}
         if(n.previewToken!=null){n.previewToken=null;n.engine.stop();}
         n.audio.abandonAudioFocusRequest(n.focus);
-        active.type="Play";active.setContentDescription(Ui.s(R.string.ui_preview)+selection);active.invalidate();active=null;
+        active.type="Play";active.setContentDescription(originalLabel!=null?originalLabel:Ui.s(R.string.ui_preview)+selection);originalLabel=null;active.invalidate();active=null;
     }
     private void apply(){
         if(deleting)return;
@@ -575,7 +628,7 @@ final class VoicePicker extends FolioScreen {
             n.neural.close();
         }else if(!resume)n.neural.warm(selected);
         if(global){n.setDefaultSpeaker(selected);dismiss();if(resume)n.play();return;}
-        n.speaker=selected;n.prefs.edit().putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
+        n.speaker=selected;n.prefs.edit().remove("cast.model."+n.id).putBoolean("cast.on."+n.id,false).putBoolean("voice.manual."+n.id,true).apply();n.saveSettings();
         dismiss();
         if(resume)n.play();
     }

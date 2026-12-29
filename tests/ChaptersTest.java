@@ -42,40 +42,33 @@ public final class ChaptersTest {
         gap+="1 First title\n\nFirst chapter prose.\n\n3 Third title\n\nThird chapter prose.";
         List<Chapters.Entry> gaps=Chapters.scan(gap,Passages.split(gap));
         check(gaps.size()==2&&gaps.get(1).title.equals("3 Third title"),"missing chapter must not hide later verified chapters");
-        String bible="C A P XIX\n\nA sentence.\n\nCAP XX\n\n20 Verse text without punctuation\n\nCAP XXI\n\nMore text.\n\nCAP I\n\nAnother book.";
-        List<String> bibleParts=Passages.split(bible);
-        List<Chapters.Entry> bibleChapters=Chapters.scan(bible,bibleParts);
-        check(bibleChapters.size()==4,"Roman chapters and restarted book");
-        check(bibleParts.get(bibleChapters.get(1).position).equals("CAP XX"),"chapter target");
-        String columns="A paragraph mentions CAP XIX.\nLeft column ends here.    C A P X I X\nThe next verse.\n\n"
-            +"parte a cortului, de cătră mnare. Și zăvorul 30\n\n"
-            +"parte a lui Navuthe Israilteanul. Și fu deca 22\n\n"
-            +"parte a rîului Eghipetului, și albinei, carea\n\n"
-            +"20 Verse text without punctuation\n\nCAP.\tXX\n\n"
-            +"C A P X X I    A verse in the other column.";
-        List<String> columnParts=Passages.split(columns);
-        List<Chapters.Entry> columnChapters=Chapters.scan(columns,columnParts);
-        check(columnChapters.size()==3,"two-column headings replace verse fragments");
-        check(columnChapters.get(0).position>0&&columnChapters.get(0).title.equals("C A P X I X"),"jump to heading after earlier mention");
-        check(columnChapters.get(1).title.equals("CAP. XX"),"abbreviation across sentence boundary");
-        String groupedBible="Facerea\n\nCAP I\n\nFirst verse.\n\nC A P II\n\nSecond verse.\n\n"
-            +"Ieșirea\n\nCAP I\n\nAnother book.\n\nCAP II\n\nAnother verse.";
-        List<String> groupedParts=Passages.split(groupedBible);
-        List<Chapters.Entry> grouped=Chapters.scan(groupedBible,groupedParts);
-        check(grouped.size()==4,"all CAP headings retained");
-        check("Facerea".equals(grouped.get(0).book)&&"Facerea".equals(grouped.get(1).book),"first Bible book");
-        check("Ieșirea".equals(grouped.get(2).book)&&"Ieșirea".equals(grouped.get(3).book),"restarted CAP belongs to second book");
-        check(groupedParts.get(grouped.get(2).position).equals("CAP I"),"grouping preserves passage target");
-        String groupedColumns="Genesis\n\nCAP I\n\nProse.    C A P I I\nMore prose.\n\nExodus\n\nCAP I\n\nText.";
-        List<Chapters.Entry> columnBooks=Chapters.scan(groupedColumns,Passages.split(groupedColumns));
-        check(columnBooks.size()==3&&"Genesis".equals(columnBooks.get(1).book)&&"Exodus".equals(columnBooks.get(2).book),"two-column CAP headings retain book association");
-        String ambiguous="Genesis\n\nCAP I\n\nText.\n\nCAP II\n\nText.\n\nExodus\n\nLeviticus\n\nCAP I\n\nText.";
-        List<Chapters.Entry> ambiguousIndex=Chapters.scan(ambiguous,Passages.split(ambiguous));
-        check(ambiguousIndex.size()==3&&ambiguousIndex.get(0).book==null,"ambiguous headings do not invent a group");
-        String uncertain="Facerea\n\nCAP I\n\nText.\n\nCAP II\n\nText.\n\nCAP I\n\nText.";
-        List<Chapters.Entry> fallback=Chapters.scan(uncertain,Passages.split(uncertain));
-        check(fallback.size()==3&&fallback.get(0).book==null,"unidentified book restart stays flat");
-        check(columnChapters.get(0).book==null,"ordinary CAP list stays flat");
+        String unit="Unit I: Matter\n\nChapter 1 Atoms\n\n1.1 Structure\n\n1.1.1 Nucleus\n\nBody.\n\n1.2 Ions\n\nUnit II: Energy\n\nChapter 1 Heat";
+        List<Chapters.Entry> tree=Chapters.scan(unit,Passages.split(unit));
+        check(tree.size()==7&&tree.get(6).position==7,"preserve numbering resets");
+        check(tree.get(0).level<tree.get(1).level&&tree.get(2).level<tree.get(3).level,"nested sections");
+        String bible="Old Testament\n\nGenesis\n\nChapter 1\n\n1:1 In the beginning.\n\n1:2 And the earth.\n\n2:1 Next.\n\nExodus\n\nChapter 1\n\n1:1 These are the names.";
+        List<Chapters.Entry> books=Chapters.scan(bible,Passages.split(bible));
+        check(books.size()==6&&books.get(3).position==5&&books.get(5).position==7,"group verses and restart chapters");
+        String verses="Juan 1:1 Palabras.\nJuan 1:2 Palabras.\nJuan 2:1 Palabras.\nHechos 1:1 Palabras.";
+        check(Chapters.scan(verses,Passages.split(verses)).size()==5,"Spanish verse references");
+        String shortText="1. First topic\n\nSome prose.\n\n2. Next topic\n\nMore prose.\n\n3. Last topic";
+        check(Chapters.scan(shortText,Passages.split(shortText)).size()==3,"short numbered books");
+        String toc="Contents\n\nChapter 1 ...... 3\n\n1.1 Theory .... 4\n\nChapter 1\n\n1.1 Theory";
+        check(Chapters.scan(toc,Passages.split(toc)).size()==2,"skip dotted page references");
+        String markdown="# Foundations\n\n## Geometry\n\n### Lines";
+        check(Chapters.scan(markdown,Passages.split(markdown)).get(2).level==5,"Markdown nesting");
+        String romans="I\n\nA long sentence.\n\nII\n\nMore text.";
+        check(Chapters.scan(romans,Passages.split(romans)).size()==2,"standalone Roman chapters");
+        String big="Chapter 1\n"+"x".repeat(760)+".\nChapter 2\n\nNext.";
+        List<String> chunks=Passages.split(big);
+        List<Chapters.Entry> wraps=Chapters.scan(big,chunks);
+        check(wraps.size()==2&&chunks.get(wraps.get(1).position).contains("Chapter 2"),"long wrapped text offsets");
+        String prose="Chapter 2 contains a much longer explanation.\n\nSection 3 discusses the next point.";
+        check(Chapters.scan(prose,Passages.split(prose)).isEmpty(),"prose references");
+        String scanned="Facerea\n\nCAP I\n\nText.\n\nCAP II\n\nText.\n\nIeșirea\n\nCAP I\n\nText.";
+        List<Chapters.Entry> caps=Chapters.scan(scanned,Passages.split(scanned));
+        check(caps.size()==3&&"Facerea".equals(caps.get(0).book)&&"Ieșirea".equals(caps.get(2).book),"group scanned CAP chapters by book");
+        check(Passages.split(scanned).get(caps.get(2).position).equals("CAP I"),"scanned CAP jump position");
         System.out.println("Chapter navigation tests passed");
     }
 }

@@ -116,9 +116,17 @@ Start playback before leaving Folio. A media playback service keeps reading when
 
 Tap a sentence to start there. The arrows move by sentence, the slider seeks through the document and speed ranges from 0.6× to 2×. Resume starts at the beginning of the saved sentence.
 
+## Chapter navigation
+
+Open **Chapters** to see the current section and jump to another heading. In books with nested headings, **Outline** groups chapters under books or units and sections under chapters. Use **+** and **−** to open and close a branch. Tap its title to read from there. Search also finds headings inside closed branches. Turn off **Outline** for a flat list. Folio remembers this choice separately for each book.
+
+The on-device index uses the existing text and sentence positions. It recognizes common Bible book names and chapter/verse references, numbered textbook sections such as 2.3.1, and Markdown headings. New EPUB and HTML file imports also use heading tags. New PDF file imports use bookmark titles when they match lines in the extracted text. Older imports still get text-based detection when reopened. Results depend on the headings and line breaks preserved during extraction. Navigation never rewrites the text or reorders playback.
+
 ## Speech and privacy
 
-Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. In **Downloaded**, tap a collection to change speakers, play to preview the current sentence and **Use** to confirm. The original twelve voices also have short samples available before download.
+Tap **Voice → Explore** and search by language, region or name. Tap the down arrow once to download a pack. Collections open a speaker list after download. Tap **Play** to hear a prerecorded sample in the voice library or character picker. Hold **Play** to preview live speech with your settings. **Use** confirms a voice. The editable character test continues to read the entered text.
+
+The preview APK includes 90 Qwen recordings (nine voices in each of ten languages), 20 Supertonic recordings, Lola, 49 Kokoro samples and four original Piper samples. These work offline before model preparation. Additional Piper voices may need an initial sample download. Phone voices use Android's installed engine. Folio caches generated previews for reuse.
 
 Folio 1.5 adds 111 [Piper packs on Hugging Face](https://huggingface.co/csukuangfj/models?search=vits-piper) with 1,687 speaker selections across 36 languages. These are model slots, including styles and speakers within shared datasets. Quality, pronunciation and speaker distinctness vary. Try LibriTTS for US English, VCTK for UK English or search for Spain to find the additional Spanish narrators. Hold a row to see the source files. Check the individual model’s terms before sharing recordings. [Catalog.java](app/src/main/java/app/folio/Catalog.java) records model names, sizes, speaker counts and hashes. The APK includes pronunciation data and phoneme tables for these packs. Model weights download only when requested.
 
@@ -140,7 +148,11 @@ For additional languages, search **Phone voices**. Folio passes text to your sel
 
 ## Documents
 
-Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text in UTF-8 or BOM-marked UTF-16. Markdown is read as plain text. Text is reflowed and divided into sentences, with long sentences split into shorter units. PDFs with columns, repeated headers, unusual fonts or mixed image and text pages can have missing or out-of-order content. No OCR or DRM support. File imports are limited to 100 MB and 4 million extracted characters, with additional limits on decompressed text.
+Selectable PDF text, unprotected EPUB, DOCX, ODT, HTML, Markdown and plain text in UTF-8 or BOM-marked UTF-16. Markdown is read as plain text. Text is reflowed and divided into sentences, with long sentences split into shorter units. PDFs with columns, repeated headers, unusual fonts or mixed image and text pages can have missing or out-of-order content. Local PDF imports have no fixed byte cap. Folio checks free space while streaming to disk and reserves 32 MB. Device storage, available memory, the file provider and Android PDF support can still limit imports. Other files are limited to 100 MiB. Backup restoration retains its 32 GiB total archive limit. Narration is limited to 4 million extracted characters per book. For longer PDFs, Folio keeps the complete original and marks the end of the extracted portion. Additional limits apply to decompressed text. Folio respects PDF extraction permissions and does not support DRM.
+
+Open **Tools → Original PDF → Select text** to recognize the displayed page locally, even for an existing import. Tap an underlined word or hold and drag over several words, then tap **Copy**. **Page text** opens a selectable transcript with **Copy all**. The recognition result is held only for the current page. **Done** returns to scrolling and drawing. This works independently of the import switch.
+
+To include scanned pages in narration, enable **+ Add → Read text in PDF images** before importing. This switch starts off and remembers your choice for future imports. Folio uses the bundled [ML Kit Latin text recognizer](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) offline on pages containing images. It keeps selectable text and appends additional recognized lines at the end of each page. Recognition can miss handwriting, small print and low-resolution text, or repeat slightly different versions of selectable text. Large scans may take time and need extra temporary storage. Existing library copies and recordings stay unchanged.
 
 ## Build
 
