@@ -230,6 +230,7 @@ final class Documents {
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
         boolean scanImages=Ui.prefs().getBoolean(PdfOcr.KEY,false);
+        boolean columns=headings!=null&&Ui.prefs().getBoolean(PdfColumns.KEY,false);
         Exception first=null;
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
@@ -240,8 +241,8 @@ final class Documents {
             }
             try{
                 String text;
-                try(PdfOcr ocr=scanImages?new PdfOcr(file):null){
-                    text=PdfPages.read(doc,name,progress,ocr);
+                try(PdfOcr ocr=scanImages||columns?new PdfOcr(file,columns):null){
+                    text=PdfPages.read(doc,name,progress,ocr,columns);
                 }
                 if(!text.trim().isEmpty())return text;
                 if(headings!=null&&doc.getNumberOfPages()>0){

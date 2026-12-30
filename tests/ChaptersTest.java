@@ -74,6 +74,10 @@ public final class ChaptersTest {
         check(Chapters.standaloneBibleHeading("CAP. XIV"),"format a standalone heading");
         String novel="Chapter 1\n\nJohn\n\nHe was tired.\n\nChapter 2\n\nMark was waiting.";
         check(!Chapters.scan(novel,Passages.split(novel)).get(0).bible,"character names alone do not identify a Bible");
+        String fragments="BIBLIA\n\nEsdra (I\n\nCAP I\n\nIntroducerea acestei cărți.\n\na lui Iacov\n\nCAP I\n\nCuvinte din cuprins.\n\nFACEREA\n\nCAP I\n\nAici începe textul.\n\n2 Fa c erea CAP II i să săvîrșiră ceriul.\n\nIEȘIREA\n\nCAP I\n\nAcesta este începutul.\n\nI isus Navi\n\nCAP I\n\nÎncepe o nouă carte.\n\nIisus Navi\n\nCAP II\n\nCartea continuă aici.";
+        List<Chapters.Entry> corrected=Chapters.scan(fragments,Passages.split(fragments));
+        check(corrected.size()==8&&corrected.get(0).title.equals("Facerea"),"reject prefatory fragments before Genesis");
+        check(corrected.get(5).title.equals("Iosua")&&corrected.get(7).title.equals("2"),"merge OCR aliases and retain both chapters");
         System.out.println("Chapter navigation tests passed");
     }
 }

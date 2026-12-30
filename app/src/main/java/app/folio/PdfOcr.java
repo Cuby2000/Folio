@@ -18,11 +18,13 @@ import java.util.concurrent.ExecutionException;
 final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
     static final String KEY="pdf.imageText";
     private final File file;
+    private final boolean columns;
     private PdfRenderer renderer;
     private TextRecognizer recognizer;
     private int failures;
 
-    PdfOcr(File file){this.file=file;}
+    PdfOcr(File file){this(file,false);}
+    PdfOcr(File file,boolean columns){this.file=file;this.columns=columns;}
 
     static double scale(int width,int height){
         // Bound the ARGB buffer to 12 MiB and the longest side to 2560 pixels.
@@ -45,12 +47,18 @@ final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
         }
     }
 
-    @Override public List<String> lines(int index) throws IOException {
+    @Override public List<String> lines(int index) throws IOException {return lines(index,false);}
+    List<String> lines(int index,boolean usePlainFallback) throws IOException {
         Bitmap bitmap=null;
         try{
             if(recognizer==null)recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
             bitmap=render(index);
             Text text=Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap,0)));
+            if(columns){
+                List<String> ordered=PdfColumns.read(PdfSelection.words(text),bitmap.getWidth(),bitmap.getHeight());
+                if(!ordered.isEmpty())return ordered;
+                if(!usePlainFallback)return Collections.emptyList();
+            }
             List<String> lines=new ArrayList<>();
             for(Text.TextBlock block:text.getTextBlocks())
                 for(Text.Line line:block.getLines())lines.add(line.getText());

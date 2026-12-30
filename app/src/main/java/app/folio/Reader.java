@@ -1548,6 +1548,17 @@ public class Reader extends Activity {
             "Dimensiunea PDF depinde de spațiul liber. OCR offline adaugă textul din imagini și pagini scanate la importurile noi. Poate dura mai mult.",
             "La taille du PDF dépend de l’espace libre. La reconnaissance hors ligne ajoute le texte des images et des pages numérisées aux nouveaux imports. Cela peut prendre plus de temps.");
         panel.addView(label(detail,13,MUTED,false),-1,-2);
+        Switch columns=Controls.toggle(this);
+        columns.setText(tr("Restore two-column PDF scans","Ordenar escaneos PDF de dos columnas",
+            "Reordonează scanările PDF pe două coloane","Réordonner les PDF numérisés à deux colonnes"));
+        columns.setTextColor(INK);columns.setMinHeight(dp(48));
+        columns.setChecked(Ui.prefs().getBoolean(PdfColumns.KEY,false));
+        columns.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(PdfColumns.KEY,on).apply());
+        panel.addView(columns,-1,-2);
+        panel.addView(label(tr("For scans like old Bibles. Reimport the original PDF to rebuild the text.",
+            "Para escaneos como Biblias antiguas. Vuelve a importar el PDF original para reconstruir el texto.",
+            "Pentru scanări precum Bibliile vechi. Importă din nou PDF-ul original pentru a reface textul.",
+            "Pour les anciennes Bibles numérisées, par exemple. Réimportez le PDF original pour reconstruire le texte."),13,MUTED,false),-1,-2);
         return panel;
     }
     void add(){

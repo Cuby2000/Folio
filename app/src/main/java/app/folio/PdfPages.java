@@ -20,6 +20,7 @@ final class PdfPages extends PDFTextStripper {
     private final StringBuilder result=new StringBuilder();
     private final StringWriter pageText=new StringWriter();
     private boolean image;
+    private boolean columns;
 
     private PdfPages(String name,Documents.Progress progress,Scanner scanner) throws IOException {
         this.name=name;
@@ -30,7 +31,11 @@ final class PdfPages extends PDFTextStripper {
     }
 
     static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner) throws IOException {
+        return read(doc,name,progress,scanner,false);
+    }
+    static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,boolean columns) throws IOException {
         PdfPages pages=new PdfPages(name,progress,scanner);
+        pages.columns=columns;
         pages.writeText(doc,pages.pageText);
         return Documents.normalizePdf(pages.result.toString());
     }
@@ -57,10 +62,14 @@ final class PdfPages extends PDFTextStripper {
             // Preserve the unsorted fallback for PDFs with broken font/layout data.
             text=Documents.pdfPage(document,number,false);
         }
-        if(image){
+        if(image||columns&&scanner!=null){
             progress.update(name,1,Reader.tr("Reading text in images","Leyendo texto en imágenes",
                 "Se citește textul din imagini","Lecture du texte des images")+" · "+number+" / "+count,number-1,count);
-            text=merge(text,scanner.lines(number-1));
+            List<String> recognized=columns&&scanner instanceof PdfOcr?
+                ((PdfOcr)scanner).lines(number-1,text.trim().isEmpty()):scanner.lines(number-1);
+            if(columns){
+                if(!recognized.isEmpty())text=String.join("\n",recognized);
+            }else text=merge(text,recognized);
         }
         Documents.appendPdfPage(result,text);
         if(image||number==1||number==count||number%3==0)

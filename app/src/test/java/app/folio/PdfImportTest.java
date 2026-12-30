@@ -118,6 +118,24 @@ public class PdfImportTest {
         assertEquals("",image.allText());
     }
 
+    @Test public void columnScanKeepsReadingOrderAndLeavesMarginalNumbersOut(){
+        List<PdfSelection.Word> words=new ArrayList<>();
+        for(int y=120;y<=460;y+=30){
+            // Scan order alternates sides, like a row-based PDF extractor.
+            words.add(new PdfSelection.Word(new Rect(20,y,35,y+18),"23",y));
+            words.add(new PdfSelection.Word(new Rect(520,y,580,y+18),"Right",y));
+            words.add(new PdfSelection.Word(new Rect(55,y,120,y+18),"Left",y));
+            words.add(new PdfSelection.Word(new Rect(150,y,250,y+18),"column",y));
+            words.add(new PdfSelection.Word(new Rect(650,y,740,y+18),"column",y));
+            words.add(new PdfSelection.Word(new Rect(780,y,803,y+18),"25",y));
+        }
+        List<String> lines=PdfColumns.read(words,840,900);
+        assertEquals(24,lines.size());
+        assertEquals(Collections.nCopies(12,"Left column"),lines.subList(0,12));
+        assertEquals(Collections.nCopies(12,"Right column"),lines.subList(12,24));
+        assertTrue(PdfColumns.read(words.subList(0,6),840,900).isEmpty());
+    }
+
     @Test public void selectWordsInEitherDirection(){
         List<PdfSelection.Word> words=Arrays.asList(
             new PdfSelection.Word(new Rect(10,10,40,30),"One",1),
