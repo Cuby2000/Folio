@@ -62,12 +62,12 @@ public class ReaderTest {
         ListAdapter rows=list.getAdapter();
         assertEquals(2,rows.getCount());
         View first=rows.getView(0,null,list);
-        assertTrue(find(first,"Geneza  ›").performClick());
+        assertTrue(find(first,"Facerea  ›").performClick());
         assertEquals(2,rows.getCount());
         assertNotNull(find(rows.getView(1,null,list),"Chapter 2"));
         browser.onBackPressed();
         assertEquals(2,rows.getCount());
-        assertNotNull(find(rows.getView(0,null,list),"Geneza  ›"));
+        assertNotNull(find(rows.getView(0,null,list),"Facerea  ›"));
         browser.dismiss();
     }
 
