@@ -33,10 +33,13 @@ final class PdfPageMap {
         int[] starts;
         int next,processed,readable;
         boolean partial;
+        java.util.List<PdfScanIndex.Heading> headings=java.util.Collections.emptyList();
+        int reviewPage=-1;
         void reset(int total){
             starts=total>0&&total<=250_000?new int[total]:null;
             if(starts!=null)Arrays.fill(starts,-1);
             next=processed=readable=0;partial=false;
+            headings=java.util.Collections.emptyList();reviewPage=-1;
         }
         void add(int page,String text){
             processed=Math.max(processed,page);
@@ -50,6 +53,8 @@ final class PdfPageMap {
             if(starts==null)return;
             c.getSharedPreferences("state",0).edit().putString("pdfCoverage."+id,
                 processed+":"+starts.length+":"+readable+":"+partial).apply();
+            if(reviewPage>=0)c.getSharedPreferences("state",0).edit().putInt("pdfReview."+id,reviewPage).apply();
+            PdfScanIndex.save(c,id,headings);
             if(next==0)return;
             // Empty pages share the next readable page's start. Upper-bound lookup
             // therefore advances past blank pages only when their successor starts.

@@ -45,8 +45,16 @@ final class PdfPages extends PDFTextStripper {
         pages.mapping=mapping;
         if(mapping!=null)mapping.reset(doc.getNumberOfPages());
         pages.columns=columns;
-        pages.writeText(doc,pages.pageText);
-        pages.flushPage();
+        try{
+            pages.writeText(doc,pages.pageText);
+            pages.flushPage();
+        }finally{
+            if(mapping!=null&&scanner instanceof PdfOcr){
+                PdfOcr ocr=(PdfOcr)scanner;
+                mapping.headings=ocr.headings;
+                mapping.reviewPage=ocr.reviewPage;
+            }
+        }
         return Documents.normalizePdf(pages.result.toString());
     }
 

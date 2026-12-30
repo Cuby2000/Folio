@@ -137,6 +137,44 @@ public class PdfImportTest {
         }finally{context.deleteFile("pdfpages-fixture");}
     }
 
+    @Test public void detailedScanRestoresOnlyImageSupportedInitials() {
+        List<PdfSelection.Word> initial=Arrays.asList(
+            new PdfSelection.Word(new Rect(22,10,72,25),"ară",1),
+            new PdfSelection.Word(new Rect(85,10,165,25),"pămîntului",1),
+            new PdfSelection.Word(new Rect(170,10,185,25),"40",1));
+        List<PdfSelection.Word> detail=Arrays.asList(
+            new PdfSelection.Word(new Rect(10,10,72,25),"Iară",1),
+            new PdfSelection.Word(new Rect(85,10,165,25),"pământului",1),
+            new PdfSelection.Word(new Rect(170,10,185,25),"4",1));
+        List<PdfSelection.Word> result=PdfScanRepair.reconcile(initial,detail,new Rect(0,0,200,100));
+        assertEquals("Iară",result.get(0).text);
+        assertEquals("pămîntului",result.get(1).text);
+        assertEquals("40",result.get(2).text);
+        assertEquals("pămîntului și 40",Documents.normalizePdf("pămîn-\ntului și 40"));
+    }
+
+    @Test public void verifiedMissingChapterUsesOriginalPdfAndAmbiguousEvidenceDoesNot() {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+        mapping.reset(5);
+        for(int i=1;i<=5;i++)mapping.add(i,"Text.");
+        mapping.save(context,"gap-fixture");
+        try{
+            PdfPageMap pages=PdfPageMap.load(context,"gap-fixture",5);
+            List<Chapters.Entry> entries=Arrays.asList(new Chapters.Entry(0,"Facerea",2,true),
+                new Chapters.Entry(2,"3",3,true),new Chapters.Entry(4,"5",3,true));
+            PdfScanIndex.Heading valid=new PdfScanIndex.Heading(4,3,.35f);
+            List<Chapters.Entry> repaired=PdfScanIndex.apply(entries,pages,Collections.singletonList(valid));
+            assertEquals(4,repaired.size());
+            assertEquals("4",repaired.get(2).title);
+            assertEquals(-1,repaired.get(2).position);
+            assertEquals(3,repaired.get(2).pdfPage);
+            assertEquals(.35f,repaired.get(2).pdfTop,.001f);
+            assertEquals(3,PdfScanIndex.apply(entries,pages,Arrays.asList(valid,
+                new PdfScanIndex.Heading(4,3,.7f))).size());
+        }finally{context.deleteFile("pdfpages-gap-fixture");}
+    }
+
     @Test public void embeddedOutlineUsesFullWrappedTitleAndPageDestination() throws Exception {
         List<String> lines=Arrays.asList("6 Similar title on the wrong page.","Part One.",
             "6 A heading that wraps", "across more than one line", "The start of the chapter.");

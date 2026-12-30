@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Derived reader data. The original text and recording identity stay unchanged. */
 final class BookReadCache {
-    private static final int VERSION=1;
+    private static final int VERSION=2;
     static final class Book {
         final List<String> lines;
         final List<Chapters.Entry> chapters;
@@ -30,7 +30,7 @@ final class BookReadCache {
         File outline=new File(c.getFilesDir(),"outline-"+id);
         String stamp=Locale.getDefault().toLanguageTag()+":"+text.length()+":"+text.lastModified()+":"+
             original.length()+":"+original.lastModified()+":"+outline.lastModified()+":"+
-            new File(c.getFilesDir(),"pdfpages-"+id).lastModified();
+            new File(c.getFilesDir(),"pdfpages-"+id).lastModified()+":"+PdfScanIndex.stamp(c,id);
         AtomicFile target=new AtomicFile(cache(c,id));
         if(target.getBaseFile().length()<100_000_000L){
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(target.openRead()))){
@@ -82,6 +82,7 @@ final class BookReadCache {
             List<Chapters.Entry> embedded=PdfOutline.read(c,original,lines,pages);
             if(!embedded.isEmpty())chapters=embedded;
         }
+        if(original!=null&&original.isFile())chapters=PdfScanIndex.apply(c,id,chapters,pages);
         String language=c.getSharedPreferences("state",0).getString("lang."+id,"");
         if(language.isEmpty()&&raw.length()>100&&!Narrator.SAMPLE.equals(id))language=BookLanguage.detect(raw);
         return new Book(lines,chapters,BibleVerses.analyze(raw,lines,chapters),Recording.key(id,"",1,lines),language,pages);

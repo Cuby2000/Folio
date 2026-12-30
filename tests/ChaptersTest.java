@@ -93,6 +93,14 @@ public final class ChaptersTest {
         List<Chapters.Entry> late=Chapters.scan(lastBooks,Passages.split(lastBooks));
         check(late.get(late.size()-3).title.equals("Apocalipsa")&&late.get(late.size()-1).title.equals("2"),
             "late books remain indexed and a repeated running title continues its chapter range");
+        String firstChapter="Biblia\n\nC A P I\n\nTextul primei pagini.\n\nFacerea\n\nCAP II\n\nAici continuă cartea.\n\nC A P I V\n\nTextul continuă aici.";
+        List<String> firstLines=Passages.split(firstChapter);
+        List<Chapters.Entry> firstIndex=Chapters.scan(firstChapter,firstLines);
+        check(firstIndex.size()==4&&firstIndex.get(1).title.equals("1")&&firstIndex.get(3).title.equals("4"),
+            "ornate title and spaced CAP I/IV headings");
+        check(firstLines.get(firstIndex.get(1).position).startsWith("C A P I"),"first chapter uses the observed heading");
+        check(Chapters.scanChapterNumber("CAP |V")==4&&Chapters.scanChapterNumber("CAP IV mai multe")==0,
+            "isolated OCR numerals only");
         System.out.println("Chapter navigation tests passed");
     }
 }

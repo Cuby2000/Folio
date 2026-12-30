@@ -8,9 +8,13 @@ import java.util.regex.Pattern;
 final class PdfColumns {
     static final String KEY="pdf.scanColumns";
     private static final Pattern DIGITS=Pattern.compile("\\d{1,4}");
-    private static final Pattern HEADING=Pattern.compile("(?iu)^\\s*c\\s*a\\s*p(?:\\s*\\.)?\\s+([ivxlcdm\\s.]+)$");
 
     static List<String> read(List<PdfSelection.Word> words,int width,int height){
+        return read(words,width,height,null);
+    }
+
+    interface HeadingSink {void found(int number,int y);}
+    static List<String> read(List<PdfSelection.Word> words,int width,int height,HeadingSink sink){
         List<PdfSelection.Word> body=new ArrayList<>();
         List<Integer> heights=new ArrayList<>();
         for(PdfSelection.Word word:words){
@@ -22,16 +26,8 @@ final class PdfColumns {
         if(body.size()<40)return Collections.emptyList();
         int font=percentile(heights,.5);
         if(font<2)return Collections.emptyList();
-        int gutter=width/2,best=Integer.MAX_VALUE;
-        int radius=Math.max(2,font/2);
-        for(int x=(int)(width*.43);x<=width*.57;x+=Math.max(1,width/120)){
-            int overlap=0;
-            for(PdfSelection.Word word:body)
-                if(word.box.left<x+radius&&word.box.right>x-radius)overlap++;
-            int score=overlap*width+Math.abs(x-width/2);
-            if(score<best){best=score;gutter=x;}
-        }
-        if(best/width>Math.max(2,body.size()/50))return Collections.emptyList();
+        int gutter=gutter(body,width,font);
+        if(gutter<0)return Collections.emptyList();
         List<PdfSelection.Word> left=new ArrayList<>(),right=new ArrayList<>(),head=new ArrayList<>();
         List<Integer> leftEdges=new ArrayList<>(),rightEdges=new ArrayList<>();
         for(PdfSelection.Word word:body){
@@ -55,14 +51,28 @@ final class PdfColumns {
             else if(b.centerX()<gutter)left.add(word);
             else right.add(word);
         }
-        List<String> leftLines=lines(left,font,verseRun(leftNumbers));
-        List<String> rightLines=lines(right,font,verseRun(rightNumbers));
+        List<String> leftLines=lines(left,font,verseRun(leftNumbers),sink);
+        List<String> rightLines=lines(right,font,verseRun(rightNumbers),sink);
         if(Math.min(leftLines.size(),rightLines.size())<5)return Collections.emptyList();
         List<String> result=new ArrayList<>();
-        result.addAll(lines(head,font,Collections.emptyList()));
+        result.addAll(lines(head,font,Collections.emptyList(),sink));
         result.addAll(leftLines);
         result.addAll(rightLines);
         return result;
+    }
+
+    static int gutter(List<PdfSelection.Word> body,int width,int font){
+        if(body.size()<40)return -1;
+        int gutter=width/2,best=Integer.MAX_VALUE;
+        int radius=Math.max(2,font/2);
+        for(int x=(int)(width*.43);x<=width*.57;x+=Math.max(1,width/120)){
+            int overlap=0;
+            for(PdfSelection.Word word:body)
+                if(word.box.left<x+radius&&word.box.right>x-radius)overlap++;
+            int score=overlap*width+Math.abs(x-width/2);
+            if(score<best){best=score;gutter=x;}
+        }
+        return best/width>Math.max(2,body.size()/50)?-1:gutter;
     }
 
     private static boolean digits(PdfSelection.Word word){return DIGITS.matcher(word.text).matches();}
@@ -82,7 +92,7 @@ final class PdfColumns {
         return out;
     }
 
-    private static List<String> lines(List<PdfSelection.Word> words,int font,List<PdfSelection.Word> margin){
+    private static List<String> lines(List<PdfSelection.Word> words,int font,List<PdfSelection.Word> margin,HeadingSink sink){
         words.sort(Comparator.comparingInt(w->w.box.centerY()));
         List<String> result=new ArrayList<>();
         int marker=0;
@@ -95,9 +105,12 @@ final class PdfColumns {
             StringJoiner text=new StringJoiner(" ");
             for(PdfSelection.Word word:row)text.add(word.text);
             String line=text.toString();
-            java.util.regex.Matcher heading=HEADING.matcher(line);
+            int chapter=Chapters.scanChapterNumber(line);
             while(marker<margin.size()&&margin.get(marker).box.centerY()<y-font*.55)marker++;
-            if(heading.matches())line="\nCAP "+heading.group(1).replaceAll("[\\s.]","")+"\n";
+            if(chapter>0){
+                if(sink!=null)sink.found(chapter,y);
+                line="\nCAP "+chapter+"\n";
+            }
             else if(marker<margin.size()&&Math.abs(margin.get(marker).box.centerY()-y)<=font*.55){
                 // Mark known marginal numbers separately from prose quantities.
                 line=margin.get(marker++).text+". "+line;

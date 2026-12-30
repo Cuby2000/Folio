@@ -20,7 +20,7 @@ final class ChapterBrowser extends FolioScreen {
     private boolean grouped;
     private final boolean bible;
     private int scriptureBook=-1;
-    private TextView title;
+    private TextView title,reviewGap;
     private EditText search;
     private String query="";
     private ListView list;
@@ -81,6 +81,9 @@ final class ChapterBrowser extends FolioScreen {
             public void afterTextChanged(Editable s){query=Chapters.norm(s.toString());refresh();}
         });
         root.addView(search,-1,-2);
+        reviewGap=r.actionButton("",()->{},false);
+        reviewGap.setVisibility(View.GONE);
+        root.addView(reviewGap,-1,-2);
         list=new ListView(r);list.setTag("chapter-results");list.setAdapter(rows);list.setDividerHeight(0);
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         TextView empty=r.label(tr("No matching sections","Sin resultados","Nicio secțiune găsită","Aucune section trouvée"),16,MUTED,false);
@@ -115,6 +118,7 @@ final class ChapterBrowser extends FolioScreen {
                 if(entries.get(i).level<2||!keywords[i].contains(query))continue;
                 visible.add(i);
             }
+            updateGap();
             rows.notifyDataSetChanged();
             list.setSelection(0);
             return;
@@ -131,6 +135,29 @@ final class ChapterBrowser extends FolioScreen {
         }
         rows.notifyDataSetChanged();
         list.setSelection(query.isEmpty()?Math.max(0,visible.indexOf(current)-1):0);
+    }
+
+    private void updateGap(){
+        reviewGap.setVisibility(View.GONE);
+        if(scriptureBook<0||r.n==null||r.n.pdfPages.total==0)return;
+        String source=r.n.archive==null?book:r.n.archive.book;
+        if(!OriginalPdf.available(r,source))return;
+        int previous=0,page=-1;
+        for(int i=scriptureBook+1;i<entries.size()&&parent[i]==scriptureBook;i++){
+            Chapters.Entry entry=entries.get(i);
+            int chapter=Integer.parseInt(entry.title);
+            int currentPage=entry.pdfPage>=0?entry.pdfPage:r.pageNumber(entry.position)-1;
+            if(chapter>previous+1){
+                int nearby=page>=0?page:Math.max(0,currentPage-1);
+                reviewGap.setText(tr("Review missing chapter ","Revisar capítulo faltante ",
+                    "Verifică capitolul lipsă ","Vérifier le chapitre manquant ")+(previous+1));
+                reviewGap.setOnClickListener(v->r.reviewPdfPage(nearby));
+                reviewGap.setVisibility(View.VISIBLE);
+                return;
+            }
+            previous=chapter;
+            page=currentPage;
+        }
     }
 
     private void go(int i){

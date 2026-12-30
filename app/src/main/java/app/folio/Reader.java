@@ -1248,10 +1248,10 @@ public class Reader extends Activity {
         String title=n.title+tr(" (rescanned)"," (reescaneado)"," (rescanat)"," (renumérisé)");
         new FolioSheet.Builder(this)
             .setTitle(tr("Rescan saved PDF","Reescanear PDF guardado","Rescanează PDF-ul salvat","Renumériser le PDF enregistré"))
-            .setMessage(tr("Use offline recognition and two-column reading order. This opens a new copy and keeps your existing notes and recordings with the original.",
-                "Usa reconocimiento sin conexión y orden de dos columnas. Se abre una copia nueva. Tus notas y grabaciones se conservan con el original.",
-                "Folosește recunoaștere offline și ordinea pe două coloane. Se deschide o copie nouă. Notițele și înregistrările rămân la original.",
-                "Utilise la reconnaissance hors ligne et l’ordre des deux colonnes. Une nouvelle copie s’ouvre. Vos notes et enregistrements restent avec l’original."))
+            .setMessage(tr("Run a detailed offline scan of both columns. This can take longer. Your notes and recordings stay with the original copy.",
+                "Escanea ambas columnas sin conexión y con más detalle. Puede tardar más. Tus notas y grabaciones quedan en la copia original.",
+                "Scanează ambele coloane offline, cu mai multe detalii. Poate dura mai mult. Notițele și înregistrările rămân în copia originală.",
+                "Numérise les deux colonnes hors ligne avec plus de détail. Cela peut prendre plus de temps. Vos notes et enregistrements restent dans l’original."))
             .setPositiveButton(tr("Rescan","Reescanear","Rescanează","Renumériser"),(d,i)->
                 importBook(title,p->Documents.rescan(getApplicationContext(),source,title,p)))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
@@ -1260,6 +1260,12 @@ public class Reader extends Activity {
     void openPdfDestination(Chapters.Entry entry){
         String source=n.archive==null?n.id:n.archive.book;
         if(OriginalPdf.available(this,source))new OriginalPdf(this,source,entry.pdfPage,entry.pdfTop).show();
+    }
+
+    void reviewPdfPage(int page){
+        if(n==null)return;
+        String source=n.archive==null?n.id:n.archive.book;
+        if(OriginalPdf.available(this,source))new OriginalPdf(this,source,Math.max(0,page),0).show();
     }
 
     String pdfCoverage(){

@@ -87,7 +87,8 @@ final class Documents {
     }
     static void clearReadCache(Context c,String id){
         BookReadCache.clear(c,id);
-        c.getSharedPreferences("state",0).edit().remove("pdfCoverage."+id).apply();
+        PdfScanIndex.clear(c,id);
+        c.getSharedPreferences("state",0).edit().remove("pdfCoverage."+id).remove("pdfReview."+id).apply();
     }
     static String error(String reason){
         if("Document too large".equals(reason))return Ui.s(R.string.ui_document_too_large);
@@ -211,7 +212,8 @@ final class Documents {
         Map<String,Integer> headings=new LinkedHashMap<>();
         PdfPageMap.Builder pages=new PdfPageMap.Builder();
         String text;
-        try{text=pdf(c,original,name,progress,headings,true,pages);}
+        String language=c.getSharedPreferences("state",0).getString("lang."+source,"");
+        try{text=pdf(c,original,name,progress,headings,true,pages,language);}
         catch(PdfLimitException large){
             String note=Reader.tr("Open Original PDF for the remaining pages.",
                 "Abre PDF original para ver el resto.","Deschide PDF original pentru paginile rămase.",
@@ -286,6 +288,11 @@ final class Documents {
         return pdf(c,file,name,progress,headings,headings!=null&&Ui.prefs().getBoolean(PdfColumns.KEY,false),null);
     }
     static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings,boolean columns,PdfPageMap.Builder mapping) throws Exception {
+        return pdf(c,file,name,progress,headings,columns,mapping,null);
+    }
+
+    private static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings,
+                              boolean columns,PdfPageMap.Builder mapping,String detailedLanguage) throws Exception {
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
@@ -300,7 +307,8 @@ final class Documents {
             }
             try{
                 String text;
-                try(PdfOcr ocr=scanImages||columns?new PdfOcr(file,columns):null){
+                try(PdfOcr ocr=scanImages||columns?
+                    new PdfOcr(file,columns,detailedLanguage==null?null:c,detailedLanguage==null?"":detailedLanguage):null){
                     text=PdfPages.read(doc,name,progress,ocr,columns,mapping);
                 }
                 if(!text.trim().isEmpty())return text;

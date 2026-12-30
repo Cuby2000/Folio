@@ -129,11 +129,15 @@ final class Chapters {
         private String pendingTitle="";
         private int pendingPosition;
         private int prose,lineCharacter;
+        private Entry unassignedOpening;
+        private boolean ambiguousOpening;
 
         private static String name(String line){
             line=line.replaceFirst("^(?:i isus|i i sus) navi$", "iisus navi");
             if(line.matches("(?:[a-z] ){3,}[a-z]"))line=line.replace(" ","");
-            if(line.replace(" ","").equals("facerea"))return "Genesis";
+            if(line.replace(" ","").equals("facerea")||
+                line.endsWith(" facerea")&&line.contains("scriptura")&&line.contains("noaua"))
+                return "Genesis";
             String title=line
                 .replaceAll("\\b(?:sfanta|sfintului|sfantului|sfintul|sfantul|sfintei|soborniceasca|apostolului|apostol|prorocului|proorocului|prorocul|profetului|lui|de la|catre|dupa|dupre|de|din|a|al|cea|cel|cartea|carte|evanghelia|evangheliia|evanghelie|epistola|scrisoarea|the|book|of|gospel|according to|saint|st|libro|livre|evangelio|segun|san|epitre|selon)\\b"," ")
                 .replaceAll(" +"," ").trim();
@@ -173,8 +177,14 @@ final class Chapters {
             sections.computeIfAbsent(key,k->new ArrayList<>()).add(active);
         }
         private void chapter(String n,int position){
-            if(active==null)return;
             int number=chapterNumber(n);
+            if(active==null){
+                if(number==1){
+                    if(unassignedOpening==null)unassignedOpening=new Entry(position,"1",3,true,lineCharacter);
+                    else ambiguousOpening=true;
+                }
+                return;
+            }
             int limit=active.key.equals("Genesis")?50:active.key.equals("Exodus")?40:150;
             if(number>0&&number<=limit)
                 active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true,lineCharacter));
@@ -235,6 +245,11 @@ final class Chapters {
                     active.body=prose-active.begin;
                     return;
                 }
+            }
+            int isolated=scanChapterNumber(line);
+            if(isolated>0){
+                chapter(Integer.toString(isolated),position);
+                return;
             }
             Matcher heading=CHAPTER.matcher(normalized);
             if(heading.find()&&(heading.end()==normalized.length()||line.length()<=110&&!line.endsWith("."))){
@@ -306,6 +321,12 @@ final class Chapters {
                             verified.add(entry);
                     }
                 }
+                if(i==0&&book.key.equals("Genesis")&&!ambiguousOpening&&unassignedOpening!=null&&
+                    verified.get(0).title.equals("2")&&start>unassignedOpening.position&&
+                    verified.get(0).position-unassignedOpening.position<=400){
+                    verified.add(0,unassignedOpening);
+                    start=unassignedOpening.position;
+                }
                 out.add(new Entry(start,displayName(book),2,true));
                 out.addAll(verified);
             }
@@ -358,11 +379,27 @@ final class Chapters {
         }
     }
 
+    private static final Pattern SCAN_CHAPTER=Pattern.compile(
+        "(?iu)^c *a *p[. ]*([ivxlcdm1| ]{1,25}|[0-9]{1,3})[. ]*$");
+    static int scanChapterNumber(String line){
+        Matcher heading=SCAN_CHAPTER.matcher(norm(line.replace('|','I')));
+        if(!heading.matches())return 0;
+        String digits=heading.group(1).replace(" ","");
+        if(digits.matches("[0-9]{1,3}")){
+            int number=Integer.parseInt(digits);
+            return number<=150?number:0;
+        }
+        String roman=digits.replace('1','i').toUpperCase(Locale.ROOT);
+        return Bible.CANONICAL_ROMAN.matcher(roman).matches()?Bible.chapterNumber(roman.toLowerCase(Locale.ROOT)):0;
+    }
+
     private static int characterAt(String passage,int remaining){
         for(int i=0;i<passage.length();i++)if(passage.charAt(i)>' '&&remaining--<=0)return i;
         return 0;
     }
     static int bibleChapterLabel(String text){
+        int scan=scanChapterNumber(text);
+        if(scan>0)return scan;
         Matcher match=Bible.CHAPTER.matcher(norm(Bible.joinRoman(text)));
         if(match.find())return Bible.chapterNumber(match.group(1));
         match=Bible.INLINE_CAP.matcher(norm(Bible.joinRoman(text)));
@@ -384,6 +421,7 @@ final class Chapters {
         "(?iu)^(.{2,65}?)\\s+cap\\.?\\s+(?:[0-9]{1,3}|[ivxlcdm]{1,9})\\b[.:]?");
     static int bibleHeadingEnd(String text){
         if(text.isEmpty())return 0;
+        if(scanChapterNumber(text)>0)return text.length();
         if(standaloneBibleHeading(text)||sirachFirstHalf(text)||sirachSecondHalf(text)||TESTAMENT.matcher(text).matches()||
             norm(text).matches("^(?:(?:the )?holy |sfanta |la sainte )?(?:bible|biblia|biblie)(?: (?:de la bucuresti|din bucuresti))?(?: [0-9]{4})?$"))return text.length();
         String joined=Bible.joinRoman(text);
