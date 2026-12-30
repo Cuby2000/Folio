@@ -97,7 +97,7 @@ final class Chapters {
             for(String pair:("Genesis=Facerea;Exodus=Ieșirea;Leviticus=Leviticul;Numbers=Numerile;Deuteronomy=Deuteronomul;"+
                 "Joshua=Iosua;Judges=Judecătorii;Ruth=Rut;Kings=Împărățiilor;Chronicles=Paralipomena;"+
                 "Ezra=Esdra;Nehemiah=Neemia;Esther=Estera;Job=Iov;Psalms=Psalmii;James=Iacov;"+
-                "Sirach=Înțelepciunea lui Isus a lui Sirah;Matthew=Matei;Mark=Marcu;Luke=Luca;John=Ioan;Acts=Faptele Apostolilor;Revelation=Apocalipsa").split(";")){
+                "Sirach=Înțelepciunea lui Isus a lui Sirah;Matthew=Matei;Mark=Marcu;Luke=Luca;John=Ioan;Acts=Faptele Apostolilor;Romans=Romani;Revelation=Apocalipsa").split(";")){
                 String[] parts=pair.split("=");
                 ROMANIAN.put(parts[0],parts[1]);
             }
@@ -131,10 +131,37 @@ final class Chapters {
         private int prose,lineCharacter;
         private Entry unassignedOpening;
         private boolean ambiguousOpening;
+        private final List<Entry> recentOpening=new ArrayList<>();
+        private boolean recentRestart;
+        private final java.util.function.IntUnaryOperator pageAt;
+        private final Map<Integer,String> observedOpenings;
+
+        Bible(java.util.function.IntUnaryOperator pageAt,Map<Integer,String> observedOpenings){
+            this.pageAt=pageAt;this.observedOpenings=observedOpenings;
+        }
+
+        private static String historicalName(String line){
+            if(line.startsWith("dela "))line="de la "+line.substring(5);
+            switch(line){
+                case "preotia": case "preotiia": return "Leviticus";
+                case "a doua lege": case "legea a doua":
+                case "a doao leage": case "a doua leage": case "a doao lege": return "Deuteronomy";
+                case "de la mathei": case "de la matthei": case "de la matei":
+                case "de la matthei sfinta evanghelie": case "de la mathei sfinta evanghelie":
+                case "de la matthei svinta evanghelie": case "de la mathei svinta evanghelie":
+                case "evanghelia de la matthei": case "evanghelia de la mathei": return "Matthew";
+                case "de la marco": case "de la marcu": case "evanghelia de la marco": return "Mark";
+                case "catra rimleani": case "catra rimleni": case "catre rimleani":
+                case "cea catra rimleani carte trimisa": return "Romans";
+                default: return null;
+            }
+        }
 
         private static String name(String line){
             line=line.replaceFirst("^(?:i isus|i i sus) navi$", "iisus navi");
             if(line.matches("(?:[a-z] ){3,}[a-z]"))line=line.replace(" ","");
+            String historical=historicalName(line);
+            if(historical!=null)return historical;
             if(line.replace(" ","").equals("facerea")||
                 line.endsWith(" facerea")&&line.contains("scriptura")&&line.contains("noaua"))
                 return "Genesis";
@@ -175,6 +202,7 @@ final class Chapters {
             if(active!=null&&active.key.equals(key))return;
             active=new Section(key,label,position,prose);
             sections.computeIfAbsent(key,k->new ArrayList<>()).add(active);
+            recentOpening.clear();
         }
         private void chapter(String n,int position){
             int number=chapterNumber(n);
@@ -185,9 +213,31 @@ final class Chapters {
                 }
                 return;
             }
+            if(number==1){
+                recentOpening.clear();
+                recentRestart=!active.chapters.isEmpty();
+            }
+            if(number==1||!recentOpening.isEmpty()&&number==recentOpening.size()+1)
+                recentOpening.add(new Entry(position,Integer.toString(number),3,true,lineCharacter));
             int limit=active.key.equals("Genesis")?50:active.key.equals("Exodus")?40:150;
             if(number>0&&number<=limit)
                 active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true,lineCharacter));
+        }
+
+        private void runningTitle(String key,String line,int position){
+            if(active!=null&&active.key.equals(key))return;
+            Entry opening=recentOpening.isEmpty()?null:recentOpening.get(0);
+            // A later running title can identify an unreadable opening. Keep
+            // the observed CAP I and leave a previous book's own CAP I alone.
+            if(opening!=null&&active!=null&&recentRestart&&opening.position>active.position&&
+                pageAt!=null&&pageAt.applyAsInt(position)-pageAt.applyAsInt(opening.position)<=2&&
+                position-opening.position<=250){
+                List<Entry> recovered=new ArrayList<>(recentOpening);
+                active.chapters.values().removeIf(chapter->chapter.position>=opening.position);
+                start(key,line,opening.position);
+                for(Entry chapter:recovered)active.chapters.put(Integer.parseInt(chapter.title),chapter);
+                active.body=1;
+            }else start(key,line,position);
         }
         private static String joinRoman(String text){
             Matcher match=SPLIT_ROMAN.matcher(text);
@@ -209,6 +259,7 @@ final class Chapters {
             String normalized=norm(joinRoman(line));
             if(!romanian&&normalized.matches(".*\\b(?:facerea|iesirea|numerile|moisi|dentiiu|imparatiilor|judecatorii|dumnezeu)\\b.*"))
                 romanian=true;
+            if(historicalName(normalized)!=null)romanian=true;
             if(normalized.matches("^(?:sfanta |sfintele |the holy |la sainte )?(?:biblia|bible|biblie|scriptura)(?: .*|$)")
                 ||TESTAMENT.matcher(line).matches())named=true;
             if(LEADERS.matcher(line).matches())return;
@@ -237,6 +288,7 @@ final class Chapters {
                 String key=name(prefix);
                 if(key==null)key=NAMES.get(prefix.replace(" ",""));
                 if(key!=null){
+                    if(historicalName(prefix)!=null)romanian=true;
                     start(key,prefix,position);
                     Matcher cap=CAP_TOKEN.matcher(line);
                     if(cap.find())lineCharacter+=cap.start();
@@ -248,6 +300,10 @@ final class Chapters {
             }
             int isolated=scanChapterNumber(line);
             if(isolated>0){
+                if(isolated==1&&!observedOpenings.isEmpty()){
+                    String key=observedOpenings.get(pageAt.applyAsInt(position));
+                    if(key!=null){romanian=true;start(key,ROMANIAN.get(key),position);}
+                }
                 chapter(Integer.toString(isolated),position);
                 return;
             }
@@ -260,7 +316,8 @@ final class Chapters {
                 String key=name(normalized);
                 if(key!=null&&!normalized.startsWith("a lui ")&&
                     !key.matches("Kings|Samuel|Chronicles|Corinthians|Thessalonians|Timothy|Peter")){
-                    start(key,line,position);
+                    if(historicalRunningTitle(normalized))runningTitle(key,line,position);
+                    else start(key,line,position);
                     return;
                 }
                 if(!previousTitle.isEmpty()){
@@ -415,6 +472,16 @@ final class Chapters {
     static boolean bibleBookLabel(String text){
         return Bible.name(norm(text))!=null;
     }
+    static String bibleBookKey(String text){return Bible.name(norm(text));}
+    static String romanianBookTitle(String key){return Bible.ROMANIAN.get(key);}
+    private static boolean historicalRunningTitle(String normalized){
+        return normalized.matches("de ?la (?:mathei|matthei|matei|marco|marcu)|catr[ae] rimlea?ni");
+    }
+    static int bibleBookOpening(String text,String key){
+        Matcher heading=Bible.INLINE_CAP.matcher(norm(Bible.joinRoman(text)));
+        if(!heading.find()||!Objects.equals(key,Bible.name(heading.group(1))))return 0;
+        return Bible.chapterNumber(heading.group(2));
+    }
     private static final Pattern SPOKEN_HEADING=Pattern.compile(
         "(?iu)^(?:cap(?:itol(?:ul|o)?|itulo|it)?|chapter|chapitre)\\.?\\s+(?:[0-9]{1,3}|[ivxlcdm]{1,9})\\b[.:]?");
     private static final Pattern SPOKEN_INLINE=Pattern.compile(
@@ -445,11 +512,19 @@ final class Chapters {
         return scan(raw,passages,Collections.emptyMap());
     }
     static List<Entry> scan(String raw,List<String> passages,Map<String,Integer> markup){
+        return scan(raw,passages,markup,null);
+    }
+    static List<Entry> scan(String raw,List<String> passages,Map<String,Integer> markup,
+                            java.util.function.IntUnaryOperator pageAt){
+        return scan(raw,passages,markup,pageAt,Collections.emptyMap());
+    }
+    static List<Entry> scan(String raw,List<String> passages,Map<String,Integer> markup,
+                            java.util.function.IntUnaryOperator pageAt,Map<Integer,String> observedOpenings){
         if(passages.isEmpty())return Collections.emptyList();
         List<Entry> candidates=new ArrayList<>();
         int offset=0,toc=-1,back=-1;
         boolean hierarchy=false,bible=false;
-        Bible scriptureIndex=new Bible();
+        Bible scriptureIndex=new Bible(pageAt,observedOpenings);
         boolean hasChapters=Pattern.compile("(?imu)^[ \t]*(?:chapter|cap[ií]tulo|chapitre|capitolul|psalm|salmo)\\s+").matcher(raw).find();
         boolean numberedBooks=Pattern.compile("(?m)^ *1 *\\r?$").matcher(raw).find()&&Pattern.compile("(?m)^ *2 *\\r?$").matcher(raw).find();
         boolean hasVerses=Pattern.compile("(?m)^ *\\d{1,3}:2 +").matcher(raw).find();

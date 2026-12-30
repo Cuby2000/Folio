@@ -175,6 +175,29 @@ public class PdfImportTest {
         }finally{context.deleteFile("pdfpages-gap-fixture");}
     }
 
+    @Test public void recoveredBookOpensAtTheVerifiedOriginalPageAndIsNotDuplicated() {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+        mapping.reset(5);
+        for(int i=1;i<=5;i++)mapping.add(i,"Text.");
+        mapping.save(context,"book-opening-fixture");
+        try{
+            PdfPageMap pages=PdfPageMap.load(context,"book-opening-fixture",5);
+            List<Chapters.Entry> entries=Arrays.asList(new Chapters.Entry(0,"Facerea",2,true),
+                new Chapters.Entry(0,"1",3,true),new Chapters.Entry(4,"Numerile",2,true),
+                new Chapters.Entry(4,"1",3,true));
+            Map<String,PdfScanIndex.Heading> opening=Collections.singletonMap("Leviticus",
+                new PdfScanIndex.Heading(1,2,.24f));
+            List<Chapters.Entry> repaired=PdfScanIndex.addVerifiedOpenings(entries,pages,opening);
+            assertEquals("Leviticul",repaired.get(2).title);
+            assertEquals("1",repaired.get(3).title);
+            assertEquals(-1,repaired.get(3).position);
+            assertEquals(2,repaired.get(3).pdfPage);
+            assertEquals(.24f,repaired.get(3).pdfTop,.001f);
+            assertEquals(6,PdfScanIndex.addVerifiedOpenings(repaired,pages,opening).size());
+        }finally{context.deleteFile("pdfpages-book-opening-fixture");}
+    }
+
     @Test public void embeddedOutlineUsesFullWrappedTitleAndPageDestination() throws Exception {
         List<String> lines=Arrays.asList("6 Similar title on the wrong page.","Part One.",
             "6 A heading that wraps", "across more than one line", "The start of the chapter.");

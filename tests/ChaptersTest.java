@@ -101,6 +101,28 @@ public final class ChaptersTest {
         check(firstLines.get(firstIndex.get(1).position).startsWith("C A P I"),"first chapter uses the observed heading");
         check(Chapters.scanChapterNumber("CAP |V")==4&&Chapters.scanChapterNumber("CAP IV mai multe")==0,
             "isolated OCR numerals only");
+        String bucuresti="Biblia\n\nPreoția\n\nCAP I\n\nAici începe o carte.\n\n"+
+            "A doua lege\n\nCAP I\n\nAici începe altă carte.\n\n"+
+            "DE LA MATTHEI SFÎNTA EVANGHELIE CAP. I\n\nÎnceputul Evangheliei.\n\n"+
+            "Evanghelia de la Marco\n\nCAP I\n\nÎnceputul altei Evanghelii.\n\n"+
+            "CEA CĂTRĂ RÎMLEANI CARTE TRIMISĂ\n\nCAP I\n\nÎnceputul scrisorii.";
+        List<String> bucurestiLines=Passages.split(bucuresti);
+        List<Chapters.Entry> bucurestiIndex=Chapters.scan(bucuresti,bucurestiLines);
+        check(bucurestiIndex.stream().filter(e->e.level==2).map(e->e.title).toList().equals(
+            List.of("Leviticul","Deuteronomul","Matei","Marcu","Romani")),"1688 edition titles");
+        for(Chapters.Entry entry:bucurestiIndex)
+            if(entry.level==3)check(entry.title.equals("1")&&
+                bucurestiLines.get(entry.position).substring(entry.character).startsWith("CAP"),"anchor each CAP I");
+        String running="Biblia\n\nDe la Mathei\n\nCAP I\n\nÎnceputul cărții.\n\nCAP XXVIII\n\n"+
+            "Sfârșitul cărții.\n\nCAP I\n\nÎnceputul altei cărți.\n\nDela Marco\n\nCAP II\n\nTextul continuă.";
+        List<String> runningLines=Passages.split(running);
+        List<Chapters.Entry> runningIndex=Chapters.scan(running,runningLines,Map.of(),i->i<8?1:2);
+        check(runningIndex.size()==6&&runningIndex.get(3).title.equals("Marcu")&&runningIndex.get(4).position==6,
+            "running title corroborates an unreadable opening on the preceding page");
+        check(runningIndex.get(2).title.equals("28")&&runningIndex.get(5).title.equals("2"),
+            "keep chapter ranges with their respective books");
+        List<Chapters.Entry> fromImage=Chapters.scan(running,runningLines,Map.of(),i->i<6?1:i<8?2:3,Map.of(2,"Mark"));
+        check(fromImage.get(4).position==6&&fromImage.get(4).title.equals("1"),"verified original-page title uses saved CAP I");
         System.out.println("Chapter navigation tests passed");
     }
 }

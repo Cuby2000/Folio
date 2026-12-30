@@ -1371,8 +1371,7 @@ public class Reader extends Activity {
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
         installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);if(n.verseStart(index))t.setPadding(dp(5),dp(14),dp(5),dp(5));t.setIncludeFontPadding(false);
         if(!n.chapters.isEmpty()&&n.chapters.get(0).bible&&Chapters.standaloneBibleHeading(n.lines.get(index))){
-            int slot=Collections.binarySearch(n.chapters,new Chapters.Entry(index,""),Comparator.comparingInt(e->e.position));
-            if(slot>=0){
+            if(n.chapters.stream().anyMatch(entry->entry.position==index)){
                 t.setTypeface(readingFace(readerFont()),Typeface.BOLD);
                 t.setGravity(Gravity.CENTER);
                 t.setAccessibilityHeading(true);

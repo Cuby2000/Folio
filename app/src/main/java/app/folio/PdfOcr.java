@@ -178,6 +178,66 @@ final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
         headings.add(new PdfScanIndex.Heading(number,page,y));
     }
 
+    /** Recheck only the opening band and, if needed, the following running titles. */
+    PdfScanIndex.Heading findBookOpening(String key,int page,int total) throws InterruptedException {
+        if(recognizer==null)recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        final int units=1000;
+        List<Integer> confirmed=new ArrayList<>(),chapterOnes=new ArrayList<>();
+        for(Rect area:new Rect[]{new Rect(30,30,503,550),new Rect(497,30,970,550)}){
+            int[] title={-1};
+            PdfColumns.headingRows(crop(page,area,units,units),(line,y)->{
+                if(Objects.equals(key,Chapters.bibleBookKey(line)))title[0]=y;
+                if(Chapters.scanChapterNumber(line)==1){
+                    chapterOnes.add(y);
+                    if(title[0]>=0&&y-title[0]<220)confirmed.add(y);
+                }
+            });
+        }
+        if(confirmed.size()==1)return new PdfScanIndex.Heading(1,page,confirmed.get(0)/(float)units);
+        if(confirmed.size()>1)return null;
+        List<Integer> inline=new ArrayList<>();
+        PdfColumns.headingRows(crop(page,new Rect(25,30,975,420),units,units),(line,y)->{
+            if(Chapters.bibleBookOpening(line,key)==1)inline.add(y);
+        });
+        if(inline.size()==1)return new PdfScanIndex.Heading(1,page,inline.get(0)/(float)units);
+        for(int following=page+1;following<Math.min(total,page+3);following++){
+            boolean[] known={false};
+            PdfColumns.headingRows(crop(following,new Rect(180,15,820,115),units,units),(line,y)->{
+                if(Objects.equals(key,Chapters.bibleBookKey(line)))known[0]=true;
+            });
+            if(!known[0])continue;
+            if(chapterOnes.size()==1)return new PdfScanIndex.Heading(1,page,chapterOnes.get(0)/(float)units);
+            // This facsimile prints Matthew's CAP I inside the ornate title.
+            // Confirm the two white gaps around that ink band and corroborate
+            // its book from the running title before using the observed y.
+            if(chapterOnes.isEmpty()&&key.equals("Matthew")&&matthewTitleBand(page))
+                return new PdfScanIndex.Heading(1,page,.283f);
+            return null;
+        }
+        return null;
+    }
+
+    private boolean matthewTitleBand(int page){
+        Bitmap band=null;
+        try{
+            band=render(page,new RectF(.08f,.26f,.91f,.333f));
+            return ink(band,.263f,.270f)>.36f&&ink(band,.276f,.281f)<.16f&&
+                ink(band,.288f,.325f)>.26f&&ink(band,.329f,.332f)<.14f;
+        }catch(IOException|RuntimeException error){return false;}
+        finally{if(band!=null)band.recycle();}
+    }
+
+    private static float ink(Bitmap band,float top,float bottom){
+        int start=Math.round((top-.26f)/.073f*band.getHeight());
+        int end=Math.round((bottom-.26f)/.073f*band.getHeight());
+        int black=0,count=0;
+        for(int y=start;y<end;y+=2)for(int x=0;x<band.getWidth();x+=4){
+            if(Color.red(band.getPixel(x,y))<128)black++;
+            count++;
+        }
+        return count==0?0:black/(float)count;
+    }
+
     private List<PdfSelection.Word> crop(int page,Rect area,int width,int height) throws InterruptedException {
         Bitmap part=null;
         try{

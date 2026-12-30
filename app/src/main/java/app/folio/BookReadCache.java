@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Derived reader data. The original text and recording identity stay unchanged. */
 final class BookReadCache {
-    private static final int VERSION=2;
+    private static final int VERSION=3;
     static final class Book {
         final List<String> lines;
         final List<Chapters.Entry> chapters;
@@ -56,6 +56,7 @@ final class BookReadCache {
         }
         String raw=Documents.read(new FileInputStream(text),(original.isFile()?Documents.PDF_MAX:Documents.MAX)*4);
         Book book=build(c,id,raw,original);
+        if(Thread.currentThread().isInterrupted())return book;
         FileOutputStream rawOut=null;
         try{
             rawOut=target.startWrite();
@@ -77,12 +78,22 @@ final class BookReadCache {
     static Book build(Context c,String id,String raw,File original){
         List<String> lines=Passages.split(raw);
         PdfPageMap pages=PdfPageMap.load(c,id,lines.size());
-        List<Chapters.Entry> chapters=Chapters.scan(raw,lines,Documents.headings(c,id));
+        Map<String,Integer> markup=Documents.headings(c,id);
+        List<Chapters.Entry> chapters=Chapters.scan(raw,lines,markup,pages.total>0?pages::at:null);
         if(original!=null&&original.isFile()&&(chapters.isEmpty()||!chapters.get(0).bible)){
             List<Chapters.Entry> embedded=PdfOutline.read(c,original,lines,pages);
             if(!embedded.isEmpty())chapters=embedded;
         }
-        if(original!=null&&original.isFile())chapters=PdfScanIndex.apply(c,id,chapters,pages);
+        if(original!=null&&original.isFile()){
+            Map<String,PdfScanIndex.Heading> openings=PdfScanIndex.recoverBookOpenings(original,chapters,pages);
+            if(!openings.isEmpty()){
+                Map<Integer,String> observed=new HashMap<>();
+                openings.forEach((key,heading)->observed.put(heading.page+1,key));
+                chapters=Chapters.scan(raw,lines,markup,pages::at,observed);
+            }
+            chapters=PdfScanIndex.apply(c,id,chapters,pages);
+            chapters=PdfScanIndex.addVerifiedOpenings(chapters,pages,openings);
+        }
         String language=c.getSharedPreferences("state",0).getString("lang."+id,"");
         if(language.isEmpty()&&raw.length()>100&&!Narrator.SAMPLE.equals(id))language=BookLanguage.detect(raw);
         return new Book(lines,chapters,BibleVerses.analyze(raw,lines,chapters),Recording.key(id,"",1,lines),language,pages);

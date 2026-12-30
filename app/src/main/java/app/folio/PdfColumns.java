@@ -14,6 +14,7 @@ final class PdfColumns {
     }
 
     interface HeadingSink {void found(int number,int y);}
+    interface RowSink {void found(String text,int y);}
     static List<String> read(List<PdfSelection.Word> words,int width,int height,HeadingSink sink){
         List<PdfSelection.Word> body=new ArrayList<>();
         List<Integer> heights=new ArrayList<>();
@@ -29,6 +30,15 @@ final class PdfColumns {
         int gutter=gutter(body,width,font);
         if(gutter<0)return Collections.emptyList();
         List<PdfSelection.Word> left=new ArrayList<>(),right=new ArrayList<>(),head=new ArrayList<>();
+        int[] opening={-1};
+        if(words.stream().anyMatch(w->w.box.centerY()<height*.45&&Chapters.norm(w.text).startsWith("evanghel"))){
+            List<PdfSelection.Word> top=new ArrayList<>();
+            for(PdfSelection.Word word:words)
+                if(word.box.centerY()<height*.45&&!digits(word))top.add(word);
+            headingRows(top,(line,y)->{
+                if(opening[0]<0&&Chapters.bibleBookOpening(line,"Matthew")==1)opening[0]=y;
+            });
+        }
         List<Integer> leftEdges=new ArrayList<>(),rightEdges=new ArrayList<>();
         for(PdfSelection.Word word:body){
             if(word.box.centerX()<gutter)leftEdges.add(word.box.left);
@@ -47,7 +57,8 @@ final class PdfColumns {
                 }
                 continue;
             }
-            if(b.centerY()<height*.085&&Math.abs(b.centerX()-gutter)<width*.18)head.add(word);
+            if(opening[0]>=0&&Math.abs(b.centerY()-opening[0])<=font*.53||
+                b.centerY()<height*.085&&Math.abs(b.centerX()-gutter)<width*.18)head.add(word);
             else if(b.centerX()<gutter)left.add(word);
             else right.add(word);
         }
@@ -93,6 +104,18 @@ final class PdfColumns {
     }
 
     private static List<String> lines(List<PdfSelection.Word> words,int font,List<PdfSelection.Word> margin,HeadingSink sink){
+        return lines(words,font,margin,sink,null);
+    }
+
+    static void headingRows(List<PdfSelection.Word> words,RowSink sink){
+        if(words.isEmpty())return;
+        List<Integer> heights=new ArrayList<>();
+        for(PdfSelection.Word word:words)heights.add(word.box.height());
+        lines(words,percentile(heights,.5),Collections.emptyList(),null,sink);
+    }
+
+    private static List<String> lines(List<PdfSelection.Word> words,int font,List<PdfSelection.Word> margin,
+                                      HeadingSink sink,RowSink rows){
         words.sort(Comparator.comparingInt(w->w.box.centerY()));
         List<String> result=new ArrayList<>();
         int marker=0;
@@ -105,6 +128,7 @@ final class PdfColumns {
             StringJoiner text=new StringJoiner(" ");
             for(PdfSelection.Word word:row)text.add(word.text);
             String line=text.toString();
+            if(rows!=null)rows.found(line,y);
             int chapter=Chapters.scanChapterNumber(line);
             while(marker<margin.size()&&margin.get(marker).box.centerY()<y-font*.55)marker++;
             if(chapter>0){
