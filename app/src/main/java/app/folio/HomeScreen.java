@@ -8,7 +8,7 @@ import static app.folio.Reader.*;
 
 final class HomeScreen extends LinearLayout {
     final Reader r;
-    TextView shelfTitle;
+    TextView shelfTitle,importButton;
     final LibraryLayoutSwitch layouts;
     final ArrayList<BookSource> included=new ArrayList<>();
     final LinearLayout content, shelf, generation, filters, antiqueShelf;
@@ -85,6 +85,8 @@ final class HomeScreen extends LinearLayout {
         LinearLayout downloads=r.box(true);GlassUI.raised(r,downloads,18);r.pad(downloads,12,10);content.addView(downloads,-1,-2);
         downloadButton=r.actionButton(r.downloadsLabel(),r::downloads,true);downloads.addView(downloadButton,-1,-2);
         downloadSummary=r.label("",14,MUTED,false);r.pad(downloadSummary,6,6);downloads.addView(downloadSummary,-1,-2);refreshDownloads();
+        importButton=r.actionButton(Ui.t("Import progress"),()->{if(r.importJobs!=null)r.importJobs.reopen();},false);
+        downloads.addView(importButton,-1,-2);refreshImport();
         space(content,12);
         // Optional artwork is decorative, never another navigation entry.
         VisualAssets.Item decoration=VisualAssets.get(Ui.prefs().getString("visualArt",""));
@@ -189,5 +191,6 @@ final class HomeScreen extends LinearLayout {
         if(!key.equals(signature)){signature=key;populate();}
     }
     void refreshDownloads(){if(downloadButton==null)return;downloadButton.setText(r.downloadsLabel());downloadSummary.setText((r.runningDownloads+r.queuedDownloads==0?"No active downloads":r.runningDownloads+" downloading · "+r.queuedDownloads+" queued")+"\n"+DownloadWork.startupVoiceStatus(r));}
+    void refreshImport(){if(importButton!=null)importButton.setVisibility(r.importJobs!=null&&r.importJobs.available()?VISIBLE:GONE);}
     private void space(LinearLayout root,int height){root.addView(new Space(r),1,r.dp(height));}
 }

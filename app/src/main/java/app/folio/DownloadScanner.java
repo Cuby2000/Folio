@@ -130,18 +130,22 @@ final class DownloadScanner extends FolioScreen {
         if(closed||importing||selected.isEmpty())return;
         if(!permitted(r)){status.setText("Storage access revoked. Reopen Scan downloads.");return;}
         int queued=0,failed=0;
+        ArrayList<File> accepted=new ArrayList<>();
         try{
             String boundary=root.getCanonicalPath()+File.separator;
             for(File file:selected){
                 try{
                     if(!file.getCanonicalPath().startsWith(boundary)||!file.isFile()||!SetupRules.supported(file.getName())){failed++;continue;}
-                    ImportWork.enqueueFile(r.getApplicationContext(),Uri.fromFile(file),key(file));queued++;
+                    accepted.add(file);queued++;
                 }catch(Exception e){failed++;}
             }
         }catch(IOException e){failed++;}
-        String message=queued+" book"+(queued==1?"":"s")+" queued for background import.";
-        if(failed>0)message+=" "+failed+" could not be queued.";
-        Ui.notifyUser(message);dismiss();
+        dismiss();
+        if(!accepted.isEmpty()){
+            String session=r.importJobs.begin(accepted.size()>1,accepted.size());
+            for(File file:accepted)r.importJobs.queued(ImportWork.enqueueFile(r.getApplicationContext(),Uri.fromFile(file),key(file),session));
+        }
+        if(failed>0)Ui.notifyUser(failed+" file(s) could not be queued.");
     }
     @Override public void dismiss(){closed=true;super.dismiss();}
 }

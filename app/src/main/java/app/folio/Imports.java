@@ -27,13 +27,14 @@ final class Imports {
             if(tree==null)return;
             try{
                 r.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                ImportWork.enqueueTree(r.getApplicationContext(),tree);
-                Ui.notifyUser("Folder queued for background import.");
+                String session=r.importJobs.begin(true,1);
+                r.importJobs.queued(ImportWork.enqueueTree(r.getApplicationContext(),tree,session));
             }catch(SecurityException e){Ui.notifyUser("This folder cannot be accessed after closing the app. Choose another folder.");}
             return;
         }
         if(request==42){
-            int queued=0,failed=0;
+            int failed=0;
+            java.util.List<Uri> selected=new java.util.ArrayList<>();
             ClipData clips=result.getClipData();
             int count=clips==null?1:clips.getItemCount();
             for(int i=0;i<count;i++){
@@ -41,12 +42,14 @@ final class Imports {
                 if(uri==null){failed++;continue;}
                 try{
                     r.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    ImportWork.enqueue(r.getApplicationContext(),uri,true);queued++;
+                    selected.add(uri);
                 }catch(SecurityException e){failed++;}
             }
-            String message=queued+" book"+(queued==1?"":"s")+" queued for background import.";
-            if(failed>0)message+=" "+failed+" could not be queued; save those files on the device and select them again.";
-            Ui.notifyUser(message);
+            if(!selected.isEmpty()){
+                String session=r.importJobs.begin(selected.size()>1,selected.size());
+                for(Uri uri:selected)r.importJobs.queued(ImportWork.enqueue(r.getApplicationContext(),uri,true,session));
+            }
+            if(failed>0)Ui.notifyUser(failed+" file(s) could not be queued; save them on the device and select them again.");
             return;
         }
     }

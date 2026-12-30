@@ -11,7 +11,8 @@ final class ImportScreen extends FolioScreen {
     final Reader r;
     final boolean batch;
     final Runnable cancel;
-    TextView file,detail,stepLabel,stop,heading;
+    final Runnable background;
+    TextView file,detail,stepLabel,stop,heading,note,notificationSettings;
     ProgressBar bar,batchBar;
     TextView[] steps=new TextView[4];
     boolean stopping;
@@ -19,7 +20,8 @@ final class ImportScreen extends FolioScreen {
     Icons book;
     ActivityPulse importPulse;
     android.animation.ObjectAnimator bookMotion;
-    ImportScreen(Reader r,boolean batch,Runnable cancel){super(r);this.r=r;this.batch=batch;this.cancel=cancel;setCancelable(false);setCanceledOnTouchOutside(false);}
+    ImportScreen(Reader r,boolean batch,Runnable cancel){this(r,batch,cancel,null);}
+    ImportScreen(Reader r,boolean batch,Runnable cancel,Runnable background){super(r);this.r=r;this.batch=batch;this.cancel=cancel;this.background=background;setCancelable(false);setCanceledOnTouchOutside(false);}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         ScrollView scroll=new ScrollView(r);scroll.setFillViewport(true);scroll.setBackground(GlassUI.backdrop(r));
@@ -34,10 +36,18 @@ final class ImportScreen extends FolioScreen {
         stepLabel=r.label("",17,INK,true);r.flex(stageRow,stepLabel);importPulse=new ActivityPulse(r);stageRow.addView(importPulse,r.dp(34),r.dp(20));importPulse.active(true);
         bar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));bar.setIndeterminateTintList(ColorStateList.valueOf(GlassUI.accent()));bar.setContentDescription("Import stage progress");card.addView(bar,-1,r.dp(18));
         detail=r.label("",13,MUTED,false);card.addView(detail,-1,-2);
-        String[] labels={"Read file","Extract text","Save book and cover",batch?"Finish document":"Find chapters and open book"};
+        String[] labels={"Read file","Extract text","Save book and cover",background!=null||batch?"Finish import":"Find chapters and open book"};
         for(int i=0;i<labels.length;i++){steps[i]=r.label(labels[i],14,MUTED,false);r.pad(steps[i],0,7);card.addView(steps[i],-1,-2);}
         if(batch){batchBar=new ProgressBar(r,null,android.R.attr.progressBarStyleHorizontal);batchBar.setProgressTintList(ColorStateList.valueOf(GlassUI.accent()));batchBar.setVisibility(View.GONE);card.addView(batchBar,-1,r.dp(12));}
-        TextView note=r.label(Ui.t("Everything is processed on your device. Larger books may take longer."),13,MUTED,false);note.setGravity(Gravity.CENTER);r.pad(note,0,16);root.addView(note,-1,-2);
+        note=r.label(Ui.t("Everything is processed on your device. Larger books may take longer."),13,MUTED,false);note.setGravity(Gravity.CENTER);r.pad(note,0,16);root.addView(note,-1,-2);
+        if(background!=null){
+            notificationSettings=r.actionButton(Ui.t("Notification settings"),()->{
+                try{r.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,r.getPackageName()));}
+                catch(android.content.ActivityNotFoundException e){Ui.notifyUser("Open Android settings to enable notifications for Folio.");}
+            },false);
+            root.addView(notificationSettings,-1,-2);
+            root.addView(r.actionButton(Ui.t("Continue in background"),background,false),-1,-2);notificationStatus();
+        }
         if(cancel!=null){stop=r.actionButton(Ui.t("Stop after current book"),()->{if(!stopping){stopping=true;cancel.run();stop.setEnabled(false);stop.setText(Ui.t("Finishing current book…"));}},false);root.addView(stop,-1,-2);}
         setContentView(scroll);update("Preparing document…",0,"Opening file…",0,0);
     }
@@ -60,8 +70,17 @@ final class ImportScreen extends FolioScreen {
         if(previous!=stage){bar.setProgress(0,false);FolioMotion.enter(steps[stage],r.dp(4),0);}
         stepLabel.setText(Ui.t("Step ")+(stage+1)+" of 4");detail.setText(message);
         if(total>0){bar.setIndeterminate(false);bar.setMax(1000);FolioMotion.progress(bar,(int)Math.max(0,Math.min(1000,1000.0*done/total)));}else bar.setIndeterminate(true);
-        String[] labels={"Read file","Extract text","Save book and cover",batch?"Finish document":"Find chapters and open book"};
+        String[] labels={"Read file","Extract text","Save book and cover",background!=null||batch?"Finish import":"Find chapters and open book"};
         for(int i=0;i<4;i++){steps[i].setText((i<stage?"✓  ":i==stage?"●  ":"○  ")+labels[i]);steps[i].setTextColor(i==stage?GlassUI.accent():i<stage?INK:MUTED);}
+    }
+    void notificationStatus(){
+        if(note==null||background==null)return;
+        android.app.NotificationManager manager=r.getSystemService(android.app.NotificationManager.class);
+        android.app.NotificationChannel channel=manager.getNotificationChannel("folio_imports");
+        boolean enabled=manager.areNotificationsEnabled()&&(channel==null||channel.getImportance()!=android.app.NotificationManager.IMPORTANCE_NONE);
+        if(notificationSettings!=null)notificationSettings.setVisibility(enabled?View.GONE:View.VISIBLE);
+        note.setText(enabled?Ui.t("Everything is processed on your device. You can leave Folio while the import continues."):
+            Ui.t("Notifications are off. Import progress is still available here. Enable notifications in Android settings to see it outside Folio."));
     }
     void batchCount(int done,int total){
         if(batchBar==null||total<=0)return;batchBar.setVisibility(View.VISIBLE);batchBar.setMax(total);FolioMotion.progress(batchBar,done);heading.setText(Ui.t("Importing books · ")+done+" / "+total);

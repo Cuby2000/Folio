@@ -80,6 +80,73 @@ public class ReaderTest {
         assertEquals(2,entries.size());
         assertTrue(entries.get(0).level<entries.get(1).level);
     }
+    private androidx.work.WorkInfo importInfo(UUID id,androidx.work.WorkInfo.State state,androidx.work.Data output,androidx.work.Data progress){
+        return new androidx.work.WorkInfo(id,state,Collections.singleton("folio-import-session-test"),output,progress);
+    }
+    @Test public void backgroundImportDisplaysRealProgressAndCanBeReopened(){
+        reader.importJobs.close();
+        Ui.prefs().edit().putBoolean("reduceMotion",true).apply();
+        android.app.NotificationManager notifications=reader.getSystemService(android.app.NotificationManager.class);
+        Shadows.shadowOf(notifications).setNotificationsEnabled(false);
+        ImportProgress view=new ImportProgress(reader);
+        view.session="folio-import-session-test";view.expected=1;
+        UUID id=UUID.randomUUID();
+        androidx.work.Data progress=new androidx.work.Data.Builder().putString("name","Scanned Bible.pdf")
+            .putString("detail","Recognizing text on page 18 / 200").putInt("stage",1).putLong("done",18).putLong("total",200).build();
+        view.latest=Collections.singletonList(importInfo(id,androidx.work.WorkInfo.State.RUNNING,androidx.work.Data.EMPTY,progress));
+        view.render();
+        assertNotNull(view.screen);assertTrue(view.screen.isShowing());
+        assertEquals("Scanned Bible.pdf",view.screen.file.getText().toString());
+        assertEquals("Recognizing text on page 18 / 200",view.screen.detail.getText().toString());
+        assertEquals(90,view.screen.bar.getProgress());
+        assertTrue(view.screen.note.getText().toString().contains("Notifications are off"));
+        assertEquals(View.VISIBLE,view.screen.notificationSettings.getVisibility());
+        view.screen.background.run();
+        assertTrue(view.hidden);assertNull(view.screen);
+        view.resume();assertTrue(view.screen.isShowing());
+        assertEquals("Recognizing text on page 18 / 200",view.screen.detail.getText().toString());
+        view.close();Shadows.shadowOf(notifications).setNotificationsEnabled(true);Ui.prefs().edit().remove("reduceMotion").apply();
+    }
+    @Test public void backgroundImportShowsFailureWithoutNotification(){
+        reader.importJobs.close();
+        ImportProgress view=new ImportProgress(reader);
+        view.session="folio-import-session-test";view.expected=1;
+        androidx.work.Data output=new androidx.work.Data.Builder().putString("error","Not enough free storage").build();
+        view.latest=Collections.singletonList(importInfo(UUID.randomUUID(),androidx.work.WorkInfo.State.SUCCEEDED,output,androidx.work.Data.EMPTY));
+        view.render();
+        Dialog result=ShadowDialog.getLatestDialog();
+        assertNotNull(find(result.getWindow().getDecorView(),"Import could not finish"));
+        assertNotNull(find(result.getWindow().getDecorView(),"Not enough free storage"));
+        result.dismiss();view.resume();
+        assertSame(result,ShadowDialog.getLatestDialog());
+        assertFalse(result.isShowing());view.close();
+    }
+    @Test public void importDoesNotFinishBeforeAllQueuedJobsAppear(){
+        reader.importJobs.close();
+        ImportProgress view=new ImportProgress(reader);
+        view.session="folio-import-session-test";view.expected=2;view.batch=true;
+        view.latest=Collections.singletonList(importInfo(UUID.randomUUID(),androidx.work.WorkInfo.State.SUCCEEDED,androidx.work.Data.EMPTY,androidx.work.Data.EMPTY));
+        view.render();
+        assertNotNull(view.screen);assertTrue(view.screen.isShowing());
+        assertEquals("Waiting for import to start…",view.screen.detail.getText().toString());
+        view.close();
+    }
+    @Test public void visibleSingleImportOpensTheFinishedBook() throws Exception {
+        reader.importJobs.close();reader.n=service;
+        String book=Documents.save(reader,"Imported","A page of imported text.");
+        ImportProgress view=new ImportProgress(reader);
+        view.session="folio-import-session-test";view.expected=1;
+        UUID job=UUID.randomUUID();
+        view.latest=Collections.singletonList(importInfo(job,androidx.work.WorkInfo.State.RUNNING,androidx.work.Data.EMPTY,androidx.work.Data.EMPTY));
+        view.render();assertTrue(view.screen.isShowing());
+        androidx.work.Data output=new androidx.work.Data.Builder().putString("book",book).build();
+        view.latest=Collections.singletonList(importInfo(job,androidx.work.WorkInfo.State.SUCCEEDED,output,androidx.work.Data.EMPTY));
+        view.render();
+        assertEquals(book,reader.importingBookId);
+        assertTrue(reader.importProgress.isShowing());
+        assertEquals("Finding chapters and opening book…",reader.importProgress.detail.getText().toString());
+        reader.importProgress.dismiss();reader.importProgress=null;view.close();
+    }
     @Test public void firstLaunchAsksOnce(){
         reader.onNewIntent(launch());
         assertTrue(reader.setupScreen.isShowing());

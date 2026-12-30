@@ -612,6 +612,8 @@ public class Reader extends Activity {
         launchLibrary=b==null?Intent.ACTION_MAIN.equals(getIntent().getAction()):b.getBoolean("launchLibrary");
         if(b!=null&&b.getBoolean("homeVisible",false)){showHomeNow();}else{focusedReading=b!=null&&b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
+        importJobs=new ImportProgress(this);importJobs.restore();
+        if(ImportWork.OPEN.equals(getIntent().getAction()))importJobs.open(getIntent());
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -621,12 +623,21 @@ public class Reader extends Activity {
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     ImportScreen importProgress;
+    ImportProgress importJobs;
+    String openImportedWhenConnected;
+    boolean importForeground(){return resumed;}
+    void openImportedBook(String book){
+        if(n==null){openImportedWhenConnected=book;Ui.notifyUser("Opening book…");return;}
+        if(n.loading||n.making){openImportedWhenConnected=book;Ui.notifyUser("Opening book when the current task finishes…");return;}
+        openReader();n.open(book);
+    }
     String importingBookId;
     void finishSingleImport(){if(importingBookId==null||n==null||n.loading)return;importingBookId=null;busy=false;if(importProgress!=null){importProgress.dismiss();importProgress=null;}}
     protected void onDestroy(){
         navigationRoot.removeCallbacks(ticker);indexWorker.shutdownNow();
         if(pageBook!=null)pageBook.cancelTurn();
         if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
+        if(importJobs!=null)importJobs.close();
         if(characterScreen!=null&&characterScreen.isShowing())characterScreen.dismiss();
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
@@ -751,6 +762,7 @@ public class Reader extends Activity {
     }
     void show(){
         if(n==null)return;
+        if(openImportedWhenConnected!=null&&!n.loading&&!n.making){String book=openImportedWhenConnected;openImportedWhenConnected=null;openImportedBook(book);return;}
         finishSingleImport();
         completeLaunch();
         updateBookOrientation();
@@ -898,6 +910,7 @@ public class Reader extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
+        if(ImportWork.OPEN.equals(intent.getAction())&&importJobs!=null)importJobs.open(intent);
         if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
         launchLibrary=Intent.ACTION_MAIN.equals(intent.getAction());
         if(launchLibrary&&shelf!=null&&shelf.isShowing())shelf.dismiss();
@@ -1389,6 +1402,7 @@ public class Reader extends Activity {
     }
     protected void onResume(){
         super.onResume();resumed=true;completeLaunch();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);
+        if(importJobs!=null)importJobs.resume();
         if(checkingVoices && n!=null){
             n.scanVoices();
             show();
@@ -1601,8 +1615,8 @@ public class Reader extends Activity {
             Uri uri=data.getData();
             try{
                 getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                ImportWork.enqueue(getApplicationContext(),uri);
-                Ui.notifyUser("Import started. You can leave Folio; progress appears in notifications.");
+                String session=importJobs.begin(false,1);
+                importJobs.queued(ImportWork.enqueue(getApplicationContext(),uri,session));
             }catch(SecurityException e){
                 new FolioSheet.Builder(this).setTitle("Cannot import in the background")
                     .setMessage("This file provider did not grant lasting access. Save the file on your device and select it again.")
@@ -1612,6 +1626,7 @@ public class Reader extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==74&&importJobs!=null)importJobs.notificationChanged();
         if(request==DownloadScanner.LEGACY&&DownloadScanner.permitted(this))DownloadScanner.launch(this);
     }
     interface ImportTask {String run(Documents.Progress progress)throws Exception;}

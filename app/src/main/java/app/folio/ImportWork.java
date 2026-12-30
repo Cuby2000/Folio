@@ -21,20 +21,24 @@ import java.util.concurrent.TimeUnit;
 /** A selected document survives the reader activity and process being destroyed. */
 public final class ImportWork extends Worker {
     private static final String CHANNEL="folio_imports";
+    static final String OPEN="app.folio.OPEN_IMPORT";
     private long lastUpdate;
     public ImportWork(@NonNull Context c,@NonNull WorkerParameters p){super(c,p);}
 
-    static void enqueue(Context c,Uri uri){
-        enqueue(c,uri,false);
+    static Operation enqueue(Context c,Uri uri,String session){
+        return enqueue(c,uri,false,session);
     }
-    static void enqueue(Context c,Uri uri,boolean deduplicate){
-        enqueue(c,uri,deduplicate,null,false);
+    static Operation enqueue(Context c,Uri uri,boolean deduplicate,String session){
+        return enqueue(c,uri,deduplicate,null,false,session);
     }
-    static void enqueueFile(Context c,Uri uri,String key){enqueue(c,uri,true,key,false);}
-    static void enqueueTree(Context c,Uri uri){enqueue(c,uri,false,null,true);}
-    private static Operation enqueue(Context c,Uri uri,boolean deduplicate,String key,boolean tree){
-        Data data=new Data.Builder().putString("uri",uri.toString()).putBoolean("deduplicate",deduplicate).putString("key",key).putBoolean("tree",tree).build();
-        OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(ImportWork.class).setInputData(data).addTag("folio-import").build();
+    static Operation enqueueFile(Context c,Uri uri,String key,String session){return enqueue(c,uri,true,key,false,session);}
+    static Operation enqueueTree(Context c,Uri uri,String session){return enqueue(c,uri,false,null,true,session);}
+    private static Operation enqueue(Context c,Uri uri,boolean deduplicate,String key,boolean tree,String session){
+        Data data=new Data.Builder().putString("uri",uri.toString()).putBoolean("deduplicate",deduplicate).putString("key",key).putBoolean("tree",tree).putString("session",session).build();
+        OneTimeWorkRequest.Builder builder=new OneTimeWorkRequest.Builder(ImportWork.class).setInputData(data).addTag("folio-import");
+        if(session!=null)builder.addTag(session);
+        if(tree)builder.addTag("folio-import-folder");
+        OneTimeWorkRequest request=builder.build();
         return WorkManager.getInstance(c).enqueueUniqueWork("folio-file-imports",ExistingWorkPolicy.APPEND_OR_REPLACE,request);
     }
     private void scanTree(Uri tree) throws Exception {
@@ -53,7 +57,7 @@ public final class ImportWork extends Worker {
                     if(id==null||name==null||name.startsWith("."))continue;
                     if(DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))pending.add(id);
                     else if(SetupRules.supported(name)){
-                        enqueue(c,DocumentsContract.buildDocumentUriUsingTree(tree,id),true,null,false).getResult().get(30,TimeUnit.SECONDS);queued++;
+                        enqueue(c,DocumentsContract.buildDocumentUriUsingTree(tree,id),true,null,false,getInputData().getString("session")).getResult().get(30,TimeUnit.SECONDS);queued++;
                         update("Finding books",0,"Queued "+queued+" files",0,0);
                     }
                 }
@@ -73,7 +77,7 @@ public final class ImportWork extends Worker {
     private Notification.Builder notification(String title,String detail){
         Context c=getApplicationContext();
         c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"Book imports",NotificationManager.IMPORTANCE_LOW));
-        Intent intent=new Intent(c,Reader.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent intent=new Intent(c,Reader.class).setAction(OPEN).putExtra("session",getInputData().getString("session")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open=PendingIntent.getActivity(c,notificationId(),intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title).setContentText(detail).setStyle(new Notification.BigTextStyle().bigText(detail))
@@ -89,6 +93,9 @@ public final class ImportWork extends Worker {
         long now=SystemClock.elapsedRealtime();
         if(now-lastUpdate<1000)return;
         lastUpdate=now;
+        String displayName=name==null?"Document":name.substring(0,Math.min(300,name.length()));
+        String displayDetail=detail==null?"Working…":detail.substring(0,Math.min(500,detail.length()));
+        setProgressAsync(new Data.Builder().putString("name",displayName).putInt("stage",stage).putString("detail",displayDetail).putLong("done",done).putLong("total",total).build());
         try{getApplicationContext().getSystemService(NotificationManager.class).notify(notificationId(),foreground(name,detail,done,total).getNotification());}
         catch(SecurityException ignored){}
     }
@@ -98,7 +105,7 @@ public final class ImportWork extends Worker {
     }
     @NonNull @Override public Result doWork(){
         Context c=getApplicationContext();String source=getInputData().getString("uri");
-        if(source==null){finished("Book import failed","No document was selected.");return Result.success();}
+        if(source==null){finished("Book import failed","No document was selected.");return Result.success(new Data.Builder().putString("error","No document was selected.").build());}
         String id=getId().toString();
         File dir=new File(new File(c.getFilesDir(),"import-jobs"),id);
         try{
@@ -107,7 +114,7 @@ public final class ImportWork extends Worker {
                 scanTree(Uri.parse(source));return Result.success();
             }
             if(c.getSharedPreferences("import-jobs",0).getBoolean(id,false)){
-                ImportCheckpoint.remove(dir);return Result.success();
+                ImportCheckpoint.remove(dir);return Result.success(new Data.Builder().putString("book",id).build());
             }
             Uri uri=Uri.parse(source);
             String key=getInputData().getString("key");
@@ -115,7 +122,7 @@ public final class ImportWork extends Worker {
             if(key!=null){
                 String old=c.getSharedPreferences("imports",0).getString(key,null);
                 if(old!=null&&c.getSharedPreferences("books",0).contains(old)&&new File(c.getFilesDir(),old).isFile()){
-                    ImportCheckpoint.remove(dir);finished("Already imported","This book is already in your library.");return Result.success();
+                    ImportCheckpoint.remove(dir);finished("Already imported","This book is already in your library.");return Result.success(new Data.Builder().putString("book",old).putBoolean("duplicate",true).build());
                 }
             }
             Documents.load(c,uri,this::update,dir,id);
@@ -123,7 +130,7 @@ public final class ImportWork extends Worker {
             if(!c.getSharedPreferences("import-jobs",0).edit().putBoolean(id,true).commit())throw new java.io.IOException("Could not finish import");
             ImportCheckpoint.remove(dir);
             finished("Book imported","Your book is ready in your library.");
-            return Result.success();
+            return Result.success(new Data.Builder().putString("book",id).build());
         }catch(Exception | StackOverflowError | OutOfMemoryError error){
             if(isStopped()||Thread.currentThread().isInterrupted()||error instanceof CancellationException)return Result.retry();
             ImportCheckpoint.remove(dir);
