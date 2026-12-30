@@ -18,6 +18,10 @@ final class ChapterBrowser extends FolioScreen {
     private final String[] paths,keywords;
     private int current=-1;
     private boolean grouped;
+    private final boolean bible;
+    private int scriptureBook=-1;
+    private TextView title;
+    private EditText search;
     private String query="";
     private ListView list;
     private final Rows rows=new Rows();
@@ -27,6 +31,7 @@ final class ChapterBrowser extends FolioScreen {
         r=reader;this.entries=entries;book=r.n.id;
         key="chapterTree."+(r.n.archive==null?book:r.n.archive.book);
         grouped=r.n.prefs.getBoolean(key,true);
+        bible=entries.get(0).bible;
         int count=entries.size();
         parent=new int[count];depth=new int[count];paths=new String[count];keywords=new String[count];
         for(int i=0;i<count;i++){
@@ -38,6 +43,7 @@ final class ChapterBrowser extends FolioScreen {
             paths[i]=(p<0?"":paths[p]+" › ")+e.title;
             String normalized=Chapters.norm(paths[i]);
             keywords[i]=normalized+"|"+normalized.replaceAll(" (chapter|chapitre|capitulo|capitolul) "," ");
+            if(bible&&e.level==3)keywords[i]+="|"+Chapters.norm(chapterLabel(e.title));
             if(e.position<=r.n.pos)current=i;
         }
         for(int i=current;i>=0;i=parent[i])expanded.set(i);
@@ -54,9 +60,10 @@ final class ChapterBrowser extends FolioScreen {
         });
         setContentView(root);
         LinearLayout top=r.box(false);root.addView(top,-1,-2);
-        r.icon(top,"Left",48,0,INK,this::dismiss).setContentDescription(tr("Back","Atrás","Înapoi","Retour"));
-        r.flex(top,r.label(Ui.t("Chapters"),21,INK,true));
-        for(int d:depth)if(d>0){
+        r.icon(top,"Left",48,0,INK,this::onBackPressed).setContentDescription(tr("Back","Atrás","Înapoi","Retour"));
+        title=r.label(Ui.t("Chapters"),21,INK,true);
+        r.flex(top,title);
+        for(int d:depth)if(!bible&&d>0){
             CheckBox tree=new CheckBox(r);
             tree.setText(tr("Outline","Esquema","Structură","Plan"));tree.setTextColor(INK);
             tree.setMinHeight(r.dp(48));tree.setChecked(grouped);
@@ -65,7 +72,7 @@ final class ChapterBrowser extends FolioScreen {
             });
             top.addView(tree);break;
         }
-        EditText search=new EditText(r);
+        search=new EditText(r);
         search.setHint(tr("Find a chapter or section","Buscar capítulo o sección","Caută un capitol sau o secțiune","Chercher un chapitre ou une section"));
         search.setTextColor(INK);search.setHintTextColor(MUTED);search.setSingleLine();search.setMinHeight(r.dp(48));
         search.addTextChangedListener(new TextWatcher(){
@@ -74,15 +81,44 @@ final class ChapterBrowser extends FolioScreen {
             public void afterTextChanged(Editable s){query=Chapters.norm(s.toString());refresh();}
         });
         root.addView(search,-1,-2);
-        list=new ListView(r);list.setAdapter(rows);list.setDividerHeight(0);
+        list=new ListView(r);list.setTag("chapter-results");list.setAdapter(rows);list.setDividerHeight(0);
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         TextView empty=r.label(tr("No matching sections","Sin resultados","Nicio secțiune găsită","Aucune section trouvée"),16,MUTED,false);
         root.addView(empty,-1,-2);list.setEmptyView(empty);
         refresh();
     }
 
+    @Override public void onBackPressed(){
+        if(scriptureBook>=0){openScriptureBook(-1);return;}
+        super.onBackPressed();
+    }
+
+    private void openScriptureBook(int index){
+        scriptureBook=index;
+        search.setText("");
+        refresh();
+    }
+
+    private String chapterLabel(String number){
+        return tr("Chapter ","Capítulo ","Capitolul ","Chapitre ")+number;
+    }
+
     private void refresh(){
         visible.clear();
+        if(bible){
+            title.setText(scriptureBook>=0?entries.get(scriptureBook).title:
+                tr("Bible books","Libros de la Biblia","Cărțile Bibliei","Livres de la Bible"));
+            for(int i=0;i<entries.size();i++){
+                boolean isBook=entries.get(i).level==2;
+                if(scriptureBook>=0&&(isBook||parent[i]!=scriptureBook))continue;
+                if(scriptureBook<0&&query.isEmpty()&&!isBook)continue;
+                if(entries.get(i).level<2||!keywords[i].contains(query))continue;
+                visible.add(i);
+            }
+            rows.notifyDataSetChanged();
+            list.setSelection(0);
+            return;
+        }
         int hiddenBelow=-1;
         for(int i=0;i<entries.size();i++){
             if(!query.isEmpty()){
@@ -110,7 +146,7 @@ final class ChapterBrowser extends FolioScreen {
         public long getItemId(int pos){return getItem(pos);}
         public View getView(int pos,View recycled,ViewGroup container){
             int i=getItem(pos);
-            boolean tree=grouped&&query.isEmpty(),branch=i+1<parent.length&&parent[i+1]==i;
+            boolean tree=!bible&&grouped&&query.isEmpty(),branch=i+1<parent.length&&parent[i+1]==i;
             LinearLayout line=r.box(false);
             line.setPadding(r.dp(tree?Math.min(depth[i],4)*14:0),0,0,0);
             if(current==i)line.setBackground(r.round(GlassUI.tint(),12));
@@ -124,10 +160,14 @@ final class ChapterBrowser extends FolioScreen {
                 line.addView(fold,r.dp(48),r.dp(48));
             }
             String title=tree?entries.get(i).title:paths[i];
+            if(bible){
+                if(entries.get(i).level==2)title=entries.get(i).title+"  ›";
+                else title=(scriptureBook<0&&parent[i]>=0?entries.get(parent[i]).title+" · ":"")+chapterLabel(entries.get(i).title);
+            }
             if(current==i)title+="\n"+Ui.t("Current chapter");
             TextView label=r.label(title,16,INK,current==i||branch);
             label.setMinHeight(r.dp(52));label.setGravity(Gravity.CENTER_VERTICAL);r.pad(label,12,10);
-            label.setOnClickListener(v->go(i));r.flex(line,label);
+            label.setOnClickListener(v->{if(bible&&entries.get(i).level==2)openScriptureBook(i);else go(i);});r.flex(line,label);
             return line;
         }
     }

@@ -9,8 +9,12 @@ final class Chapters {
     static final class Entry {
         final int position; final String title;
         final int level;
+        final boolean bible;
         Entry(int position,String title){this(position,title,3);}
-        Entry(int position,String title,int level){this.position=position;this.title=title;this.level=level;}
+        Entry(int position,String title,int level){this(position,title,level,false);}
+        Entry(int position,String title,int level,boolean bible){
+            this.position=position;this.title=title;this.level=level;this.bible=bible;
+        }
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
     private static final Pattern NUMBER=Pattern.compile("^\\s*(\\d{1,3})[.)]?\\s+(\\p{Lu}[^\\n]{3,150})$");
@@ -77,6 +81,172 @@ final class Chapters {
         }
         return 3;
     }
+    private static final class Bible {
+        private static final Map<String,String> NAMES=new HashMap<>();
+        static {
+            for(String group:(
+                "Genesis|Geneza|Facerea|Geneză|Génesis|Genèse;Exodus|Exodul|Ieșirea|Éxodo|Exode;Leviticus|Leviticul|Levitic|Levítico|Lévitique;Numbers|Numerii|Numerile|Números|Nombres;Deuteronomy|Deuteronomul|A doua lege|Deuteronomio|Deutéronome;"+
+                "Joshua|Iosua|Isus Navi|Iisus Navi|Iosue|Josué;Judges|Judecători|Judecătorii|Jueces|Juges;Ruth|Rut;Samuel;Kings|Regi|Regii|Împărați|Împărații|Împărății|Împărățiilor|Reyes|Rois;Chronicles|Cronici|Cronicile|Paralipomena|Paralipomenon|Crónicas|Chroniques;"+
+                "Ezra|Ezdra|Esdra|Esdras;Nehemiah|Neemia|Nehemías|Néhémie;Esther|Estera|Ester;Tobit|Tovit|Tobia|Tobias;Judith|Iudita|Judit;Maccabees|Macabei|Macabeilor|Macabeos;Job|Iov;Psalms|Psalmi|Psalmii|Psaltirea|Salmos|Psaumes;"+
+                "Proverbs|Proverbe|Proverbele|Pilde|Pildele|Proverbios|Proverbes;Ecclesiastes|Eclesiastul|Ecclesiastul|Eclesiastés|Ecclésiaste;Song of Solomon|Cântarea Cântărilor|Cantares|Cantique des cantiques;Wisdom|Înțelepciunea lui Solomon;Sirach|Sirah|Isus Sirah|Ecclesiasticul;"+
+                "Isaiah|Isaia|Isaías|Ésaïe;Jeremiah|Ieremia|Jeremías|Jérémie;Lamentations|Plângerile|Plângerile lui Ieremia|Lamentaciones;Baruch|Baruh;Ezekiel|Iezechiel|Ezechiel|Ezequiel;Daniel;Hosea|Osea|Oseas|Osée;Joel|Ioil;Amos;Obadiah|Avdie|Abdias;Jonah|Iona|Jonás|Jonas;Micah|Miheia|Mica|Miqueas;Nahum|Naum;Habakkuk|Avacum|Habacuc;Zephaniah|Sofonie|Sofonías|Sophonie;Haggai|Agheu|Hageo|Aggée;Zechariah|Zaharia|Zacarías|Zacharie;Malachi|Maleahi|Malaquías|Malachie;"+
+                "Matthew|Matei|Mateiu|Mateo|Matthieu;Mark|Marcu|Marcos|Marc;Luke|Luca|Lucas|Luc;John|Ioan|Ioann|Juan|Jean;Acts|Faptele Apostolilor|Faptele Sfinților Apostoli|Hechos|Hechos de los Apóstoles|Actes;Romans|Romani|Romanos|Romains;Corinthians|Corinteni|Corintheni|Corintieni|Corintios|Corinthiens;Galatians|Galateni|Gálatas|Galates;Ephesians|Efeseni|Efesios|Éphésiens;Philippians|Filipeni|Filipenses|Philippiens;Colossians|Coloseni|Colosenses|Colossiens;Thessalonians|Tesaloniceni|Thessaloniceni|Tesalonicenses|Thessaloniciens;Timothy|Timotei|Timoteo|Timothée;Titus|Tit|Tito|Tite;Philemon|Filimon|Filemon|Philémon;Hebrews|Evrei|Ebrei|Hebreos|Hébreux;James|Iacov|Santiago|Jacques;Peter|Petru|Pedro|Pierre;Jude|Iuda|Judas;Revelation|Apocalipsa|Apocalipsis|Apocalypse"
+                ).split(";")){
+                String[] names=group.split("\\|");
+                for(String name:names)NAMES.put(norm(name),names[0]);
+            }
+        }
+        private static final Pattern CHAPTER=Pattern.compile("^(?:cap(?:itol(?:ul|o)?|itulo|it)?|chapter|chapitre|psalm(?:ul)?|salmo)\\s+(\\d{1,3}|[ivxlcdm]{1,9})(?:\\b|$)");
+        private static final Pattern REFERENCE=Pattern.compile("^(.{2,45}?)\\s+(\\d{1,3})\\s*[:.,]\\s*\\d{1,3}\\s+\\p{L}.*");
+        private static final Pattern VERSE_ONLY=Pattern.compile("^(\\d{1,3}):\\d{1,3}\\s+\\p{L}.*");
+        private static final Pattern ORDINAL=Pattern.compile("\\b(?:([123])|([iv]{1,3})|(?:cea )?(dintiiu|dentiiu|dintii|dentii|intai|intaia|intii|prima|doua|treia|patra|cincea))\\b");
+        private final Map<String,List<Section>> sections=new LinkedHashMap<>();
+        private Section active;
+        private boolean named;
+        private String pendingTitle="";
+        private int pendingPosition;
+        private int prose;
+
+        private static String name(String line){
+            String title=line
+                .replaceAll("\\b(?:sfanta|sfintului|sfantului|sfintul|sfantul|sfintei|soborniceasca|apostolului|apostol|prorocului|proorocului|prorocul|profetului|lui|de la|catre|dupa|dupre|de|din|a|al|cea|cel|cartea|carte|evanghelia|evanghelie|epistola|scrisoarea|the|book|of|gospel|according to|saint|st|libro|livre|evangelio|segun|san|epitre|selon)\\b"," ")
+                .replaceAll(" +"," ").trim();
+            Matcher ordinal=ORDINAL.matcher(title);
+            int number=0;
+            if(ordinal.find()){
+                String numeral=ordinal.group();
+                number=numeral.equals("doua")?2:numeral.equals("treia")?3:numeral.equals("patra")?4:numeral.equals("cincea")?5:chapterNumber(numeral);
+                if(number<1)number=1;
+                title=(title.substring(0,ordinal.start())+" "+title.substring(ordinal.end())).trim().replaceAll(" +"," ");
+            }
+            if(title.equals("moisi")||title.equals("moise")||title.equals("moses")){
+                return number>=1&&number<=5?new String[]{"Genesis","Exodus","Leviticus","Numbers","Deuteronomy"}[number-1]:null;
+            }
+            String canonical=NAMES.get(title);
+            return canonical==null?null:(number==0?"":number+" ")+canonical;
+        }
+
+        private static int chapterNumber(String value){
+            if(Character.isDigit(value.charAt(0)))return Integer.parseInt(value);
+            String symbols="ivxlcdm";
+            int[] values={1,5,10,50,100,500,1000};
+            int sum=0,previous=0;
+            for(int i=value.length()-1;i>=0;i--){
+                int idx=symbols.indexOf(value.charAt(i));
+                if(idx<0)return 0;
+                int next=values[idx];
+                sum+=next<previous?-next:next;
+                previous=next;
+            }
+            return sum;
+        }
+        private void start(String key,String label,int position){
+            if(active!=null&&active.key.equals(key))return;
+            active=new Section(key,label,position,prose);
+            sections.computeIfAbsent(key,k->new ArrayList<>()).add(active);
+        }
+        private void chapter(String n,int position){
+            if(active==null)return;
+            int number=chapterNumber(n);
+            if(number>0&&number<=150)active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true));
+        }
+        void line(String line,int position){
+            String previousTitle=pendingTitle;
+            pendingTitle="";
+            if(line.length()>300){
+                prose++;
+                if(active!=null)active.body=prose-active.begin;
+                return;
+            }
+            String normalized=norm(line);
+            if(normalized.matches("^(?:sfanta |sfintele |the holy |la sainte )?(?:biblia|bible|biblie|scriptura)(?: .*|$)")
+                ||TESTAMENT.matcher(line).matches())named=true;
+            if(LEADERS.matcher(line).matches())return;
+            Matcher reference=REFERENCE.matcher(line);
+            if(reference.matches()){
+                String label=reference.group(1);
+                String key=name(norm(label));
+                if(key!=null){
+                    if(active==null||!active.key.equals(key))start(key,label,position);
+                    chapter(reference.group(2),position);
+                    prose++;
+                    active.body=prose-active.begin;
+                    return;
+                }
+            }
+            Matcher verse=VERSE_ONLY.matcher(line);
+            if(verse.matches()&&active!=null){
+                chapter(verse.group(1),position);
+                prose++;
+                active.body=prose-active.begin;
+                return;
+            }
+            Matcher heading=CHAPTER.matcher(normalized);
+            if(heading.find()&&(heading.end()==normalized.length()||line.length()<=110&&!line.endsWith("."))){
+                chapter(heading.group(1),position);
+                return;
+            }
+            if(line.length()<=110){
+                String key=name(normalized);
+                if(key!=null){
+                    start(key,line,position);
+                    return;
+                }
+                if(!previousTitle.isEmpty()){
+                    key=name(norm(previousTitle+" "+line));
+                    if(key!=null){
+                        start(key,previousTitle+" "+line,pendingPosition);
+                        return;
+                    }
+                }
+                if(active!=null&&normalized.matches("\\d{1,3}")&&active.chapters.isEmpty()){
+                    chapter(normalized,position);
+                    return;
+                }
+            }
+            if(line.length()<75&&normalized.matches("^(?:(?:the )?book|cartea|evanghelia|epistola).*")){
+                pendingTitle=line;
+                pendingPosition=position;
+            }
+            if(line.length()>25)prose++;
+            if(active!=null)active.body=prose-active.begin;
+        }
+        List<Entry> entries(){
+            List<Section> books=new ArrayList<>();
+            for(List<Section> options:sections.values()){
+                Section best=null;
+                for(Section section:options)
+                    if(!section.chapters.isEmpty()&&(best==null||section.body>best.body))best=section;
+                if(best!=null)books.add(best);
+            }
+            if(books.size()<2&&!(named&&books.size()==1))return Collections.emptyList();
+            books.sort(Comparator.comparingInt(s->s.position));
+            List<Entry> out=new ArrayList<>();
+            for(Section book:books){
+                out.add(new Entry(book.position,book.label,2,true));
+                List<Entry> ordered=new ArrayList<>(book.chapters.values());
+                ordered.sort(Comparator.comparingInt(e->e.position));
+                out.addAll(ordered);
+            }
+            return out;
+        }
+        private static final class Section {
+            final String key,label;
+            final int position,begin;
+            int body;
+            final Map<Integer,Entry> chapters=new LinkedHashMap<>();
+            Section(String key,String label,int position,int begin){
+                this.key=key;this.label=label;this.position=position;this.begin=begin;
+            }
+        }
+    }
+
+    static boolean standaloneBibleHeading(String text){
+        if(text.length()>110)return false;
+        String normalized=norm(text);
+        return Bible.CHAPTER.matcher(normalized).matches()||Bible.name(normalized)!=null;
+    }
+
     static List<Entry> scan(String raw,List<String> passages){
         return scan(raw,passages,Collections.emptyMap());
     }
@@ -85,6 +255,7 @@ final class Chapters {
         List<Entry> candidates=new ArrayList<>();
         int offset=0,toc=-1,back=-1;
         boolean hierarchy=false,bible=false;
+        Bible scriptureIndex=new Bible();
         boolean hasChapters=Pattern.compile("(?imu)^[ \t]*(?:chapter|cap[ií]tulo|chapitre|capitolul|psalm|salmo)\\s+").matcher(raw).find();
         boolean numberedBooks=Pattern.compile("(?m)^ *1 *\\r?$").matcher(raw).find()&&Pattern.compile("(?m)^ *2 *\\r?$").matcher(raw).find();
         boolean hasVerses=Pattern.compile("(?m)^ *\\d{1,3}:2 +").matcher(raw).find();
@@ -107,6 +278,7 @@ final class Chapters {
                 int index=offset;
                 rowStart+=letters(line);
                 line=line.replace('\u00a0',' ').trim();
+                scriptureIndex.line(line,index);
                 Matcher verse=VERSE.matcher(line);
                 if(verse.matches()&&(verse.group(1)==null||SCRIPTURE.matcher(verse.group(1)).matches())){
                     if(verse.group(1)!=null||bible||hasVerses){
@@ -168,6 +340,8 @@ final class Chapters {
             }
         }
         if(offset!=passages.size())return Collections.emptyList();
+        List<Entry> scriptureEntries=scriptureIndex.entries();
+        if(!scriptureEntries.isEmpty())return Collections.unmodifiableList(scriptureEntries);
         candidates.sort(Comparator.comparingInt(e->e.position));
         final int cutoff=back;
         if(cutoff>=0)candidates.removeIf(e->e.position>=cutoff);

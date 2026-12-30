@@ -136,7 +136,16 @@ public class Reader extends Activity {
     }
     String chapterName(){
         for(int i=n.chapters.size()-1;i>=0;i--){
-            Chapters.Entry e=n.chapters.get(i);if(e.position<=n.pos)return e.title;
+            Chapters.Entry e=n.chapters.get(i);
+            if(e.position<=n.pos){
+                if(e.bible&&e.level==3){
+                    for(int parent=i-1;parent>=0;parent--){
+                        Chapters.Entry book=n.chapters.get(parent);
+                        if(book.level==2)return book.title+" "+e.title;
+                    }
+                }
+                return e.title;
+            }
         }
         return n.chapters.isEmpty()?"Section "+(1+n.pos/PAGE):"Opening";
     }
@@ -1281,6 +1290,15 @@ public class Reader extends Activity {
         TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
         installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);t.setIncludeFontPadding(false);
+        if(!n.chapters.isEmpty()&&n.chapters.get(0).bible&&Chapters.standaloneBibleHeading(n.lines.get(index))){
+            int slot=Collections.binarySearch(n.chapters,new Chapters.Entry(index,""),Comparator.comparingInt(e->e.position));
+            if(slot>=0){
+                t.setTypeface(readingFace(readerFont()),Typeface.BOLD);
+                t.setGravity(Gravity.CENTER);
+                t.setAccessibilityHeading(true);
+                pad(t,5,16);
+            }
+        }
         t.setOnClickListener(v->{if(wordSelection!=null||t.hasSelection()||ink.drawing)return;if(focusedReading){focusReading();return;}jump(index);if(!n.playing)n.play();});
         View outer=t;
         if(n.archive==null){

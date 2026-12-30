@@ -50,6 +50,27 @@ public class ReaderTest {
     private Intent launch(){
         return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
     }
+    @Test public void bibleBrowserOpensBooksBeforeChapters(){
+        reader.n=service;
+        String raw="Geneza\n\nCAP I\n\nTextul genezei.\n\nCAP II\n\nTextul continuă.\n\nIeșirea\n\nCAP I\n\nTextul ieșirii.";
+        service.lines=Passages.split(raw);
+        service.chapters=Chapters.scan(raw,service.lines);
+        service.pos=7;
+        ChapterBrowser browser=new ChapterBrowser(reader,service.chapters);
+        browser.show();
+        ListView list=browser.getWindow().getDecorView().findViewWithTag("chapter-results");
+        ListAdapter rows=list.getAdapter();
+        assertEquals(2,rows.getCount());
+        View first=rows.getView(0,null,list);
+        assertTrue(find(first,"Geneza  ›").performClick());
+        assertEquals(2,rows.getCount());
+        assertNotNull(find(rows.getView(1,null,list),"Chapter 2"));
+        browser.onBackPressed();
+        assertEquals(2,rows.getCount());
+        assertNotNull(find(rows.getView(0,null,list),"Geneza  ›"));
+        browser.dismiss();
+    }
+
     @Test public void outlinePreferenceIsPerBook(){
         reader.n=service;
         String raw="Unit I\n\nChapter 1\n\n1.1 Subtopic\n\nChapter 2";

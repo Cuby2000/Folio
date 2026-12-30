@@ -48,7 +48,7 @@ public final class ChaptersTest {
         check(tree.get(0).level<tree.get(1).level&&tree.get(2).level<tree.get(3).level,"nested sections");
         String bible="Old Testament\n\nGenesis\n\nChapter 1\n\n1:1 In the beginning.\n\n1:2 And the earth.\n\n2:1 Next.\n\nExodus\n\nChapter 1\n\n1:1 These are the names.";
         List<Chapters.Entry> books=Chapters.scan(bible,Passages.split(bible));
-        check(books.size()==6&&books.get(3).position==5&&books.get(5).position==7,"group verses and restart chapters");
+        check(books.size()==5&&books.get(2).position==5&&books.get(4).position==7,"group verses and restart chapters");
         String verses="Juan 1:1 Palabras.\nJuan 1:2 Palabras.\nJuan 2:1 Palabras.\nHechos 1:1 Palabras.";
         check(Chapters.scan(verses,Passages.split(verses)).size()==5,"Spanish verse references");
         String shortText="1. First topic\n\nSome prose.\n\n2. Next topic\n\nMore prose.\n\n3. Last topic";
@@ -65,6 +65,15 @@ public final class ChaptersTest {
         check(wraps.size()==2&&chunks.get(wraps.get(1).position).contains("Chapter 2"),"long wrapped text offsets");
         String prose="Chapter 2 contains a much longer explanation.\n\nSection 3 discusses the next point.";
         check(Chapters.scan(prose,Passages.split(prose)).isEmpty(),"prose references");
+        String old="BIBLIA\n\nCARTEA CEA DENTÎIU A LUI MOISI\n\nCAP I.\n\nÎntâia frază.\n\nCAP II\n\nAltă frază.\n\nCARTEA A DOUA A LUI\nMOISI\n\nCAP. I\n\nÎnceputul cărții.\n\nCAP II\n\nMai departe.";
+        List<String> sentences=Passages.split(old);
+        List<Chapters.Entry> romanian=Chapters.scan(old,sentences);
+        check(romanian.size()==6,"historical Romanian book headings");
+        check(romanian.get(0).bible&&romanian.get(3).level==2,"books are roots");
+        check(romanian.get(4).title.equals("1")&&sentences.get(romanian.get(4).position).startsWith("CAP"),"chapter numbering restarts");
+        check(Chapters.standaloneBibleHeading("CAP. XIV"),"format a standalone heading");
+        String novel="Chapter 1\n\nJohn\n\nHe was tired.\n\nChapter 2\n\nMark was waiting.";
+        check(!Chapters.scan(novel,Passages.split(novel)).get(0).bible,"character names alone do not identify a Bible");
         System.out.println("Chapter navigation tests passed");
     }
 }
