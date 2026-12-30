@@ -54,8 +54,11 @@ final class BibleVerses {
                 number.region(first,line.length());
                 while(number.find()){
                     int n=Integer.parseInt(number.group(1));
-                    if(n>=1&&n<=176)numbers.add(new Marker(offset+compact(line,number.start()),
-                        offset+compact(line,number.end()),n,chapter,false,number.start()==first));
+                    if(n<1||n>176)continue;
+                    boolean lineStart=number.start()==first;
+                    Marker marker=new Marker(offset+compact(line,number.start()),offset+compact(line,number.end()),
+                        n,chapter,lineStart&&number.end()>number.end(1),lineStart);
+                    numbers.add(marker);
                 }
             }
             offset+=compact(row,row.length());

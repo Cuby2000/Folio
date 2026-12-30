@@ -312,7 +312,7 @@ final class Chapters {
     static int bibleHeadingEnd(String text){
         if(text.isEmpty())return 0;
         if(standaloneBibleHeading(text)||TESTAMENT.matcher(text).matches()||
-            norm(text).matches("^(?:(?:the )?holy |sfanta |la sainte )?(?:bible|biblia|biblie)$"))return text.length();
+            norm(text).matches("^(?:(?:the )?holy |sfanta |la sainte )?(?:bible|biblia|biblie)(?: (?:de la bucuresti|din bucuresti))?(?: [0-9]{4})?$"))return text.length();
         String joined=Bible.joinRoman(text);
         Matcher heading=SPOKEN_HEADING.matcher(joined);
         if(!heading.find()){
