@@ -82,8 +82,12 @@ final class PdfPages extends PDFTextStripper {
         }
         boolean recoveredColumns=false;
         if(image||columns&&scanner!=null){
-            progress.update(name,1,Reader.tr("Reading text in images","Leyendo texto en imágenes",
-                "Se citește textul din imagini","Lecture du texte des images")+" · "+number+" / "+count,number-1,count);
+            boolean detailed=scanner instanceof PdfOcr&&((PdfOcr)scanner).detailed();
+            String phase=detailed?Reader.tr("Detailed PDF scan","Escaneo detallado de PDF",
+                "Scanare PDF detaliată","Numérisation PDF détaillée"):
+                Reader.tr("Reading text in images","Leyendo texto en imágenes",
+                    "Se citește textul din imagini","Lecture du texte des images");
+            progress.update(name,1,phase+" · "+number+" / "+count,number-1,count);
             List<String> recognized=columns&&scanner instanceof PdfOcr?
                 ((PdfOcr)scanner).lines(number-1,text.trim().isEmpty()):scanner.lines(number-1);
             if(columns){

@@ -182,6 +182,31 @@ public class PdfImportTest {
         assertArrayEquals(new int[]{-1,0},PdfOutline.match("6 Similar title on the wrong page",lines,1,5,.3f));
     }
 
+    @Test public void firstImportRunsDetailedPdfPassOnlyWhenRequested() throws Exception {
+        android.content.Context c=RuntimeEnvironment.getApplication();
+        File file=File.createTempFile("first-scan",".pdf");
+        try{
+            try(PDDocument doc=new PDDocument()){
+                page(doc,"Readable first-import text.",false);
+                doc.save(file);
+            }
+            Ui.prefs().edit().remove(PdfOcr.KEY).remove(PdfColumns.KEY).remove(PdfOcr.DETAILED_KEY).apply();
+            List<String> progress=new ArrayList<>();
+            android.net.Uri uri=android.net.Uri.fromFile(file);
+            Documents.load(c,uri,(name,stage,message,done,total)->progress.add(message));
+            assertFalse(progress.stream().anyMatch(s->s.startsWith("Detailed PDF scan")));
+            progress.clear();
+            Ui.prefs().edit().putBoolean(PdfOcr.DETAILED_KEY,true).apply();
+            String id=Documents.load(c,uri,(name,stage,message,done,total)->progress.add(message));
+            assertTrue(progress.stream().anyMatch(s->s.startsWith("Detailed PDF scan")));
+            assertTrue(Documents.read(c.openFileInput(id),Documents.MAX).contains("Readable first-import text."));
+            assertTrue(new File(c.getFilesDir(),"original-"+id+".pdf").isFile());
+        }finally{
+            Ui.prefs().edit().remove(PdfOcr.DETAILED_KEY).apply();
+            file.delete();
+        }
+    }
+
     @Test public void suppliedSpanishPdfContainsAllTwentyChapterLinks() throws Exception {
         String path=System.getenv("FOLIO_PDF_FIXTURE");
         org.junit.Assume.assumeTrue(path!=null&&new File(path).isFile());

@@ -1621,7 +1621,9 @@ public class Reader extends Activity {
         scan.setTextColor(INK);
         scan.setMinHeight(dp(48));
         scan.setChecked(Ui.prefs().getBoolean(PdfOcr.KEY,false));
-        scan.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(PdfOcr.KEY,on).apply());
+        scan.setOnCheckedChangeListener((v,on)->{
+            if(v.isEnabled())Ui.prefs().edit().putBoolean(PdfOcr.KEY,on).apply();
+        });
         panel.addView(scan,-1,-2);
         String detail=tr("PDF size depends on free storage. Offline OCR adds text from images and scanned pages to new imports. This may take longer.",
             "El tamaño del PDF depende del espacio libre. El OCR sin conexión añade texto de imágenes y páginas escaneadas a las nuevas importaciones. Puede tardar más.",
@@ -1633,12 +1635,41 @@ public class Reader extends Activity {
             "Reordonează scanările PDF pe două coloane","Réordonner les PDF numérisés à deux colonnes"));
         columns.setTextColor(INK);columns.setMinHeight(dp(48));
         columns.setChecked(Ui.prefs().getBoolean(PdfColumns.KEY,false));
-        columns.setOnCheckedChangeListener((v,on)->Ui.prefs().edit().putBoolean(PdfColumns.KEY,on).apply());
+        columns.setOnCheckedChangeListener((v,on)->{
+            if(v.isEnabled())Ui.prefs().edit().putBoolean(PdfColumns.KEY,on).apply();
+        });
         panel.addView(columns,-1,-2);
         panel.addView(label(tr("For scans like old Bibles. Reimport the original PDF to rebuild the text.",
             "Para escaneos como Biblias antiguas. Vuelve a importar el PDF original para reconstruir el texto.",
             "Pentru scanări precum Bibliile vechi. Importă din nou PDF-ul original pentru a reface textul.",
             "Pour les anciennes Bibles numérisées, par exemple. Réimportez le PDF original pour reconstruire le texte."),13,MUTED,false),-1,-2);
+        Switch detailed=Controls.toggle(this);
+        detailed.setText(tr("Detailed PDF scan","Escaneo detallado de PDF",
+            "Scanare PDF detaliată","Numérisation PDF détaillée"));
+        detailed.setTextColor(INK);
+        detailed.setMinHeight(dp(48));
+        detailed.setChecked(Ui.prefs().getBoolean(PdfOcr.DETAILED_KEY,false));
+        Runnable update=()->{
+            boolean on=detailed.isChecked();
+            scan.setEnabled(false);
+            columns.setEnabled(false);
+            scan.setChecked(on||Ui.prefs().getBoolean(PdfOcr.KEY,false));
+            columns.setChecked(on||Ui.prefs().getBoolean(PdfColumns.KEY,false));
+            scan.setEnabled(!on);
+            columns.setEnabled(!on);
+        };
+        detailed.setOnCheckedChangeListener((v,on)->{
+            Ui.prefs().edit().putBoolean(PdfOcr.DETAILED_KEY,on).apply();
+            update.run();
+        });
+        panel.addView(detailed,0,new LinearLayout.LayoutParams(-1,-2));
+        panel.addView(label(tr(
+            "This first import may take much longer, especially for large PDFs. Folio reads image text, restores two-column order, and checks small headings offline.",
+            "La primera importación puede tardar mucho más, sobre todo con PDF grandes. Folio lee texto de imágenes, ordena las columnas y revisa encabezados pequeños sin conexión.",
+            "Primul import poate dura mult mai mult, mai ales pentru PDF-uri mari. Folio citește textul din imagini, ordonează coloanele și verifică titlurile mici offline.",
+            "Le premier import peut être nettement plus long, surtout pour les gros PDF. Folio lit le texte des images, réordonne les colonnes et vérifie les petits titres hors ligne."),
+            13,MUTED,false),1,new LinearLayout.LayoutParams(-1,-2));
+        update.run();
         return panel;
     }
     void add(){

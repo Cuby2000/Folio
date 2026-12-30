@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutionException;
 /** One local, bundled Latin recognizer per import. Called only after the permission check. */
 final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
     static final String KEY="pdf.imageText";
+    static final String DETAILED_KEY="pdf.detailedImport";
     private final File file;
     private final boolean columns;
     private final boolean detailed;
@@ -34,6 +35,8 @@ final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
         this.file=file;this.columns=columns;this.context=detailedContext;
         this.detailed=detailedContext!=null;this.language=language;
     }
+
+    boolean detailed(){return detailed;}
 
     static double scale(int width,int height){
         // Bound the ARGB buffer to 12 MiB and the longest side to 2560 pixels.

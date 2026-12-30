@@ -168,6 +168,34 @@ public class ReaderTest {
         add.dismiss();
         assertTrue(((Switch)find(reader.pdfOptions(),"Read text in PDF images")).isChecked());
     }
+    @Test public void detailedPdfImportWarnsAndPreservesRegularPreferences(){
+        Ui.prefs().edit().putBoolean(PdfOcr.KEY,true).putBoolean(PdfColumns.KEY,false).apply();
+        View options=reader.pdfOptions();
+        Switch detailed=(Switch)find(options,"Detailed PDF scan");
+        Switch images=(Switch)find(options,"Read text in PDF images");
+        Switch columns=(Switch)find(options,"Restore two-column PDF scans");
+        assertNotNull(find(options,"This first import may take much longer, especially for large PDFs. Folio reads image text, restores two-column order, and checks small headings offline."));
+        assertFalse(detailed.isChecked());
+        assertTrue(images.isEnabled());
+        detailed.performClick();
+        assertFalse(images.isEnabled());
+        assertFalse(columns.isEnabled());
+        assertTrue(images.isChecked());
+        assertTrue(columns.isChecked());
+        assertFalse(Ui.prefs().getBoolean(PdfColumns.KEY,false));
+        assertTrue(Ui.prefs().getBoolean(PdfOcr.DETAILED_KEY,false));
+        Documents.PdfImportOptions detailedOptions=new Documents.PdfImportOptions(Ui.prefs());
+        assertTrue(detailedOptions.images);
+        assertTrue(detailedOptions.columns);
+        View reopened=reader.pdfOptions();
+        Switch restored=(Switch)find(reopened,"Detailed PDF scan");
+        assertTrue(restored.isChecked());
+        restored.performClick();
+        assertTrue(((Switch)find(reopened,"Read text in PDF images")).isChecked());
+        assertFalse(((Switch)find(reopened,"Restore two-column PDF scans")).isChecked());
+        assertFalse(Ui.prefs().getBoolean(PdfOcr.DETAILED_KEY,false));
+    }
+
     @Test public void readerAndSettings(){
         View root=reader.getWindow().getDecorView();
         for(String label:new String[]{"Library","Audio","Tools","+ Add"})assertNotNull(label,find(root,label));

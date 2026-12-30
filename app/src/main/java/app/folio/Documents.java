@@ -122,10 +122,21 @@ final class Documents {
             throw e;
         }
     }
+    static final class PdfImportOptions {
+        final boolean detailed,images,columns;
+
+        PdfImportOptions(SharedPreferences preferences){
+            detailed=preferences.getBoolean(PdfOcr.DETAILED_KEY,false);
+            images=detailed||preferences.getBoolean(PdfOcr.KEY,false);
+            columns=detailed||preferences.getBoolean(PdfColumns.KEY,false);
+        }
+    }
+
     interface Progress {void update(String name,int stage,String message,long done,long total);}
     static final Progress SILENT=(name,stage,message,done,total)->{};
     static String load(Context c,Uri uri) throws Exception {return load(c,uri,SILENT);}
     static String load(Context c,Uri uri,Progress progress) throws Exception {
+        PdfImportOptions options=new PdfImportOptions(Ui.prefs());
         ContentResolver cr=c.getContentResolver();
         String name=Ui.s(R.string.ui_document);
         if(uri==null)throw new IOException("No document selected");
@@ -149,7 +160,7 @@ final class Documents {
             PdfPageMap.Builder pages=isPdf?new PdfPageMap.Builder():null;
             String s;
             if(isPdf){
-                try{s=pdf(c,tmp,name,progress,headings,Ui.prefs().getBoolean(PdfColumns.KEY,false),pages);}
+                try{s=pdf(c,tmp,name,progress,headings,options.columns,pages,options.images,options.detailed?"":null);}
                 catch(PdfLimitException large){
                     // Never discard the original because the in-memory narration is full.
                     String note=Reader.tr("Narration limit reached. Open Original PDF in Tools for the remaining pages.",
@@ -213,7 +224,7 @@ final class Documents {
         PdfPageMap.Builder pages=new PdfPageMap.Builder();
         String text;
         String language=c.getSharedPreferences("state",0).getString("lang."+source,"");
-        try{text=pdf(c,original,name,progress,headings,true,pages,language);}
+        try{text=pdf(c,original,name,progress,headings,true,pages,true,language);}
         catch(PdfLimitException large){
             String note=Reader.tr("Open Original PDF for the remaining pages.",
                 "Abre PDF original para ver el resto.","Deschide PDF original pentru paginile rămase.",
@@ -288,15 +299,14 @@ final class Documents {
         return pdf(c,file,name,progress,headings,headings!=null&&Ui.prefs().getBoolean(PdfColumns.KEY,false),null);
     }
     static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings,boolean columns,PdfPageMap.Builder mapping) throws Exception {
-        return pdf(c,file,name,progress,headings,columns,mapping,null);
+        return pdf(c,file,name,progress,headings,columns,mapping,Ui.prefs().getBoolean(PdfOcr.KEY,false),null);
     }
 
     private static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings,
-                              boolean columns,PdfPageMap.Builder mapping,String detailedLanguage) throws Exception {
+                              boolean columns,PdfPageMap.Builder mapping,boolean scanImages,String detailedLanguage) throws Exception {
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
-        boolean scanImages=Ui.prefs().getBoolean(PdfOcr.KEY,false);
         Exception first=null;
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
