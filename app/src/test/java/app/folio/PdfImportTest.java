@@ -118,6 +118,25 @@ public class PdfImportTest {
         assertEquals("",image.allText());
     }
 
+    @Test public void originalPageNumbersSkipBlankPages() throws Exception {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+        try(PDDocument doc=new PDDocument()){
+            page(doc,"First page.",false);
+            page(doc,null,false);
+            page(doc,"Third page.",false);
+            page(doc,null,false);
+            String text=PdfPages.read(doc,"sample",Documents.SILENT,null,false,mapping);
+            int sentences=Passages.split(text).size();
+            mapping.save(context,"fixture");
+            PdfPageMap pages=PdfPageMap.load(context,"fixture",sentences);
+            assertEquals(4,pages.total);
+            assertEquals(1,pages.at(0));
+            assertEquals(3,pages.at(1));
+            assertEquals(0,PdfPageMap.load(context,"fixture",sentences+1).total);
+        }finally{context.deleteFile("pdfpages-fixture");}
+    }
+
     @Test public void columnScanKeepsReadingOrderAndLeavesMarginalNumbersOut(){
         List<PdfSelection.Word> words=new ArrayList<>();
         for(int y=120;y<=460;y+=30){

@@ -22,6 +22,7 @@ public class Narrator extends Service {
     SharedPreferences prefs,books;
     String id,title="Folio",error;
     List<String> lines=Collections.emptyList();
+    PdfPageMap pdfPages=PdfPageMap.EMPTY;
     List<Chapters.Entry> chapters=Collections.emptyList();
     int pos,start,end,revision,loadCount;
     boolean playing,ready,loading;
@@ -431,6 +432,7 @@ public class Narrator extends Service {
                     if(!detected.isEmpty())prefs.edit().putString("lang."+source,detected).apply();
                 }
                 List<String> all=Passages.split(text);
+                PdfPageMap pages=PdfPageMap.load(this,source,all.size());
                 List<Chapters.Entry> index=new ArrayList<>();
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
@@ -452,7 +454,7 @@ public class Narrator extends Service {
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
-                    lines=parts;chapters=index;ambienceTimeline=cues;
+                    lines=parts;chapters=index;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=cues;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;

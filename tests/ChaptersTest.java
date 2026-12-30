@@ -78,6 +78,10 @@ public final class ChaptersTest {
         List<Chapters.Entry> corrected=Chapters.scan(fragments,Passages.split(fragments));
         check(corrected.size()==8&&corrected.get(0).title.equals("Facerea"),"reject prefatory fragments before Genesis");
         check(corrected.get(5).title.equals("Iosua")&&corrected.get(7).title.equals("2"),"merge OCR aliases and retain both chapters");
+        String romanOcr="FACEREA\n\nCAP XLIII\n\nCâteva cuvinte de început.\n\nCAP X LIV\n\nTextul capitolului.\n\nCAP XLV\n\nTextul continuă.\n\nIEȘIREA\n\nCAP I\n\nTextul cărții.";
+        List<Chapters.Entry> repaired=Chapters.scan(romanOcr,Passages.split(romanOcr));
+        check(repaired.size()==6&&repaired.get(2).title.equals("44")&&repaired.get(2).position==3,
+            "spaced Roman heading keeps the complete number and position");
         System.out.println("Chapter navigation tests passed");
     }
 }

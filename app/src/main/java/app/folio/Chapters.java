@@ -107,6 +107,8 @@ final class Chapters {
             }
         }
         private static final Pattern CHAPTER=Pattern.compile("^(?:cap(?:itol(?:ul|o)?|itulo|it)?|chapter|chapitre|psalm(?:ul)?|salmo)\\s+(\\d{1,3}|[ivxlcdm]{1,9})(?:\\b|$)");
+        private static final Pattern SPLIT_ROMAN=Pattern.compile("(?i:\\bcap(?:itolul)?[.]?[ \\t]+)([IVXLCDM]+(?:[ \\t]+[IVXLCDM]+)+)\\b");
+        private static final Pattern CANONICAL_ROMAN=Pattern.compile("(?=[IVXLCDM])C?(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})");
         private static final Pattern INLINE_CAP=Pattern.compile("^(.{2,65}?) (?:cap|capitolul) (\\d{1,3}|[ivxlcdm]{1,9})(?: |$)");
         private static final Pattern REFERENCE=Pattern.compile("^(.{2,45}?)\\s+(\\d{1,3})\\s*[:.,]\\s*\\d{1,3}\\s+\\p{L}.*");
         private static final Pattern VERSE_ONLY=Pattern.compile("^(\\d{1,3}):\\d{1,3}\\s+\\p{L}.*");
@@ -164,6 +166,14 @@ final class Chapters {
             int number=chapterNumber(n);
             if(number>0&&number<=150)active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true));
         }
+        private static String joinRoman(String text){
+            Matcher match=SPLIT_ROMAN.matcher(text);
+            if(!match.find())return text;
+            String joined=match.group(1).replaceAll("\\s+","");
+            if(!CANONICAL_ROMAN.matcher(joined).matches())return text;
+            return text.substring(0,match.start(1))+joined+text.substring(match.end(1));
+        }
+
         void line(String line,int position){
             String previousTitle=pendingTitle;
             pendingTitle="";
@@ -172,7 +182,7 @@ final class Chapters {
                 if(active!=null)active.body=prose-active.begin;
                 return;
             }
-            String normalized=norm(line);
+            String normalized=norm(joinRoman(line));
             if(!romanian&&normalized.matches(".*\\b(?:facerea|iesirea|numerile|moisi|dentiiu|imparatiilor|judecatorii|dumnezeu)\\b.*"))
                 romanian=true;
             if(normalized.matches("^(?:sfanta |sfintele |the holy |la sainte )?(?:biblia|bible|biblie|scriptura)(?: .*|$)")
@@ -217,7 +227,7 @@ final class Chapters {
             }
             if(line.length()<=110){
                 String key=name(normalized);
-                if(key!=null){
+                if(key!=null&&!normalized.startsWith("a lui ")){
                     start(key,line,position);
                     return;
                 }
@@ -254,7 +264,7 @@ final class Chapters {
             // are usually the contents, introduction or a running header.
             int opening=-1;
             for(int i=0;i<books.size();i++){
-                if(books.get(i).key.equals("Genesis")&&books.get(i).chapters.containsKey(1)){opening=i;break;}
+                if(books.get(i).key.equals("Genesis")){opening=i;break;}
             }
             if(opening>0&&books.size()-opening>=3)books=books.subList(opening,books.size());
             List<Entry> out=new ArrayList<>();
@@ -294,7 +304,7 @@ final class Chapters {
 
     static boolean standaloneBibleHeading(String text){
         if(text.length()>110)return false;
-        String normalized=norm(text);
+        String normalized=norm(Bible.joinRoman(text));
         return Bible.CHAPTER.matcher(normalized).matches()||Bible.name(normalized)!=null;
     }
 

@@ -138,9 +138,10 @@ final class Documents {
             }
             progress.update(name,1,"Extracting readable text…",0,0);
             Map<String,Integer> headings=new LinkedHashMap<>();
+            PdfPageMap.Builder pages=isPdf?new PdfPageMap.Builder():null;
             String s;
             if(isPdf){
-                try{s=pdf(c,tmp,name,progress,headings);}
+                try{s=pdf(c,tmp,name,progress,headings,Ui.prefs().getBoolean(PdfColumns.KEY,false),pages);}
                 catch(PdfLimitException large){
                     // Never discard the original because the in-memory narration is full.
                     String note=Reader.tr("Narration limit reached. Open Original PDF in Tools for the remaining pages.",
@@ -185,17 +186,63 @@ final class Documents {
             progress.update(name,2,"Preparing book cover…",0,0);
             ImportArt.extract(c,tmp,id,ext);
             if(isPdf){
+                pages.save(c,id);
                 try{Files.move(tmp.toPath(),new File(c.getFilesDir(),"original-"+id+".pdf").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
                 catch(IOException error){
                     // This import is incomplete. Only roll back the newly generated UUID.
                     c.getSharedPreferences("books",0).edit().remove(id).apply();
-                    c.deleteFile(id);c.deleteFile("outline-"+id);c.deleteFile("cover-"+id+".jpg");
+                    c.deleteFile(id);c.deleteFile("outline-"+id);c.deleteFile("pdfpages-"+id);c.deleteFile("cover-"+id+".jpg");
                     throw new IOException("Could not save original PDF",error);
                 }
             }
             return id;
         } finally { tmp.delete(); }
     }
+    static String rescan(Context c,String source,String name,Progress progress) throws Exception {
+        File original=new File(c.getFilesDir(),"original-"+source+".pdf");
+        Map<String,Integer> headings=new LinkedHashMap<>();
+        PdfPageMap.Builder pages=new PdfPageMap.Builder();
+        String text;
+        try{text=pdf(c,original,name,progress,headings,true,pages);}
+        catch(PdfLimitException large){
+            text=large.prefix+"\n\n"+Reader.tr("Open Original PDF for the remaining pages.",
+                "Abre PDF original para ver el resto.","Deschide PDF original pentru paginile rămase.",
+                "Ouvrez le PDF original pour les pages suivantes.");
+        }
+        progress.update(name,2,"Saving repaired copy…",0,0);
+        String id=save(c,name,text);
+        File saved=new File(c.getFilesDir(),"original-"+id+".pdf");
+        try{
+            // Both entries refer to the same immutable PDF on disk. Deleting
+            // either library entry leaves the other link intact.
+            try{Files.createLink(saved.toPath(),original.toPath());}
+            catch(IOException|UnsupportedOperationException error){
+                if(!fits(original.length(),c.getFilesDir().getUsableSpace()))throw new IOException("Not enough free storage",error);
+                Files.copy(original.toPath(),saved.toPath());
+            }
+        }catch(IOException|RuntimeException error){
+            saved.delete();
+            c.deleteFile(id);
+            c.getSharedPreferences("books",0).edit().remove(id).apply();
+            throw error;
+        }
+        if(!headings.isEmpty()){
+            try(DataOutputStream data=new DataOutputStream(c.openFileOutput("outline-"+id,0))){
+                for(Map.Entry<String,Integer> entry:headings.entrySet()){
+                    data.writeByte(entry.getValue());
+                    data.writeUTF(entry.getKey());
+                }
+            }catch(IOException ignored){c.deleteFile("outline-"+id);}
+        }
+        pages.save(c,id);
+        File cover=new File(c.getFilesDir(),"cover-"+source+".jpg");
+        if(cover.isFile()){
+            try{Files.copy(cover.toPath(),new File(c.getFilesDir(),"cover-"+id+".jpg").toPath());}
+            catch(IOException ignored){}
+        }
+        return id;
+    }
+
     // Some Android document providers report generic MIME types or omit the extension.
     static boolean hasPdfHeader(File file) throws IOException {
         byte[] head=new byte[1024];
@@ -226,11 +273,13 @@ final class Documents {
         }
     }
     static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings) throws Exception {
+        return pdf(c,file,name,progress,headings,headings!=null&&Ui.prefs().getBoolean(PdfColumns.KEY,false),null);
+    }
+    static String pdf(Context c,File file,String name,Progress progress,Map<String,Integer> headings,boolean columns,PdfPageMap.Builder mapping) throws Exception {
         PDFBoxResourceLoader.init(c);
         // Preserve access restrictions. Recovery is only allowed after PDFBox has
         // opened the file and confirmed that extracting its text is permitted.
         boolean scanImages=Ui.prefs().getBoolean(PdfOcr.KEY,false);
-        boolean columns=headings!=null&&Ui.prefs().getBoolean(PdfColumns.KEY,false);
         Exception first=null;
         try(PDDocument doc=PDDocument.load(file,MemoryUsageSetting.setupTempFileOnly().setTempDir(c.getCacheDir()))){
             if(!doc.getCurrentAccessPermission().canExtractContent())
@@ -242,7 +291,7 @@ final class Documents {
             try{
                 String text;
                 try(PdfOcr ocr=scanImages||columns?new PdfOcr(file,columns):null){
-                    text=PdfPages.read(doc,name,progress,ocr,columns);
+                    text=PdfPages.read(doc,name,progress,ocr,columns,mapping);
                 }
                 if(!text.trim().isEmpty())return text;
                 if(headings!=null&&doc.getNumberOfPages()>0){
@@ -264,7 +313,7 @@ final class Documents {
         if(Build.VERSION.SDK_INT>=35){
             try{
                 progress.update(name,1,"Trying alternate PDF text extraction…",0,0);
-                String recovered=NativePdf.text(file,name,progress);
+                String recovered=NativePdf.text(file,name,progress,mapping);
                 if(!recovered.trim().isEmpty())return recovered;
                 throw new IOException("Android PDF engine found no readable text");
             }catch(PdfLimitException | InterruptedIOException limit){throw limit;}
@@ -315,14 +364,15 @@ final class Documents {
     }
     @android.annotation.TargetApi(35)
     static final class NativePdf {
-        static String text(File file) throws IOException {return text(file,"PDF",SILENT);}
-        static String text(File file,String name,Progress progress) throws IOException {
+        static String text(File file) throws IOException {return text(file,"PDF",SILENT,null);}
+        static String text(File file,String name,Progress progress,PdfPageMap.Builder mapping) throws IOException {
             StringBuilder result=new StringBuilder();
             ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
             PdfRenderer renderer;
             try{renderer=new PdfRenderer(fd);}
             catch(IOException | RuntimeException | LinkageError e){fd.close();throw e;}
             try(PdfRenderer closeable=renderer){
+                if(mapping!=null)mapping.reset(renderer.getPageCount());
                 for(int p=0;p<renderer.getPageCount();p++){
                     try(PdfRenderer.Page page=renderer.openPage(p)){
                         StringBuilder text=new StringBuilder();
@@ -334,6 +384,7 @@ final class Documents {
                             text.append(value);
                         }
                         appendPdfPage(result,text.toString());
+                        if(mapping!=null)mapping.add(p+1,text.toString());
                         int pages=renderer.getPageCount();if(p==0||p+1==pages||p%3==0)progress.update(name,1,"Extracting page "+(p+1)+" / "+pages,p+1,pages);
                     }
                 }

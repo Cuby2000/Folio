@@ -21,6 +21,7 @@ final class PdfPages extends PDFTextStripper {
     private final StringWriter pageText=new StringWriter();
     private boolean image;
     private boolean columns;
+    private PdfPageMap.Builder mapping;
 
     private PdfPages(String name,Documents.Progress progress,Scanner scanner) throws IOException {
         this.name=name;
@@ -34,7 +35,12 @@ final class PdfPages extends PDFTextStripper {
         return read(doc,name,progress,scanner,false);
     }
     static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,boolean columns) throws IOException {
+        return read(doc,name,progress,scanner,columns,null);
+    }
+    static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,boolean columns,PdfPageMap.Builder mapping) throws IOException {
         PdfPages pages=new PdfPages(name,progress,scanner);
+        pages.mapping=mapping;
+        if(mapping!=null)mapping.reset(doc.getNumberOfPages());
         pages.columns=columns;
         pages.writeText(doc,pages.pageText);
         return Documents.normalizePdf(pages.result.toString());
@@ -72,6 +78,7 @@ final class PdfPages extends PDFTextStripper {
             }else text=merge(text,recognized);
         }
         Documents.appendPdfPage(result,text);
+        if(mapping!=null)mapping.add(number,text);
         if(image||number==1||number==count||number%3==0)
             progress.update(name,1,"Extracting page "+number+" / "+count,number,count);
     }

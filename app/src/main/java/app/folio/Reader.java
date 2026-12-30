@@ -659,7 +659,7 @@ public class Reader extends Activity {
         List<Integer> history=readingHistory();
         boolean available=n!=null&&!n.loading&&!n.making&&!history.isEmpty();
         returnPosition.setVisibility(available&&(sidePanel||playerLevel>0)?View.VISIBLE:View.GONE);
-        if(available) returnPosition.setText(tr("↶ Return to sentence ","↶ Volver a la frase ","↶ Înapoi la propoziția ","↶ Revenir à la phrase ")+(history.get(0)+1));
+        if(available) returnPosition.setText(tr("↶ Return to page ","↶ Volver a la página ","↶ Înapoi la pagina ","↶ Revenir à la page ")+pageNumber(history.get(0)));
     }
     void jump(int i){jump(i,0);}
     void jump(int i,long offset){
@@ -716,9 +716,18 @@ public class Reader extends Activity {
             if(i!=0)Ui.notifyUser(i==2?"Landscape open book. Swipe to turn pages; tap the page or press Back for controls.":"Drag to turn pages. Narration turns them automatically.");
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    int pageNumber(int position){
+        if(n.pdfPages.total==0)return Math.max(0,position)/PAGE+1;
+        int sentence=n.archive!=null&&n.order!=null&&position>=0&&position<n.order.length?n.order[position]:position;
+        return n.pdfPages.at(sentence);
+    }
+
     void progress(int i){
         int count=n.lines.size();
-        counter.setText(Ui.s(R.string.ui_sentence)+(i+1)+Ui.s(R.string.ui_of)+count);
+        int total=n.pdfPages.total>0?n.pdfPages.total:Math.max(1,(count+PAGE-1)/PAGE);
+        String label=n.pdfPages.total>0?tr("Page ","Página ","Pagina ","Page "):
+            tr("Reading page ","Página de lectura ","Pagina de lectură ","Page de lecture ");
+        counter.setText(label+pageNumber(i)+Ui.s(R.string.ui_of)+total);
         percent.setText(Math.round(i*100f/Math.max(1,count-1))+"%");
     }
     void updateReaderLoading(){
@@ -1150,7 +1159,7 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle(Ui.t("Recently removed books")).setItems(labels,(d,i)->{
             String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
                 if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
-                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");deleteFile("outline-"+key);trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");deleteFile("outline-"+key);deleteFile("pdfpages-"+key);trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -1205,6 +1214,21 @@ public class Reader extends Activity {
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++){String[] parts=files.get(i).split("_");names[i]=(parts[1].equals("pdf")?"PDF page ":"Sentence ")+(Integer.parseInt(parts[2])+1);}
         new FolioSheet.Builder(this).setTitle(Ui.t("Saved page drawings")).setItems(names,(d,i)->{String[] parts=files.get(i).split("_");int at=Integer.parseInt(parts[2]);if(parts[1].equals("pdf")){if(OriginalPdf.available(this,book)){Ui.prefs().edit().putInt("pdfPage."+book,at).apply();new OriginalPdf(this,book).show();}else Ui.notifyUser("Original PDF unavailable.");}else if(at<n.lines.size()&&files.get(i).equals(InkStore.key(book,"text",at,n.lines.get(at)))){openReader();jump(at);ink.setDrawing(true);scroll.post(()->{if(n!=null&&book.equals(n.id)&&at>=page*PAGE&&at-page*PAGE<rows.size()){View row=rows.get(at-page*PAGE);View parent=(View)row.getParent();scroll.scrollTo(0,parent instanceof FrameLayout?parent.getTop():row.getTop());}});}else Ui.notifyUser("The text changed; original drawing is preserved in backup.");}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
+    void repairPdf(){
+        if(n==null||n.loading||n.making||busy||n.archive!=null||!OriginalPdf.available(this,n.id))return;
+        String source=n.id;
+        String title=n.title+tr(" (rescanned)"," (reescaneado)"," (rescanat)"," (renumérisé)");
+        new FolioSheet.Builder(this)
+            .setTitle(tr("Rescan saved PDF","Reescanear PDF guardado","Rescanează PDF-ul salvat","Renumériser le PDF enregistré"))
+            .setMessage(tr("Use offline recognition and two-column reading order. This opens a new copy and keeps your existing notes and recordings with the original.",
+                "Usa reconocimiento sin conexión y orden de dos columnas. Se abre una copia nueva. Tus notas y grabaciones se conservan con el original.",
+                "Folosește recunoaștere offline și ordinea pe două coloane. Se deschide o copie nouă. Notițele și înregistrările rămân la original.",
+                "Utilise la reconnaissance hors ligne et l’ordre des deux colonnes. Une nouvelle copie s’ouvre. Vos notes et enregistrements restent avec l’original."))
+            .setPositiveButton(tr("Rescan","Reescanear","Rescanează","Renumériser"),(d,i)->
+                importBook(title,p->Documents.rescan(getApplicationContext(),source,title,p)))
+            .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+
     void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}
     void appearance(){
         if(n==null || n.loading || n.making)return;
