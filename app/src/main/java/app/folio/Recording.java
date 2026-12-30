@@ -18,9 +18,9 @@ final class Recording {
     static volatile Codec codec;
     static final int MAGIC=0x464F5031;
     boolean isQwen(){return voice.startsWith("Character cast · Qwen")||voice.startsWith("Single narrator · Qwen");}
-    static final String BIBLE_SUFFIX=" · Bible verses v1";
+    static final String BIBLE_SUFFIX=" · Bible verses v2";
     private static final int BIBLE_RATE=24000;
-    boolean bibleAudio(){return voice.endsWith(BIBLE_SUFFIX);}
+    boolean bibleAudio(){return voice.endsWith(BIBLE_SUFFIX)||voice.endsWith(" · Bible verses v1");}
     static Clip bibleSilence(){return new Clip(new short[BIBLE_RATE/20],BIBLE_RATE);}
     static Clip bibleRate(Clip clip){
         if(clip.rate==BIBLE_RATE)return clip;

@@ -8,8 +8,8 @@ android {
         applicationId 'app.folio'
         minSdk 26
         targetSdk 35
-        versionCode 49
-        versionName '1.48'
+        versionCode 50
+        versionName '1.49'
         resValue "string", "folio_revision", System.getenv("GITHUB_SHA") ?: "local"
         manifestPlaceholders = [folioLabel: 'Folio']
         ndk { abiFilters 'arm64-v8a' }
@@ -19,7 +19,7 @@ android {
             debug {
                 applicationIdSuffix(project.hasProperty('folioStandalone') ? '.preview.studio.reader.v139' : '.preview.studio.reader')
                 versionNameSuffix '-preview'
-                manifestPlaceholders = [folioLabel: project.hasProperty('folioStandalone') ? 'Folio Reader 1.48' : 'Folio Reader']
+                manifestPlaceholders = [folioLabel: project.hasProperty('folioStandalone') ? 'Folio Reader 1.49' : 'Folio Reader']
             }
         }
     }

@@ -34,7 +34,7 @@ final class PageBook extends FrameLayout {
     static final class Block {
         final int first;
         final int[] starts;
-        final String content;
+        final SpannableString content;
         final ArrayList<Integer> pages=new ArrayList<>();
         Block(int f,Narrator n){
             List<String> lines=n.lines;
@@ -44,7 +44,9 @@ final class PageBook extends FrameLayout {
                 if(i>0&&n.verseStart(f+i))b.append('\n');
                 starts[i]=b.length();b.append(n.displayLine(f+i));if(i+1<count)b.append('\n');
             }
-            starts[count]=b.length();content=b.toString();
+            starts[count]=b.length();
+            content=new SpannableString(b.toString());
+            for(int i=0;i<count;i++)BibleLabels.apply(content,starts[i],n,f+i);
         }
         int local(int offset){
             int i=Arrays.binarySearch(starts,Math.max(0,offset));
@@ -106,7 +108,7 @@ final class PageBook extends FrameLayout {
         t.setPadding(margin,vertical,margin,vertical);
         t.setBackground(r.paper());
     }
-    StaticLayout layout(String s,int width){
+    StaticLayout layout(CharSequence s,int width){
         return StaticLayout.Builder.obtain(s,0,s.length(),text.getPaint(),width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false)
             .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
@@ -170,7 +172,7 @@ final class PageBook extends FrameLayout {
     }
     CharSequence pageText(Block b,int p,boolean highlight){
         int start=b.pages.get(p),end=b.end(p);
-        SpannableString s=new SpannableString(b.content.substring(start,end));
+        SpannableString s=new SpannableString(b.content.subSequence(start,end));
         if(highlight&&r.n.playing&&r.n.pos>=b.first&&r.n.pos<b.first+b.starts.length-1){
             int local=r.n.pos-b.first;
             r.highlight(s,b.starts[local]-start,r.n.lines.get(r.n.pos).length());

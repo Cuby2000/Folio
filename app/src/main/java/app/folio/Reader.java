@@ -662,6 +662,32 @@ public class Reader extends Activity {
         returnPosition.setVisibility(available&&(sidePanel||playerLevel>0)?View.VISIBLE:View.GONE);
         if(available) returnPosition.setText(tr("↶ Return to page ","↶ Volver a la página ","↶ Înapoi la pagina ","↶ Revenir à la page ")+pageNumber(history.get(0)));
     }
+    private boolean chapterJump;
+    void jumpChapter(Chapters.Entry entry){
+        chapterJump=true;
+        try{jump(entry.position);}finally{chapterJump=false;}
+        if(audio)return;
+        if(bookPages()){
+            if(!n.playing){
+                n.prefs.edit().putString("pageAnchor."+n.id,entry.position+":"+entry.character).apply();
+                pageBook.sync();
+            }
+            return;
+        }
+        String book=n.id;
+        scroll.post(()->{
+            if(n==null||!book.equals(n.id)||n.pos!=entry.position||manualReadingScroll)return;
+            int row=entry.position-page*PAGE;
+            if(row<0||row>=rows.size())return;
+            TextView text=rows.get(row);
+            if(text.getLayout()==null)return;
+            int character=Math.min(entry.character,text.length());
+            int y=outerRow(row).getTop()+text.getPaddingTop()+text.getLayout().getLineTop(
+                text.getLayout().getLineForOffset(character));
+            scroll.scrollTo(0,Math.max(0,y-dp(12)));
+        });
+    }
+
     void jump(int i){jump(i,0);}
     void jump(int i,long offset){
         if(n==null||n.loading||n.making||n.lines.isEmpty())return;
@@ -793,14 +819,14 @@ public class Reader extends Activity {
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0&&selected<n.lines.size()&&current!=null){
-                notes.shade(current,selected);current.setTextColor(night?0xfff6eddf:0xff222222);current.setText(n.displayLine(selected));
+                notes.shade(current,selected);current.setTextColor(night?0xfff6eddf:0xff222222);current.setText(styledPassage(selected));
             }
             int row=n.pos-page*PAGE;
             if(row<0||row>=rows.size()){shown=null;return;}
             selected=n.pos;current=rows.get(row);
             notes.shade(current,selected);
         }
-        SpannableString s=new SpannableString(n.displayLine(selected));
+        SpannableString s=styledPassage(selected);
         highlight(s,0,s.length());
         if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
         if((reopening||!manualReadingScroll&&changed&&n.pos==page*PAGE)&&!n.playing&&n.archive==null)restoreReadingPosition();
@@ -819,6 +845,7 @@ public class Reader extends Activity {
         });
     }
     void center(){
+        if(chapterJump)return;
         if(bookPages()){pageBook.sync();return;}
         scroll.post(()->{
             if(current==null || n==null || current.getLayout()==null || !tracking)return;
@@ -1311,8 +1338,14 @@ public class Reader extends Activity {
         for(int i=first;i<last;i++)insertReadingRow(i,false);
         scrollGeneration++;adjustingScroll=false;scroll.scrollTo(0,0);
     }
+    SpannableString styledPassage(int index){
+        SpannableString text=new SpannableString(n.displayLine(index));
+        BibleLabels.apply(text,0,n,index);
+        return text;
+    }
     void insertReadingRow(int index,boolean prepend){
-        TextView t=label(n.displayLine(index),n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
+        TextView t=label("",n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
+        t.setText(styledPassage(index));
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
         installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);if(n.verseStart(index))t.setPadding(dp(5),dp(14),dp(5),dp(5));t.setIncludeFontPadding(false);
         if(!n.chapters.isEmpty()&&n.chapters.get(0).bible&&Chapters.standaloneBibleHeading(n.lines.get(index))){

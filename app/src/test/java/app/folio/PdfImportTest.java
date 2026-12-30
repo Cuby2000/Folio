@@ -137,6 +137,29 @@ public class PdfImportTest {
         }finally{context.deleteFile("pdfpages-fixture");}
     }
 
+    @Test public void facingPagesShareOneRunningTitle(){
+        String[] joined=PdfPages.joinRunningTitle("Î n ț e l e p c i u n e a\nCAP XXI\nText.",
+            "lui Iisus a lui Sirah\nCAP XXIII\nAlt text.");
+        assertEquals(Chapters.SIRACH_TITLE+"\n\nCAP XXI\nText.",joined[0]);
+        assertEquals("CAP XXIII\nAlt text.",joined[1]);
+    }
+
+    @Test public void columnScanRecoversOnlySequentialMarginNumberRuns(){
+        List<PdfSelection.Word> words=new ArrayList<>();
+        for(int i=0;i<12;i++){
+            int y=120+30*i;
+            words.add(new PdfSelection.Word(new Rect(20,y,35,y+18),Integer.toString(i+3),i));
+            words.add(new PdfSelection.Word(new Rect(55,y,120,y+18),"Left",i));
+            words.add(new PdfSelection.Word(new Rect(150,y,250,y+18),"column",i));
+            words.add(new PdfSelection.Word(new Rect(520,y,580,y+18),"Right",i));
+            words.add(new PdfSelection.Word(new Rect(650,y,740,y+18),"column",i));
+        }
+        List<String> lines=PdfColumns.read(words,840,900);
+        assertEquals("3. Left column",lines.get(0));
+        assertEquals("14. Left column",lines.get(11));
+        assertEquals("Right column",lines.get(12));
+    }
+
     @Test public void columnScanKeepsReadingOrderAndLeavesMarginalNumbersOut(){
         List<PdfSelection.Word> words=new ArrayList<>();
         for(int y=120;y<=460;y+=30){

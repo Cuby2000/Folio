@@ -10,10 +10,14 @@ final class Chapters {
         final int position; final String title;
         final int level;
         final boolean bible;
+        final int character;
         Entry(int position,String title){this(position,title,3);}
         Entry(int position,String title,int level){this(position,title,level,false);}
         Entry(int position,String title,int level,boolean bible){
-            this.position=position;this.title=title;this.level=level;this.bible=bible;
+            this(position,title,level,bible,0);
+        }
+        Entry(int position,String title,int level,boolean bible,int character){
+            this.position=position;this.title=title;this.level=level;this.bible=bible;this.character=character;
         }
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
@@ -88,7 +92,7 @@ final class Chapters {
             for(String pair:("Genesis=Facerea;Exodus=Ieșirea;Leviticus=Leviticul;Numbers=Numerile;Deuteronomy=Deuteronomul;"+
                 "Joshua=Iosua;Judges=Judecătorii;Ruth=Rut;Kings=Împărățiilor;Chronicles=Paralipomena;"+
                 "Ezra=Esdra;Nehemiah=Neemia;Esther=Estera;Job=Iov;Psalms=Psalmii;James=Iacov;"+
-                "Matthew=Matei;Mark=Marcu;Luke=Luca;John=Ioan;Acts=Faptele Apostolilor;Revelation=Apocalipsa").split(";")){
+                "Sirach=Înțelepciunea lui Isus a lui Sirah;Matthew=Matei;Mark=Marcu;Luke=Luca;John=Ioan;Acts=Faptele Apostolilor;Revelation=Apocalipsa").split(";")){
                 String[] parts=pair.split("=");
                 ROMANIAN.put(parts[0],parts[1]);
             }
@@ -98,7 +102,7 @@ final class Chapters {
                 "Genesis|Geneza|Facerea|Geneză|Génesis|Genèse;Exodus|Exodul|Ieșirea|Éxodo|Exode;Leviticus|Leviticul|Levitic|Levítico|Lévitique;Numbers|Numerii|Numerile|Números|Nombres;Deuteronomy|Deuteronomul|A doua lege|Deuteronomio|Deutéronome;"+
                 "Joshua|Iosua|Isus Navi|Iisus Navi|Iosue|Josué;Judges|Judecători|Judecătorii|Jueces|Juges;Ruth|Rut;Samuel;Kings|Regi|Regii|Împărați|Împărații|Împărății|Împărățiilor|Reyes|Rois;Chronicles|Cronici|Cronicile|Paralipomena|Paralipomenon|Crónicas|Chroniques;"+
                 "Ezra|Ezdra|Esdra|Esdras;Nehemiah|Neemia|Nehemías|Néhémie;Esther|Estera|Ester;Tobit|Tovit|Tobia|Tobias;Judith|Iudita|Judit;Maccabees|Macabei|Macabeilor|Macabeos;Job|Iov;Psalms|Psalmi|Psalmii|Psaltirea|Salmos|Psaumes;"+
-                "Proverbs|Proverbe|Proverbele|Pilde|Pildele|Proverbios|Proverbes;Ecclesiastes|Eclesiastul|Ecclesiastul|Eclesiastés|Ecclésiaste;Song of Solomon|Cântarea Cântărilor|Cantares|Cantique des cantiques;Wisdom|Înțelepciunea lui Solomon;Sirach|Sirah|Isus Sirah|Ecclesiasticul;"+
+                "Proverbs|Proverbe|Proverbele|Pilde|Pildele|Proverbios|Proverbes;Ecclesiastes|Eclesiastul|Ecclesiastul|Eclesiastés|Ecclésiaste;Song of Solomon|Cântarea Cântărilor|Cantares|Cantique des cantiques;Wisdom|Înțelepciunea lui Solomon;Sirach|Sirah|Isus Sirah|Înțelepciunea Isus Sirah|Ecclesiasticul;"+
                 "Isaiah|Isaia|Isaías|Ésaïe;Jeremiah|Ieremia|Jeremías|Jérémie;Lamentations|Plângerile|Plângerile lui Ieremia|Lamentaciones;Baruch|Baruh;Ezekiel|Iezechiel|Ezechiel|Ezequiel;Daniel;Hosea|Osea|Oseas|Osée;Joel|Ioil;Amos;Obadiah|Avdie|Abdias;Jonah|Iona|Jonás|Jonas;Micah|Miheia|Mica|Miqueas;Nahum|Naum;Habakkuk|Avacum|Habacuc;Zephaniah|Sofonie|Sofonías|Sophonie;Haggai|Agheu|Hageo|Aggée;Zechariah|Zaharia|Zacarías|Zacharie;Malachi|Maleahi|Malaquías|Malachie;"+
                 "Matthew|Matei|Mateiu|Mateo|Matthieu;Mark|Marcu|Marcos|Marc;Luke|Luca|Lucas|Luc;John|Ioan|Ioann|Juan|Jean;Acts|Faptele Apostolilor|Faptele Sfinților Apostoli|Hechos|Hechos de los Apóstoles|Actes;Romans|Romani|Romanos|Romains;Corinthians|Corinteni|Corintheni|Corintieni|Corintios|Corinthiens;Galatians|Galateni|Gálatas|Galates;Ephesians|Efeseni|Efesios|Éphésiens;Philippians|Filipeni|Filipenses|Philippiens;Colossians|Coloseni|Colosenses|Colossiens;Thessalonians|Tesaloniceni|Thessaloniceni|Tesalonicenses|Thessaloniciens;Timothy|Timotei|Timoteo|Timothée;Titus|Tit|Tito|Tite;Philemon|Filimon|Filemon|Philémon;Hebrews|Evrei|Ebrei|Hebreos|Hébreux;James|Iacov|Santiago|Jacques;Peter|Petru|Pedro|Pierre;Jude|Iuda|Judas;Revelation|Apocalipsa|Apocalipsis|Apocalypse"
                 ).split(";")){
@@ -110,6 +114,7 @@ final class Chapters {
         private static final Pattern SPLIT_ROMAN=Pattern.compile("(?i:\\bcap(?:itolul)?[.]?[ \\t]+)([IVXLCDM]+(?:[ \\t]+[IVXLCDM]+)+)\\b");
         private static final Pattern CANONICAL_ROMAN=Pattern.compile("(?=[IVXLCDM])C?(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})");
         private static final Pattern INLINE_CAP=Pattern.compile("^(.{2,65}?) (?:cap|capitolul) (\\d{1,3}|[ivxlcdm]{1,9})(?: |$)");
+        private static final Pattern CAP_TOKEN=Pattern.compile("(?iu)\\bcap(?:itolul)?\\b");
         private static final Pattern REFERENCE=Pattern.compile("^(.{2,45}?)\\s+(\\d{1,3})\\s*[:.,]\\s*\\d{1,3}\\s+\\p{L}.*");
         private static final Pattern VERSE_ONLY=Pattern.compile("^(\\d{1,3}):\\d{1,3}\\s+\\p{L}.*");
         private static final Pattern ORDINAL=Pattern.compile("\\b(?:([123])|([iv]{1,3})|(?:cea )?(dintiiu|dentiiu|dintii|dentii|intai|intaia|intii|prima|doua|treia|patra|cincea))\\b");
@@ -118,11 +123,12 @@ final class Chapters {
         private boolean named, romanian;
         private String pendingTitle="";
         private int pendingPosition;
-        private int prose;
+        private int prose,lineCharacter;
 
         private static String name(String line){
             line=line.replaceFirst("^(?:i isus|i i sus) navi$", "iisus navi");
             if(line.matches("(?:[a-z] ){3,}[a-z]"))line=line.replace(" ","");
+            if(line.replace(" ","").equals("facerea"))return "Genesis";
             String title=line
                 .replaceAll("\\b(?:sfanta|sfintului|sfantului|sfintul|sfantul|sfintei|soborniceasca|apostolului|apostol|prorocului|proorocului|prorocul|profetului|lui|de la|catre|dupa|dupre|de|din|a|al|cea|cel|cartea|carte|evanghelia|evanghelie|epistola|scrisoarea|the|book|of|gospel|according to|saint|st|libro|livre|evangelio|segun|san|epitre|selon)\\b"," ")
                 .replaceAll(" +"," ").trim();
@@ -164,7 +170,9 @@ final class Chapters {
         private void chapter(String n,int position){
             if(active==null)return;
             int number=chapterNumber(n);
-            if(number>0&&number<=150)active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true));
+            int limit=active.key.equals("Genesis")?50:active.key.equals("Exodus")?40:150;
+            if(number>0&&number<=limit)
+                active.chapters.putIfAbsent(number,new Entry(position,Integer.toString(number),3,true,lineCharacter));
         }
         private static String joinRoman(String text){
             Matcher match=SPLIT_ROMAN.matcher(text);
@@ -174,7 +182,8 @@ final class Chapters {
             return text.substring(0,match.start(1))+joined+text.substring(match.end(1));
         }
 
-        void line(String line,int position){
+        void line(String line,int position,int character){
+            lineCharacter=character;
             String previousTitle=pendingTitle;
             pendingTitle="";
             if(line.length()>300){
@@ -214,6 +223,8 @@ final class Chapters {
                 if(key==null)key=NAMES.get(prefix.replace(" ",""));
                 if(key!=null){
                     start(key,prefix,position);
+                    Matcher cap=CAP_TOKEN.matcher(line);
+                    if(cap.find())lineCharacter+=cap.start();
                     chapter(inline.group(2),position);
                     prose++;
                     active.body=prose-active.begin;
@@ -227,7 +238,8 @@ final class Chapters {
             }
             if(line.length()<=110){
                 String key=name(normalized);
-                if(key!=null&&!normalized.startsWith("a lui ")){
+                if(key!=null&&!normalized.startsWith("a lui ")&&
+                    !key.matches("Kings|Samuel|Chronicles|Corinthians|Thessalonians|Timothy|Peter")){
                     start(key,line,position);
                     return;
                 }
@@ -255,7 +267,8 @@ final class Chapters {
             for(List<Section> options:sections.values()){
                 Section best=null;
                 for(Section section:options)
-                    if(!section.chapters.isEmpty()&&section.body>0&&(best==null||section.body>best.body))best=section;
+                    if(!section.chapters.isEmpty()&&section.body>0&&(best==null||
+                        section.score()>best.score()))best=section;
                 if(best!=null)books.add(best);
             }
             if(books.size()<2&&!(named&&books.size()==1))return Collections.emptyList();
@@ -270,9 +283,7 @@ final class Chapters {
             List<Entry> out=new ArrayList<>();
             for(Section book:books){
                 out.add(new Entry(book.position,displayName(book),2,true));
-                List<Entry> ordered=new ArrayList<>(book.chapters.values());
-                ordered.sort(Comparator.comparingInt(e->e.position));
-                out.addAll(ordered);
+                out.addAll(book.ordered());
             }
             return out;
         }
@@ -296,12 +307,50 @@ final class Chapters {
             final int position,begin;
             int body;
             final Map<Integer,Entry> chapters=new LinkedHashMap<>();
+            List<Entry> ordered(){
+                // Find the longest increasing sequence in source order. A bad
+                // OCR heading between two real chapters cannot send a link backward.
+                List<Entry> candidates=new ArrayList<>(chapters.values());
+                int[] length=new int[candidates.size()],previous=new int[candidates.size()];
+                int best=-1;
+                for(int i=0;i<candidates.size();i++){
+                    length[i]=1;previous[i]=-1;
+                    for(int j=0;j<i;j++)if(Integer.parseInt(candidates.get(j).title)<Integer.parseInt(candidates.get(i).title)
+                        &&length[j]+1>length[i]){
+                        length[i]=length[j]+1;previous[i]=j;
+                    }
+                    if(best<0||length[i]>length[best]||length[i]==length[best]&&
+                        Integer.parseInt(candidates.get(i).title)<Integer.parseInt(candidates.get(best).title))best=i;
+                }
+                List<Entry> order=new ArrayList<>();
+                for(int i=best;i>=0;i=previous[i])order.add(candidates.get(i));
+                Collections.reverse(order);
+                return order;
+            }
+            long score(){return ordered().size()*10_000L+(chapters.containsKey(1)?5000:0)+Math.min(4999,body);}
             Section(String key,String label,int position,int begin){
                 this.key=key;this.label=label;this.position=position;this.begin=begin;
             }
         }
     }
 
+    private static int characterAt(String passage,int remaining){
+        for(int i=0;i<passage.length();i++)if(passage.charAt(i)>' '&&remaining--<=0)return i;
+        return 0;
+    }
+    static int bibleChapterLabel(String text){
+        Matcher match=Bible.CHAPTER.matcher(norm(Bible.joinRoman(text)));
+        if(match.find())return Bible.chapterNumber(match.group(1));
+        match=Bible.INLINE_CAP.matcher(norm(Bible.joinRoman(text)));
+        return match.find()?Bible.chapterNumber(match.group(2)):0;
+    }
+    static boolean sirachFirstHalf(String text){
+        return norm(text).replace(" ","").equals("intelepciunea");
+    }
+    static boolean sirachSecondHalf(String text){
+        return norm(text).replace(" ","").matches("(?:lui)?i?isus(?:alui|lui)?sirah");
+    }
+    static final String SIRACH_TITLE="Înțelepciunea lui Isus a lui Sirah";
     static boolean bibleBookLabel(String text){
         return Bible.name(norm(text))!=null;
     }
@@ -311,7 +360,7 @@ final class Chapters {
         "(?iu)^(.{2,65}?)\\s+cap\\.?\\s+(?:[0-9]{1,3}|[ivxlcdm]{1,9})\\b[.:]?");
     static int bibleHeadingEnd(String text){
         if(text.isEmpty())return 0;
-        if(standaloneBibleHeading(text)||TESTAMENT.matcher(text).matches()||
+        if(standaloneBibleHeading(text)||sirachFirstHalf(text)||sirachSecondHalf(text)||TESTAMENT.matcher(text).matches()||
             norm(text).matches("^(?:(?:the )?holy |sfanta |la sainte )?(?:bible|biblia|biblie)(?: (?:de la bucuresti|din bucuresti))?(?: [0-9]{4})?$"))return text.length();
         String joined=Bible.joinRoman(text);
         Matcher heading=SPOKEN_HEADING.matcher(joined);
@@ -359,9 +408,10 @@ final class Chapters {
                     partEnd+=letters(passages.get(offset));
                 }
                 int index=offset;
+                int inPassage=letters(passages.get(index))-(partEnd-rowStart);
                 rowStart+=letters(line);
                 line=line.replace('\u00a0',' ').trim();
-                scriptureIndex.line(line,index);
+                scriptureIndex.line(line,index,characterAt(passages.get(index),inPassage));
                 Matcher verse=VERSE.matcher(line);
                 if(verse.matches()&&(verse.group(1)==null||SCRIPTURE.matcher(verse.group(1)).matches())){
                     if(verse.group(1)!=null||bible||hasVerses){

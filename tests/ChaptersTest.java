@@ -82,6 +82,13 @@ public final class ChaptersTest {
         List<Chapters.Entry> repaired=Chapters.scan(romanOcr,Passages.split(romanOcr));
         check(repaired.size()==6&&repaired.get(2).title.equals("44")&&repaired.get(2).position==3,
             "spaced Roman heading keeps the complete number and position");
+        String anchors="Biblia\n\nFa c erea\n\nCAP I\n\nTextul începe și continuă\nCAP II\nÎnceputul capitolului.\n\nCAP XLIX\n\nCitire înainte.\n\nCAP III\n\nAlt capitol din carte.\n\nIeșirea\n\nCAP I\n\nCartea începe.";
+        List<String> anchorLines=Passages.split(anchors);
+        List<Chapters.Entry> anchorsIndex=Chapters.scan(anchors,anchorLines);
+        Chapters.Entry chapterTwo=anchorsIndex.get(2);
+        check(chapterTwo.title.equals("2")&&chapterTwo.character>0&&anchorLines.get(chapterTwo.position).substring(chapterTwo.character).startsWith("CAP II"),
+            "chapter jump anchors the heading inside a passage");
+        check(anchorsIndex.get(3).title.equals("3"),"out-of-sequence OCR chapter excluded");
         System.out.println("Chapter navigation tests passed");
     }
 }

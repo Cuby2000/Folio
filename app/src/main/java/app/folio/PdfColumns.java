@@ -40,18 +40,26 @@ final class PdfColumns {
         }
         if(Math.min(leftEdges.size(),rightEdges.size())<20)return Collections.emptyList();
         int leftMargin=percentile(leftEdges,.10),rightMargin=percentile(rightEdges,.90);
+        List<PdfSelection.Word> leftNumbers=new ArrayList<>(),rightNumbers=new ArrayList<>();
         for(PdfSelection.Word word:words){
             Rect b=word.box;
             if(digits(word)&&(b.right<leftMargin+font/3||b.left>rightMargin-font/3||
-                Math.abs(b.centerX()-gutter)<font||b.centerY()<height*.07||b.centerY()>height*.95))continue;
+                Math.abs(b.centerX()-gutter)<font||b.centerY()<height*.07||b.centerY()>height*.95)){
+                if(b.centerY()>=height*.085&&b.centerY()<=height*.95&&word.text.length()<=3){
+                    if(b.right<leftMargin+font/3)leftNumbers.add(word);
+                    else if(b.left>rightMargin-font/3)rightNumbers.add(word);
+                }
+                continue;
+            }
             if(b.centerY()<height*.085&&Math.abs(b.centerX()-gutter)<width*.18)head.add(word);
             else if(b.centerX()<gutter)left.add(word);
             else right.add(word);
         }
-        List<String> leftLines=lines(left,font),rightLines=lines(right,font);
+        List<String> leftLines=lines(left,font,verseRun(leftNumbers));
+        List<String> rightLines=lines(right,font,verseRun(rightNumbers));
         if(Math.min(leftLines.size(),rightLines.size())<5)return Collections.emptyList();
         List<String> result=new ArrayList<>();
-        result.addAll(lines(head,font));
+        result.addAll(lines(head,font,Collections.emptyList()));
         result.addAll(leftLines);
         result.addAll(rightLines);
         return result;
@@ -62,9 +70,22 @@ final class PdfColumns {
         Collections.sort(values);
         return values.get((int)((values.size()-1)*p));
     }
-    private static List<String> lines(List<PdfSelection.Word> words,int font){
+    private static List<PdfSelection.Word> verseRun(List<PdfSelection.Word> margin){
+        margin.sort(Comparator.comparingInt(word->word.box.centerY()));
+        List<PdfSelection.Word> out=new ArrayList<>();
+        for(int i=0;i<margin.size();){
+            int j=i+1;
+            while(j<margin.size()&&Integer.parseInt(margin.get(j).text)==Integer.parseInt(margin.get(j-1).text)+1)j++;
+            if(j-i>=3&&Integer.parseInt(margin.get(j-1).text)<=176)out.addAll(margin.subList(i,j));
+            i=j;
+        }
+        return out;
+    }
+
+    private static List<String> lines(List<PdfSelection.Word> words,int font,List<PdfSelection.Word> margin){
         words.sort(Comparator.comparingInt(w->w.box.centerY()));
         List<String> result=new ArrayList<>();
+        int marker=0;
         for(int start=0;start<words.size();){
             int end=start+1;
             int y=words.get(start).box.centerY();
@@ -75,7 +96,12 @@ final class PdfColumns {
             for(PdfSelection.Word word:row)text.add(word.text);
             String line=text.toString();
             java.util.regex.Matcher heading=HEADING.matcher(line);
+            while(marker<margin.size()&&margin.get(marker).box.centerY()<y-font*.55)marker++;
             if(heading.matches())line="\nCAP "+heading.group(1).replaceAll("[\\s.]","")+"\n";
+            else if(marker<margin.size()&&Math.abs(margin.get(marker).box.centerY()-y)<=font*.55){
+                // Mark known marginal numbers separately from prose quantities.
+                line=margin.get(marker++).text+". "+line;
+            }
             result.add(line);
             start=end;
         }

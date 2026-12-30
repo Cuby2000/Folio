@@ -22,6 +22,9 @@ final class PdfPages extends PDFTextStripper {
     private boolean image;
     private boolean columns;
     private PdfPageMap.Builder mapping;
+    private int previousPage;
+    private String previousText;
+    private boolean previousColumns;
 
     private PdfPages(String name,Documents.Progress progress,Scanner scanner) throws IOException {
         this.name=name;
@@ -43,6 +46,7 @@ final class PdfPages extends PDFTextStripper {
         if(mapping!=null)mapping.reset(doc.getNumberOfPages());
         pages.columns=columns;
         pages.writeText(doc,pages.pageText);
+        pages.flushPage();
         return Documents.normalizePdf(pages.result.toString());
     }
 
@@ -68,19 +72,51 @@ final class PdfPages extends PDFTextStripper {
             // Preserve the unsorted fallback for PDFs with broken font/layout data.
             text=Documents.pdfPage(document,number,false);
         }
+        boolean recoveredColumns=false;
         if(image||columns&&scanner!=null){
             progress.update(name,1,Reader.tr("Reading text in images","Leyendo texto en imágenes",
                 "Se citește textul din imagini","Lecture du texte des images")+" · "+number+" / "+count,number-1,count);
             List<String> recognized=columns&&scanner instanceof PdfOcr?
                 ((PdfOcr)scanner).lines(number-1,text.trim().isEmpty()):scanner.lines(number-1);
             if(columns){
-                if(!recognized.isEmpty())text=String.join("\n",recognized);
+                if(!recognized.isEmpty()){
+                    text=String.join("\n",recognized);
+                    recoveredColumns=true;
+                }
             }else text=merge(text,recognized);
         }
-        Documents.appendPdfPage(result,text);
-        if(mapping!=null)mapping.add(number,text);
+        if(columns){
+            if(previousColumns&&recoveredColumns&&previousPage+1==number){
+                String[] pair=joinRunningTitle(previousText,text);
+                previousText=pair[0];
+                text=pair[1];
+            }
+            flushPage();
+            previousPage=number;previousText=text;previousColumns=recoveredColumns;
+        }else append(number,text);
         if(image||number==1||number==count||number%3==0)
             progress.update(name,1,"Extracting page "+number+" / "+count,number,count);
+    }
+
+    private void append(int page,String text) throws IOException {
+        Documents.appendPdfPage(result,text);
+        if(mapping!=null)mapping.add(page,text);
+    }
+    private void flushPage() throws IOException {
+        if(previousText==null)return;
+        append(previousPage,previousText);
+        previousText=null;
+    }
+    static String[] joinRunningTitle(String left,String right){
+        int leftEnd=left.indexOf('\n'),rightEnd=right.indexOf('\n');
+        if(leftEnd<=0||rightEnd<=0)return new String[]{left,right};
+        String first=left.substring(0,leftEnd).trim(),second=right.substring(0,rightEnd).trim();
+        String title=first+" "+second;
+        boolean sirach=Chapters.sirachFirstHalf(first)&&Chapters.sirachSecondHalf(second);
+        boolean splitTitle=first.length()+second.length()<90&&title.matches("[\\p{L}\\p{M} ]+")&&
+            !Chapters.bibleBookLabel(first)&&!Chapters.bibleBookLabel(second)&&Chapters.bibleBookLabel(title);
+        if(!sirach&&!splitTitle)return new String[]{left,right};
+        return new String[]{(sirach?Chapters.SIRACH_TITLE:title)+"\n"+left.substring(leftEnd),right.substring(rightEnd+1)};
     }
 
     private static final Pattern SEPARATORS=Pattern.compile("[^\\p{L}\\p{N}]+");

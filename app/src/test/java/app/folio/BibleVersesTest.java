@@ -15,6 +15,8 @@ public class BibleVersesTest {
         assertEquals("",speech.get(0));
         assertEquals("",speech.get(1));
         assertEquals("",speech.get(2));
+        assertEquals(-1,verse.labels(2).get(0).number);
+        assertEquals(1,verse.labels(3).get(0).number);
         assertTrue(verse.starts(3));
         assertEquals("1 La început erau 40 de stele.\n2 Următoarea frază.\n3 Altă frază.",verse.display(3,source.get(3)));
         assertEquals("La început erau 40 de stele. Următoarea frază. Altă frază.",speech.get(3));

@@ -137,7 +137,7 @@ final class ChapterBrowser extends FolioScreen {
         if(r.n==null||!book.equals(r.n.id)||r.n.loading||r.n.making)return;
         int at=entries.get(i).position;
         if(at<0||at>=r.n.lines.size())return;
-        dismiss();r.jump(at);if(!r.audio&&!r.bookPages())r.restoreReadingPosition();
+        dismiss();r.jumpChapter(entries.get(i));
     }
 
     private final class Rows extends BaseAdapter {

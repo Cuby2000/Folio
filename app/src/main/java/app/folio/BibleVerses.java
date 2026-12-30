@@ -5,14 +5,20 @@ import java.util.regex.*;
 
 /** Verse layout and speech text over the original sentence indices. */
 final class BibleVerses {
-    static final BibleVerses EMPTY=new BibleVerses(Collections.emptyList(),Collections.emptyList(),new BitSet());
+    static final BibleVerses EMPTY=new BibleVerses(Collections.emptyList(),Collections.emptyList(),new BitSet(),Collections.emptyMap());
     private static final Pattern REFERENCE=Pattern.compile("^(?:(.{1,45}?)\\s+)??(\\d{1,3}):([0-9]{1,3})(?:\\s+|$)");
     private static final Pattern NUMBER=Pattern.compile("(?<!\\S)([0-9]{1,3})(?:[.)])?(?=\\s+\\p{L}|$)");
     private final List<String> display,speech;
     private final BitSet starts;
+    private final Map<Integer,List<Label>> labels;
+    static final class Label {
+        final int from,to,number;
+        Label(int from,int to,int number){this.from=from;this.to=to;this.number=number;}
+    }
+    List<Label> labels(int sentence){return labels.getOrDefault(sentence,Collections.emptyList());}
 
-    private BibleVerses(List<String> display,List<String> speech,BitSet starts){
-        this.display=display;this.speech=speech;this.starts=starts;
+    private BibleVerses(List<String> display,List<String> speech,BitSet starts,Map<Integer,List<Label>> labels){
+        this.display=display;this.speech=speech;this.starts=starts;this.labels=labels;
     }
     boolean active(){return !display.isEmpty();}
     String display(int i,String original){return active()?display.get(i):original;}
@@ -38,7 +44,7 @@ final class BibleVerses {
             String line=row.trim();
             int heading=Chapters.bibleHeadingEnd(line);
             if(heading>0){
-                marks.add(new Marker(offset,offset+compact(line,heading),0,chapter,true,true));
+                marks.add(new Marker(offset,offset+compact(line,heading),-Chapters.bibleChapterLabel(line.substring(0,heading)),chapter,true,true));
                 chapter++;
             }
             String body=line.substring(heading);
@@ -81,6 +87,7 @@ final class BibleVerses {
 
         List<String> shown=new ArrayList<>(passages),spoken=new ArrayList<>(passages);
         BitSet starts=new BitSet();
+        Map<Integer,List<Label>> labels=new HashMap<>();
         int start=0,pending=0;
         for(int i=0;i<passages.size();i++){
             String original=passages.get(i);
@@ -93,11 +100,18 @@ final class BibleVerses {
                     int to=charAt(original,Math.min(end,mark.end)-start);
                     if(voice==null)voice=new StringBuilder(original);
                     for(int k=from;k<to;k++)voice.setCharAt(k,' ');
-                    if(mark.number>0&&mark.at>=start){
+                    if(mark.number!=0&&mark.at>=start){
+                        int endOfLabel=to;
+                        while(endOfLabel>from&&original.charAt(endOfLabel-1)==' ')endOfLabel--;
+                        if(endOfLabel>from)labels.computeIfAbsent(i,k->new ArrayList<>()).add(new Label(from,endOfLabel,mark.number));
                         if(from==0)starts.set(i);
                         else if(original.charAt(from-1)==' '){
                             if(view==null)view=new StringBuilder(original);
                             view.setCharAt(from-1,'\n');
+                        }
+                        if(mark.number<0&&endOfLabel<original.length()&&original.charAt(endOfLabel)==' '){
+                            if(view==null)view=new StringBuilder(original);
+                            view.setCharAt(endOfLabel,'\n');
                         }
                     }
                 }
@@ -108,7 +122,7 @@ final class BibleVerses {
             if(voice!=null)spoken.set(i,voice.toString().replaceAll(" +"," ").trim());
             start=end;
         }
-        return new BibleVerses(Collections.unmodifiableList(shown),Collections.unmodifiableList(spoken),starts);
+        return new BibleVerses(Collections.unmodifiableList(shown),Collections.unmodifiableList(spoken),starts,labels);
     }
 
     private static int next(List<Marker> marks,int i){
