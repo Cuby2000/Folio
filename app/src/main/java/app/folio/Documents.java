@@ -24,7 +24,7 @@ import java.util.zip.*;
 import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
-    static final int MAX=4000000;
+    static final int MAX=4_000_000, PDF_MAX=16_000_000;
     static final long MAX_OTHER_BYTES=100L<<20;
     private static final long RESERVE=32_000_000L;
 
@@ -85,6 +85,10 @@ final class Documents {
             return s.replace("\uFEFF","");
         }
     }
+    static void clearReadCache(Context c,String id){
+        BookReadCache.clear(c,id);
+        c.getSharedPreferences("state",0).edit().remove("pdfCoverage."+id).apply();
+    }
     static String error(String reason){
         if("Document too large".equals(reason))return Ui.s(R.string.ui_document_too_large);
         if("Unsupported binary document".equals(reason))return Ui.s(R.string.ui_unsupported_binary_document);
@@ -97,9 +101,12 @@ final class Documents {
         return detail.length()>240?detail.substring(0,240)+"…":detail;
     }
     static String save(Context c,String title,String text) throws IOException {
+        return save(c,title,text,MAX);
+    }
+    private static String save(Context c,String title,String text,int limit) throws IOException {
         text=text.trim();
         if(text.isEmpty()) throw new IOException(Ui.s(R.string.ui_no_readable_text_scanned_pages_need));
-        if(text.length()>MAX) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
+        if(text.length()>limit) throw new IOException(Ui.s(R.string.ui_please_split_this_into_smaller_docum));
         String id=UUID.randomUUID().toString();
         File target=new File(c.getFilesDir(),id);
         try{
@@ -149,6 +156,7 @@ final class Documents {
                         "Limita de lectură a fost atinsă. Deschide PDF original din Instrumente pentru restul paginilor.",
                         "Limite de lecture atteinte. Ouvrez PDF original dans Outils pour les pages suivantes.");
                     s=large.prefix+"\n\n"+note;
+                    pages.finishPartial(note);
                     Ui.notifyUser(note);
                 }
             } else if(ext.endsWith(".docx")||ext.endsWith(".odt")||ext.endsWith(".epub")){
@@ -175,7 +183,7 @@ final class Documents {
                 if(ext.matches(".*\\.html?")||"text/html".equals(mime)) s=html(s,headings);
             }
             progress.update(name,2,"Saving text to your library…",0,0);
-            String id=save(c,name.replaceFirst("\\.[^.]+$",""),s);
+            String id=save(c,name.replaceFirst("\\.[^.]+$",""),s,isPdf?PDF_MAX:MAX);
             if(!headings.isEmpty()){
                 try(DataOutputStream data=new DataOutputStream(c.openFileOutput("outline-"+id,0))){
                     for(Map.Entry<String,Integer> e:headings.entrySet()){
@@ -205,12 +213,14 @@ final class Documents {
         String text;
         try{text=pdf(c,original,name,progress,headings,true,pages);}
         catch(PdfLimitException large){
-            text=large.prefix+"\n\n"+Reader.tr("Open Original PDF for the remaining pages.",
+            String note=Reader.tr("Open Original PDF for the remaining pages.",
                 "Abre PDF original para ver el resto.","Deschide PDF original pentru paginile rămase.",
                 "Ouvrez le PDF original pour les pages suivantes.");
+            text=large.prefix+"\n\n"+note;
+            pages.finishPartial(note);
         }
         progress.update(name,2,"Saving repaired copy…",0,0);
-        String id=save(c,name,text);
+        String id=save(c,name,text,PDF_MAX);
         File saved=new File(c.getFilesDir(),"original-"+id+".pdf");
         try{
             // Both entries refer to the same immutable PDF on disk. Deleting
@@ -348,14 +358,14 @@ final class Documents {
         final String prefix;
         PdfLimitException(StringBuilder text){
             super(Ui.s(R.string.ui_please_split_this_pdf_into_smaller_f));
-            int end=Math.min(text.length(),MAX-512);
+            int end=text.length();
             if(end>0&&Character.isHighSurrogate(text.charAt(end-1)))end--;
             prefix=normalizePdf(text.substring(0,end));
         }
     }
     static void appendPdfPage(StringBuilder result,String page) throws IOException {
         if(page==null || page.trim().isEmpty())return;
-        if((long)result.length()+page.length()+2>MAX)throw new PdfLimitException(result);
+        if((long)result.length()+page.length()+2>PDF_MAX-512)throw new PdfLimitException(result);
         result.append(page).append("\n\n");
     }
     static String normalizePdf(String text){
@@ -379,7 +389,7 @@ final class Documents {
                         for(PdfPageTextContent block:page.getTextContents()){
                             String value=block.getText();
                             if(value==null || value.isEmpty())continue;
-                            if((long)result.length()+text.length()+value.length()+3>MAX)throw new PdfLimitException(result);
+                            if((long)result.length()+text.length()+value.length()+3>PDF_MAX-512)throw new PdfLimitException(result);
                             if(text.length()>0)text.append('\n');
                             text.append(value);
                         }

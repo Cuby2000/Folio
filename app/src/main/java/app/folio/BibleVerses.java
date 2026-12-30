@@ -1,6 +1,7 @@
 package app.folio;
 
 import java.util.*;
+import java.io.*;
 import java.util.regex.*;
 
 /** Verse layout and speech text over the original sentence indices. */
@@ -25,6 +26,46 @@ final class BibleVerses {
     List<String> speech(List<String> original){return active()?speech:original;}
     boolean starts(int i){return starts.get(i);}
     boolean changed(int i,String original){return active()&&!original.equals(speech.get(i));}
+
+    void write(DataOutputStream out,List<String> original) throws IOException {
+        out.writeBoolean(active());
+        if(!active())return;
+        for(int i=0;i<display.size();i++){
+            String plain=original.get(i);
+            int flags=(plain.equals(display.get(i))?0:1)|(plain.equals(speech.get(i))?0:2)|(starts(i)?4:0);
+            out.writeByte(flags);
+            if((flags&1)!=0)out.writeUTF(display.get(i));
+            if((flags&2)!=0)out.writeUTF(speech.get(i));
+            List<Label> list=labels(i);
+            out.writeInt(list.size());
+            for(Label label:list){
+                out.writeInt(label.from);out.writeInt(label.to);out.writeInt(label.number);
+            }
+        }
+    }
+
+    static BibleVerses read(DataInputStream in,List<String> lines) throws IOException {
+        if(!in.readBoolean())return EMPTY;
+        List<String> display=new ArrayList<>(lines.size()),speech=new ArrayList<>(lines.size());
+        BitSet starts=new BitSet();
+        Map<Integer,List<Label>> marks=new HashMap<>();
+        for(int i=0;i<lines.size();i++){
+            String plain=lines.get(i);
+            int flags=in.readUnsignedByte();
+            if(flags>7)throw new IOException("Invalid verse flags");
+            String shown=(flags&1)!=0?in.readUTF():plain;
+            if(shown.length()!=plain.length())throw new IOException("Invalid verse text");
+            display.add(shown);speech.add((flags&2)!=0?in.readUTF():plain);
+            if((flags&4)!=0)starts.set(i);
+            int count=BookReadCache.count(in,shown.length());
+            for(int j=0;j<count;j++){
+                int from=in.readInt(),to=in.readInt(),number=in.readInt();
+                if(from<0||to<=from||to>shown.length()||number==0)throw new IOException("Invalid verse span");
+                marks.computeIfAbsent(i,k->new ArrayList<>()).add(new Label(from,to,number));
+            }
+        }
+        return new BibleVerses(display,speech,starts,marks);
+    }
 
     private static final class Marker {
         final int at,end,number,chapter;

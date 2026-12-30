@@ -137,7 +137,7 @@ public class Reader extends Activity {
     String chapterName(){
         for(int i=n.chapters.size()-1;i>=0;i--){
             Chapters.Entry e=n.chapters.get(i);
-            if(e.position<=n.pos){
+            if(e.position>=0&&e.position<=n.pos){
                 if(e.bible&&e.level==3){
                     for(int parent=i-1;parent>=0;parent--){
                         Chapters.Entry book=n.chapters.get(parent);
@@ -154,7 +154,7 @@ public class Reader extends Activity {
         int target=0;
         for(Chapters.Entry e:n.chapters){
             if(dir>0&&e.position>n.pos){jump(e.position);return;}
-            if(e.position<n.pos)target=e.position;
+            if(e.position>=0&&e.position<n.pos)target=Math.max(target,e.position);
         }
         if(dir<0)jump(target);else Ui.notifyUser("Last chapter");
     }
@@ -1187,7 +1187,7 @@ public class Reader extends Activity {
         new FolioSheet.Builder(this).setTitle(Ui.t("Recently removed books")).setItems(labels,(d,i)->{
             String key=keys.get(i);new FolioSheet.Builder(this).setTitle(labels[i]).setItems(new String[]{"Restore","Delete permanently"},(a,k)->{
                 if(k==0){if(new File(getFilesDir(),key).isFile()&&n.books.edit().putString(key,labels[i]).commit()){trash.edit().remove(key).apply();Ui.notifyUser("Book restored");}else Ui.notifyUser("Book file unavailable");}
-                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");deleteFile("outline-"+key);deleteFile("pdfpages-"+key);trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+                else new FolioSheet.Builder(this).setTitle(Ui.t("Permanently delete this book?")).setMessage(Ui.t("The local text will be removed. Notes are kept.")).setPositiveButton(Ui.t("Delete"),(x,y)->{if(deleteFile(key)||!new File(getFilesDir(),key).exists()){deleteFile("original-"+key+".pdf");deleteFile("outline-"+key);deleteFile("pdfpages-"+key);Documents.clearReadCache(this,key);trash.edit().remove(key).apply();Ui.notifyUser("Book deleted");}}).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
             }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
         }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
@@ -1255,6 +1255,22 @@ public class Reader extends Activity {
             .setPositiveButton(tr("Rescan","Reescanear","Rescanează","Renumériser"),(d,i)->
                 importBook(title,p->Documents.rescan(getApplicationContext(),source,title,p)))
             .setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+
+    void openPdfDestination(Chapters.Entry entry){
+        String source=n.archive==null?n.id:n.archive.book;
+        if(OriginalPdf.available(this,source))new OriginalPdf(this,source,entry.pdfPage,entry.pdfTop).show();
+    }
+
+    String pdfCoverage(){
+        if(n==null||n.archive!=null)return null;
+        String[] values=n.prefs.getString("pdfCoverage."+n.id,"").split(":");
+        if(values.length!=4)return null;
+        if(Boolean.parseBoolean(values[3]))return tr("Text extraction stopped at page ","La extracción terminó en la página ",
+            "Extragerea s-a oprit la pagina ","L’extraction s’est arrêtée à la page ")+values[0]+Ui.s(R.string.ui_of)+values[1];
+        if(!values[1].equals(values[2]))return tr("Pages with readable text ","Páginas con texto legible ",
+            "Pagini cu text lizibil ","Pages avec du texte lisible ")+values[2]+"/"+values[1];
+        return null;
     }
 
     void originalPdf(){if(n==null||n.loading)return;String id=n.archive==null?n.id:n.archive.book;if(!OriginalPdf.available(this,id)){Ui.notifyUser("Original PDF unavailable. Import the PDF again to keep its original pages.");return;}new OriginalPdf(this,id).show();}

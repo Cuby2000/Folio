@@ -12,6 +12,13 @@ final class PdfPageMap {
 
     private PdfPageMap(int total,int[] starts){this.total=total;this.starts=starts;}
 
+    int first(int page){
+        if(page<1||page>total||starts[page-1]==Integer.MAX_VALUE)return -1;
+        if(page<total&&starts[page-1]==starts[page])return -1;
+        return starts[page-1];
+    }
+    int after(int page,int count){return page>=total?count:Math.min(count,starts[page]);}
+
     int at(int sentence){
         int low=0,high=starts.length;
         while(low<high){
@@ -24,19 +31,26 @@ final class PdfPageMap {
 
     static final class Builder {
         int[] starts;
-        int next;
+        int next,processed,readable;
+        boolean partial;
         void reset(int total){
             starts=total>0&&total<=250_000?new int[total]:null;
             if(starts!=null)Arrays.fill(starts,-1);
-            next=0;
+            next=processed=readable=0;partial=false;
         }
         void add(int page,String text){
+            processed=Math.max(processed,page);
             if(starts==null||text==null||text.trim().isEmpty())return;
             starts[page-1]=next;
+            readable++;
             next+=Passages.split(Documents.normalizePdf(text)).size();
         }
+        void finishPartial(String note){partial=true;next+=Passages.split(note).size();}
         void save(Context c,String id){
-            if(starts==null||next==0)return;
+            if(starts==null)return;
+            c.getSharedPreferences("state",0).edit().putString("pdfCoverage."+id,
+                processed+":"+starts.length+":"+readable+":"+partial).apply();
+            if(next==0)return;
             // Empty pages share the next readable page's start. Upper-bound lookup
             // therefore advances past blank pages only when their successor starts.
             int following=-1;

@@ -44,7 +44,7 @@ final class ChapterBrowser extends FolioScreen {
             String normalized=Chapters.norm(paths[i]);
             keywords[i]=normalized+"|"+normalized.replaceAll(" (chapter|chapitre|capitulo|capitolul) "," ");
             if(bible&&e.level==3)keywords[i]+="|"+Chapters.norm(chapterLabel(e.title));
-            if(e.position<=r.n.pos)current=i;
+            if(e.position>=0&&e.position<=r.n.pos&&(current<0||e.position>=entries.get(current).position))current=i;
         }
         for(int i=current;i>=0;i=parent[i])expanded.set(i);
     }
@@ -136,6 +136,10 @@ final class ChapterBrowser extends FolioScreen {
     private void go(int i){
         if(r.n==null||!book.equals(r.n.id)||r.n.loading||r.n.making)return;
         int at=entries.get(i).position;
+        if(at<0&&entries.get(i).pdfPage>=0){
+            Chapters.Entry entry=entries.get(i);
+            dismiss();r.openPdfDestination(entry);return;
+        }
         if(at<0||at>=r.n.lines.size())return;
         dismiss();r.jumpChapter(entries.get(i));
     }

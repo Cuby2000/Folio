@@ -35,7 +35,13 @@ final class OriginalPdf extends FolioScreen {
     List<PdfSelection.Word> cached;
     boolean selecting;
     volatile boolean closed;
-    OriginalPdf(Reader r,String id){super(r);this.r=r;this.id=id;file=new File(r.getFilesDir(),"original-"+id+".pdf");}
+    private final int initialPage;
+    private final float initialTop;
+    OriginalPdf(Reader r,String id){this(r,id,-1,0);}
+    OriginalPdf(Reader r,String id,int page,float top){
+        super(r);this.r=r;this.id=id;initialPage=page;initialTop=top;
+        file=new File(r.getFilesDir(),"original-"+id+".pdf");
+    }
     static boolean available(Reader r,String id){return id!=null&&new File(r.getFilesDir(),"original-"+id+".pdf").isFile();}
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);LinearLayout root=r.box(true);root.setBackgroundColor(PAPER);r.pad(root,12,10);
@@ -68,7 +74,7 @@ final class OriginalPdf extends FolioScreen {
         next.setContentDescription(tr("Next page","Página siguiente","Pagina următoare","Page suivante"));
         for(LinearLayout bar:new LinearLayout[]{actions,selectBar})
             for(int i=0;i<bar.getChildCount();i++)bar.getChildAt(i).setMinimumHeight(r.dp(48));
-        setContentView(root);open(Ui.prefs().getInt("pdfPage."+id,0));
+        setContentView(root);open(initialPage>=0?initialPage:Ui.prefs().getInt("pdfPage."+id,0));
     }
     String selectLabel(){return tr("Select text","Seleccionar texto","Selectează text","Sélectionner le texte");}
     String pageLabel(){return tr("Page","Página","Pagina","Page")+" "+(page+1)+" / "+count;}
@@ -165,6 +171,9 @@ final class OriginalPdf extends FolioScreen {
                     current=bitmap;cached=null;select.setEnabled(true);
                     ink.reset();if(pageFrame.getChildCount()>1)pageFrame.removeViewAt(1);
                     image.setImageBitmap(bitmap);scroll.scrollTo(0,0);
+                    if(!hadPage&&p==initialPage&&initialTop>0)scroll.post(()->{
+                        if(!closed&&ticket==revision)scroll.scrollTo(0,Math.round(initialTop*image.getHeight()));
+                    });
                     pageFrame.addView(ink.layer(InkStore.key(id,"pdf",p,"")),new FrameLayout.LayoutParams(-1,-1));ink.mode.setEnabled(true);counter.setText(pageLabel());prev.setEnabled(p>0);next.setEnabled(p<total-1);Ui.prefs().edit().putInt("pdfPage."+id,p).apply();});
             }catch(Exception e){r.runOnUiThread(()->{if(!closed&&ticket==revision){counter.setText("Could not display this PDF.");select.setEnabled(current!=null);ink.mode.setEnabled(current!=null);returnPage.setEnabled(true);prev.setEnabled(page>0);next.setEnabled(page<count-1);}});}
         });

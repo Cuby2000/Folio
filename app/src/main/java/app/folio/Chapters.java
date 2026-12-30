@@ -10,14 +10,19 @@ final class Chapters {
         final int position; final String title;
         final int level;
         final boolean bible;
-        final int character;
+        final int character,pdfPage;
+        final float pdfTop;
         Entry(int position,String title){this(position,title,3);}
         Entry(int position,String title,int level){this(position,title,level,false);}
         Entry(int position,String title,int level,boolean bible){
             this(position,title,level,bible,0);
         }
         Entry(int position,String title,int level,boolean bible,int character){
+            this(position,title,level,bible,character,-1,0);
+        }
+        Entry(int position,String title,int level,boolean bible,int character,int pdfPage,float pdfTop){
             this.position=position;this.title=title;this.level=level;this.bible=bible;this.character=character;
+            this.pdfPage=pdfPage;this.pdfTop=pdfTop;
         }
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
@@ -130,7 +135,7 @@ final class Chapters {
             if(line.matches("(?:[a-z] ){3,}[a-z]"))line=line.replace(" ","");
             if(line.replace(" ","").equals("facerea"))return "Genesis";
             String title=line
-                .replaceAll("\\b(?:sfanta|sfintului|sfantului|sfintul|sfantul|sfintei|soborniceasca|apostolului|apostol|prorocului|proorocului|prorocul|profetului|lui|de la|catre|dupa|dupre|de|din|a|al|cea|cel|cartea|carte|evanghelia|evanghelie|epistola|scrisoarea|the|book|of|gospel|according to|saint|st|libro|livre|evangelio|segun|san|epitre|selon)\\b"," ")
+                .replaceAll("\\b(?:sfanta|sfintului|sfantului|sfintul|sfantul|sfintei|soborniceasca|apostolului|apostol|prorocului|proorocului|prorocul|profetului|lui|de la|catre|dupa|dupre|de|din|a|al|cea|cel|cartea|carte|evanghelia|evangheliia|evanghelie|epistola|scrisoarea|the|book|of|gospel|according to|saint|st|libro|livre|evangelio|segun|san|epitre|selon)\\b"," ")
                 .replaceAll(" +"," ").trim();
             Matcher ordinal=ORDINAL.matcher(title);
             int number=0;
@@ -281,9 +286,28 @@ final class Chapters {
             }
             if(opening>0&&books.size()-opening>=3)books=books.subList(opening,books.size());
             List<Entry> out=new ArrayList<>();
-            for(Section book:books){
-                out.add(new Entry(book.position,displayName(book),2,true));
-                out.addAll(book.ordered());
+            for(int i=0;i<books.size();i++){
+                Section book=books.get(i);
+                int lower=i==0?-1:books.get(i-1).position;
+                int upper=i+1<books.size()?books.get(i+1).position:Integer.MAX_VALUE;
+                List<Entry> verified=new ArrayList<>(book.ordered());
+                int start=book.position;
+                for(Section run:sections.get(book.key)){
+                    if(run==book||run.position<=lower||run.position>=upper||run.body==0)continue;
+                    List<Entry> continuation=run.ordered();
+                    if(continuation.isEmpty())continue;
+                    if(run.position<start&&continuation.size()>=2&&
+                        Integer.parseInt(continuation.get(continuation.size()-1).title)<Integer.parseInt(verified.get(0).title)){
+                        verified.addAll(0,continuation);
+                        start=run.position;
+                    }else if(run.position>book.position){
+                        for(Entry entry:continuation)if(entry.position<upper&&
+                            Integer.parseInt(entry.title)>Integer.parseInt(verified.get(verified.size()-1).title))
+                            verified.add(entry);
+                    }
+                }
+                out.add(new Entry(start,displayName(book),2,true));
+                out.addAll(verified);
             }
             return out;
         }

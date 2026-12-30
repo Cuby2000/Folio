@@ -137,6 +137,45 @@ public class PdfImportTest {
         }finally{context.deleteFile("pdfpages-fixture");}
     }
 
+    @Test public void embeddedOutlineUsesFullWrappedTitleAndPageDestination() throws Exception {
+        List<String> lines=Arrays.asList("6 Similar title on the wrong page.","Part One.",
+            "6 A heading that wraps", "across more than one line", "The start of the chapter.");
+        assertArrayEquals(new int[]{2,0},PdfOutline.match("6 A heading that wraps across more than one line",lines,1,5,.3f));
+        assertArrayEquals(new int[]{-1,0},PdfOutline.match("6 Similar title on the wrong page",lines,1,5,.3f));
+    }
+
+    @Test public void suppliedSpanishPdfContainsAllTwentyChapterLinks() throws Exception {
+        String path=System.getenv("FOLIO_PDF_FIXTURE");
+        org.junit.Assume.assumeTrue(path!=null&&new File(path).isFile());
+        android.content.Context c=RuntimeEnvironment.getApplication();
+        File original=new File(path);
+        PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+        String raw;
+        try(PDDocument doc=PDDocument.load(original)){
+            raw=PdfPages.read(doc,"fixture",Documents.SILENT,null,false,mapping);
+        }
+        List<String> lines=Passages.split(raw);
+        mapping.save(c,"spanish-fixture");
+        try{
+            PdfPageMap pages=PdfPageMap.load(c,"spanish-fixture",lines.size());
+            assertEquals(283,pages.total);
+            List<Chapters.Entry> bookmarks=PdfOutline.read(c,original,lines,pages);
+            assertEquals(45,bookmarks.size());
+            int count=0,matched=0;
+            for(Chapters.Entry entry:bookmarks)if(entry.title.matches("^\\d{1,2} .*")){
+                count++;
+                assertTrue(entry.title.startsWith(count+" "));
+                assertTrue(entry.pdfPage>=0);
+                if(entry.position>=0){
+                    assertEquals(entry.pdfPage+1,pages.at(entry.position));
+                    matched++;
+                }
+            }
+            assertEquals(20,count);
+            assertEquals("20 chapters should resolve to their reflowed text",20,matched);
+        }finally{c.deleteFile("pdfpages-spanish-fixture");}
+    }
+
     @Test public void facingPagesShareOneRunningTitle(){
         String[] joined=PdfPages.joinRunningTitle("Î n ț e l e p c i u n e a\nCAP XXI\nText.",
             "lui Iisus a lui Sirah\nCAP XXIII\nAlt text.");
@@ -191,9 +230,19 @@ public class PdfImportTest {
         assertEquals("two\nThree",PdfSelection.range(words,1,2));
     }
 
+    @Test public void longPdfRetainsTextBeyondOldLimit() throws Exception {
+        char[] body=new char[5000];Arrays.fill(body,'a');
+        String page=new String(body);
+        StringBuilder text=new StringBuilder();
+        for(int i=1;i<900;i++)Documents.appendPdfPage(text,page);
+        Documents.appendPdfPage(text,"Apocalipsa\n\nCAP I\n\nTextul de pe ultima pagină.");
+        assertTrue(text.length()>Documents.MAX);
+        assertTrue(text.toString().endsWith("Textul de pe ultima pagină.\n\n"));
+    }
+
     @Test public void preserveNarrationPrefixWhenFull() throws Exception {
         StringBuilder text=new StringBuilder("First page");
-        char[] huge=new char[Documents.MAX];Arrays.fill(huge,'a');
+        char[] huge=new char[Documents.PDF_MAX];Arrays.fill(huge,'a');
         Documents.PdfLimitException full=assertThrows(Documents.PdfLimitException.class,
             ()->Documents.appendPdfPage(text,new String(huge)));
         assertEquals("First page",full.prefix);

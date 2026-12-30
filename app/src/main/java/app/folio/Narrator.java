@@ -38,6 +38,7 @@ public class Narrator extends Service {
     Voice voice;
     Neural neural;
     Soundscape soundscape;
+    private final java.util.concurrent.ExecutorService ambienceWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     AmbienceTimeline ambienceTimeline;
     void updateSoundscape(){
         if(soundscape==null)return;
@@ -431,22 +432,18 @@ public class Narrator extends Service {
                 Recording rec=key.startsWith(Recording.PREFIX)?new Recording(new File(recordings(),key)):null;
                 int[] saved=rec==null?null:rec.indices();
                 String source=rec==null?key:rec.book;
-                String text=SAMPLE.equals(source)?STORY:new File(getFilesDir(),source).isFile()?
-                    Documents.read(openFileInput(source),Documents.MAX*4):"";
-                if(rec==null && language(source).isEmpty() && text.length()>100){
-                    String detected=BookLanguage.detect(text);
-                    if(!detected.isEmpty())prefs.edit().putString("lang."+source,detected).apply();
-                }
-                List<String> all=Passages.split(text);
-                PdfPageMap pages=PdfPageMap.load(this,source,all.size());
+                BookReadCache.Book book=SAMPLE.equals(source)?BookReadCache.build(this,source,STORY,null):BookReadCache.load(this,source);
+                if(rec==null&&language(source).isEmpty()&&!book.language.isEmpty())
+                    prefs.edit().putString("lang."+source,book.language).apply();
+                List<String> all=book.lines;
+                PdfPageMap pages=book.pages;
                 List<Chapters.Entry> index=new ArrayList<>();
-                String signature=Recording.key(source,"",1,all);
-                List<String> parts=new ArrayList<>();
+                String signature=book.signature;
+                List<String> parts=rec==null?all:new ArrayList<>();
                 boolean sourceMatches=rec==null||new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
-                List<Chapters.Entry> sourceIndex=sourceMatches?
-                    Chapters.scan(text,all,Documents.headings(this,source)):Collections.emptyList();
-                BibleVerses verses=BibleVerses.analyze(text,all,sourceIndex);
-                if(rec==null){parts.addAll(all);index.addAll(sourceIndex);}
+                List<Chapters.Entry> sourceIndex=sourceMatches?book.chapters:Collections.emptyList();
+                BibleVerses verses=sourceMatches?book.bible:BibleVerses.EMPTY;
+                if(rec==null){index.addAll(sourceIndex);}
                 else{
                     boolean match=sourceMatches;
                     if(match)for(Chapters.Entry chapter:sourceIndex){
@@ -456,14 +453,13 @@ public class Narrator extends Service {
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }
                 if(parts.isEmpty()) throw new IOException();
-                AmbienceTimeline cues=sourceMatches?AmbienceTimeline.loadOrBuild(getFilesDir(),signature,all):AmbienceTimeline.empty(0);
                 main.post(()->{
                     if(token!=loadCount)return;
                     loading=false;offsetMs=0;savedPhonePlayback=false;
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
-                    lines=parts;chapters=index;bible=verses;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=cues;
+                    lines=parts;chapters=index;bible=verses;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=AmbienceTimeline.empty(0);
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
@@ -487,6 +483,10 @@ public class Narrator extends Service {
                     refresh();
                     if(key.equals(prefs.getString(RENDER_BOOK,""))&&!rendering())recoverRender(key);
                     if(autoPlay){autoPlay=false;play();}
+                    if(sourceMatches)ambienceWorker.execute(()->{
+                        AmbienceTimeline cues=AmbienceTimeline.loadOrBuild(getFilesDir(),signature,all);
+                        main.post(()->{if(token==loadCount){ambienceTimeline=cues;updateSoundscape();}});
+                    });
                 });
             }catch(Exception x){main.post(()->{
                 if(token!=loadCount)return;
@@ -904,6 +904,7 @@ public class Narrator extends Service {
         if(translating()){translationCancel.run();translatingCleanup();}
         main.removeCallbacks(sleep);main.removeCallbacks(generationNoticeTick);
         loadCount++;
+        ambienceWorker.shutdownNow();
         update=null;
         if(renderJob!=null){renderJob.canceled=true;renderJob=null;}
         neural.backgroundQwen=false;

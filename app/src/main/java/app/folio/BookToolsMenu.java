@@ -38,7 +38,7 @@ final class BookToolsMenu {
         if(category==0){
             TextView subtitle=r.label(r.n.title,14,muted,false);subtitle.setMaxLines(2);subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);r.pad(subtitle,4,3);panel.addView(subtitle,-1,-2);
             section(t("Reading tools","Herramientas de lectura","Instrumente de lectură","Outils de lecture"));
-            if(OriginalPdf.available(r,source?book:r.n.archive.book))row("Article",t("Original PDF","PDF original","PDF original","PDF original"),null,r::originalPdf);
+            if(OriginalPdf.available(r,source?book:r.n.archive.book))row("Article",t("Original PDF","PDF original","PDF original","PDF original"),r.pdfCoverage(),r::originalPdf);
             if(source&&OriginalPdf.available(r,book))row("Article",
                 t("Rescan saved PDF","Reescanear PDF guardado","Rescanează PDF-ul salvat","Renumériser le PDF enregistré"),null,r::repairPdf);
             if(!r.n.chapters.isEmpty())row("Book",t("Chapters / sections","Capítulos / secciones","Capitole / secțiuni","Chapitres / sections"),null,r::sections);

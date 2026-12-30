@@ -89,6 +89,10 @@ public final class ChaptersTest {
         check(chapterTwo.title.equals("2")&&chapterTwo.character>0&&anchorLines.get(chapterTwo.position).substring(chapterTwo.character).startsWith("CAP II"),
             "chapter jump anchors the heading inside a passage");
         check(anchorsIndex.get(3).title.equals("3"),"out-of-sequence OCR chapter excluded");
+        String lastBooks="Biblia\n\nFacerea\n\nCAP I\n\nÎnceputul cărții.\n\nLuca\n\nCAP I\n\nTextul începe.\n\nIoan\n\nCAP I\n\nAlt început.\n\nApocalipsa\n\nCAP I\n\nTextul începe.\n\nIuda\n\nInvitație.\n\nApocalipsa\n\nCAP II\n\nContinuarea cărții.";
+        List<Chapters.Entry> late=Chapters.scan(lastBooks,Passages.split(lastBooks));
+        check(late.get(late.size()-3).title.equals("Apocalipsa")&&late.get(late.size()-1).title.equals("2"),
+            "late books remain indexed and a repeated running title continues its chapter range");
         System.out.println("Chapter navigation tests passed");
     }
 }

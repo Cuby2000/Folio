@@ -62,7 +62,7 @@ final class BackupTools {
                     if(!seen.add(name)||seen.size()>200000)throw new IOException("Too many or duplicate files");
                     if(!allowed){long skipped=0;for(int n;(n=zip.read(buf))!=-1;){skipped+=n;total+=n;if(skipped>65536||total>32L*1024*1024*1024)throw new IOException("Invalid archive metadata");}continue;}
                     File file=new File(stage,name);file.getParentFile().mkdirs();long size=0;
-                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(audio?(name.endsWith("/info")?200000L:name.endsWith(".words")?4000000L:64L*1024*1024):drawing?512000L:pdf?32L*1024*1024*1024:20000000L)||total>32L*1024*1024*1024)throw new IOException("Backup too large");out.write(buf,0,n);}}
+                    try(OutputStream out=new FileOutputStream(file)){for(int n;(n=zip.read(buf))!=-1;){size+=n;total+=n;if(size>(audio?(name.endsWith("/info")?200000L:name.endsWith(".words")?4000000L:64L*1024*1024):drawing?512000L:pdf?32L*1024*1024*1024:name.startsWith("books/")?64_000_000L:20000000L)||total>32L*1024*1024*1024)throw new IOException("Backup too large");out.write(buf,0,n);}}
                 }
             }
             JSONObject titles=json(stage,"books"),state=json(stage,"state"),vocab=json(stage,"vocabulary");
@@ -73,7 +73,7 @@ final class BackupTools {
             for(Iterator<String> it=titles.keys();it.hasNext();){String id=it.next();if(!id.matches("[0-9a-fA-F-]{36}")||library.contains(id)||trash.contains(id))continue;
                 File source=new File(stage,"books/"+id+".txt"),dest=new File(c.getFilesDir(),id);if(!source.isFile()||dest.exists())continue;
                 String title=titles.getString(id);if(title.trim().isEmpty()||title.length()>10000)continue;
-                String body=new String(java.nio.file.Files.readAllBytes(source.toPath()),StandardCharsets.UTF_8);if(body.trim().isEmpty()||body.length()>Documents.MAX)continue;
+                String body=new String(java.nio.file.Files.readAllBytes(source.toPath()),StandardCharsets.UTF_8);if(body.trim().isEmpty()||body.length()>(new File(stage,"originals/"+id+".pdf").isFile()?Documents.PDF_MAX:Documents.MAX))continue;
                 java.nio.file.Files.move(source.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
                 if(!library.edit().putString(id,title).commit()){dest.delete();throw new IOException("Could not save library entry");}
                 added.add(id);books++;
@@ -83,7 +83,7 @@ final class BackupTools {
             SharedPreferences.Editor settings=prefs.edit();
             for(String id:added){
                 putIfMissing(settings,prefs,state,id);
-                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.model.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
+                for(String prefix:new String[]{"count.","recent.","rate.","lang.","base.","star.","done.","marks.","family.","readingHistory.","pdfHistory.","pdfPage.","pdfCoverage.","readingMode.","speaker.","voice.manual.","cast.on.","cast.model.","cast.lang.","qwen.","qwen.single.","qwen.assign.single.","qwen.assign.cast."})putIfMissing(settings,prefs,state,prefix+id);
             }
             settings.commit();
             NoteStore live=new NoteStore(c.getFilesDir());
