@@ -273,8 +273,12 @@ final class Chapters {
             if(romanian&&ROMANIAN.containsKey(base))return prefix+ROMANIAN.get(base);
             String original=section.label.trim();
             String simple=norm(original).replaceFirst("^(?:[1-5]|i{1,3}) ", "");
-            if(NAMES.containsKey(simple))return prefix+original.replaceFirst("(?iu)^(?:[1-5]|i{1,3}) ", "")
-                .replaceFirst("(?iu)\\s*[(]?[iv]{1,3}[)]?$","").trim();
+            if(NAMES.containsKey(simple)){
+                String label=original.replaceFirst("(?iu)^(?:[1-5]|i{1,3}) ", "").trim();
+                if(label.equals(label.toUpperCase(Locale.ROOT)))
+                    label=label.substring(0,1)+label.substring(1).toLowerCase(Locale.ROOT);
+                return prefix+label;
+            }
             return section.key;
         }
         private static final class Section {
