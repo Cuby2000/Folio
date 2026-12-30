@@ -22,6 +22,11 @@ public class Narrator extends Service {
     SharedPreferences prefs,books;
     String id,title="Folio",error;
     List<String> lines=Collections.emptyList();
+    BibleVerses bible=BibleVerses.EMPTY;
+    int sourceIndex(int index){return archive!=null&&order!=null?order[index]:index;}
+    String displayLine(int index){return bible.display(sourceIndex(index),lines.get(index));}
+    boolean verseStart(int index){return bible.starts(sourceIndex(index));}
+    List<String> speechLines(){return archive==null?bible.speech(lines):lines;}
     PdfPageMap pdfPages=PdfPageMap.EMPTY;
     List<Chapters.Entry> chapters=Collections.emptyList();
     int pos,start,end,revision,loadCount;
@@ -199,7 +204,7 @@ public class Narrator extends Service {
                 int ref=ModelVoices.encode(model,speaker);
                 if(ModelVoices.valid(ref,lang))choices.put("Narrator",ref);
             }
-            castParts=ModelVoices.plan(lines,lang,model,studioSingle(),0,72,choices);
+            castParts=ModelVoices.plan(speechLines(),lang,model,studioSingle(),0,72,choices);
             // A selected Piper or Pocket narrator can read prose alongside the cast.
             if(!studio()&&speaker>=100&&!PremiumVoice.is(speaker)&&Neural.assetsReady(this,speaker)){
                 for(List<Cast.Part> row:castParts)for(int i=0;i<row.size();i++){
@@ -274,6 +279,7 @@ public class Narrator extends Service {
             else name+=VoiceStyle.suffix(voiceStyle);
         }
         if(castEnabled()){castPlan();name+=" · "+planId;}
+        if(bible.active())name+=Recording.BIBLE_SUFFIX;
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -294,7 +300,7 @@ public class Narrator extends Service {
     void savePhone(PhoneAudio data){
         if(worker.isShutdown())return;
         worker.execute(()->{
-            try{Recording.Clip clip=data.clip();data.recording.saveLive(data.index,clip,data.ticket);data.recording.saveWords(data.index,clip.words,data.ticket);}
+            try{Recording.Clip clip=data.clip();if(data.recording.bibleAudio())clip=Recording.bibleRate(clip);data.recording.saveLive(data.index,clip,data.ticket);data.recording.saveWords(data.index,clip.words,data.ticket);}
             catch(IOException e){main.post(this::saveWarning);}
         });
     }
@@ -437,10 +443,13 @@ public class Narrator extends Service {
                 String signature=Recording.key(source,"",1,all);
                 List<String> parts=new ArrayList<>();
                 boolean sourceMatches=rec==null||new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
-                if(rec==null){parts.addAll(all);index.addAll(Chapters.scan(text,all,Documents.headings(this,source)));}
+                List<Chapters.Entry> sourceIndex=sourceMatches?
+                    Chapters.scan(text,all,Documents.headings(this,source)):Collections.emptyList();
+                BibleVerses verses=BibleVerses.analyze(text,all,sourceIndex);
+                if(rec==null){parts.addAll(all);index.addAll(sourceIndex);}
                 else{
                     boolean match=sourceMatches;
-                    if(match)for(Chapters.Entry chapter:Chapters.scan(text,all,Documents.headings(this,source))){
+                    if(match)for(Chapters.Entry chapter:sourceIndex){
                         int at=Arrays.binarySearch(saved,chapter.position);
                         if(at>=0)index.add(new Chapters.Entry(at,chapter.title,chapter.level,chapter.bible));
                     }
@@ -454,7 +463,7 @@ public class Narrator extends Service {
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
-                    lines=parts;chapters=index;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=cues;
+                    lines=parts;chapters=index;bible=verses;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=cues;
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;
@@ -505,10 +514,11 @@ public class Narrator extends Service {
     }
     void startQwenRender(){if(studio())startRender(pos);}
     void startRender(){startRender(pos);}
-    private boolean renderWork(Recording rec,int index){
+    private boolean renderWork(Recording rec,int index,boolean silent){
         if(!rec.hasPart(index))return true;
         try{return (Build.VERSION.SDK_INT>=29&&rec.compressedFrames(rec.part(index))<0)
-            ||(rec.isQwen()&&QwenAlignment.installed(this)&&!rec.timings(index).isFile());}
+            ||(rec.isQwen()&&QwenAlignment.installed(this)&&!rec.timings(index).isFile()&&
+                !silent);}
         catch(IOException e){return true;}
     }
     void startRender(int from){
@@ -521,7 +531,7 @@ public class Narrator extends Service {
         if(phone&&!language(id).isEmpty()&&!voice.getLocale().getLanguage().equals(language(id))){message("Choose an offline device voice in the book's language.");return;}
         Recording rec=edition();
         QwenJob job=new QwenJob(rec,castEnabled()?castPlan():null,from,speaker);
-        List<String> sourceLines=new ArrayList<>(lines);
+        List<String> sourceLines=new ArrayList<>(speechLines());
         String phoneName=phone?voice.getName():null,phoneEngine=phone?engine.getDefaultEngine():null;
         boolean resumePhone=phone&&playing;
         if(resumePhone)pause();
@@ -541,16 +551,20 @@ public class Narrator extends Service {
             try{
                 job.scan();
                 boolean[] work=new boolean[rec.total];int pending=0;
-                for(int i=0;i<rec.total;i++)if(renderWork(rec,i)){work[i]=true;pending++;}
+                for(int i=0;i<rec.total;i++)if(renderWork(rec,i,rec.bibleAudio()&&sourceLines.get(i).isEmpty())){work[i]=true;pending++;}
                 job.remainingWork=pending;main.post(()->renderProgress(job));
                 for(int k=0;k<rec.total&&!job.canceled;k++){
                     int index=QwenJob.index(job.from,k,rec.total);
-                    if(renderWork(rec,index)){
+                    if(renderWork(rec,index,rec.bibleAudio()&&sourceLines.get(index).isEmpty())){
                         job.processing=index;main.post(()->{if(renderJob==job)renderProgress(job);});
                         long before=SystemClock.elapsedRealtime();
-                        if(job.parts!=null)neural.generateCast(rec,index,job.parts.get(index),rec.speed,rec.isQwen()?sourceLines.get(index):null).get();
+                        if(job.parts!=null)neural.generateCast(rec,index,
+                            sourceLines.get(index).isEmpty()?Collections.emptyList():job.parts.get(index),
+                            rec.speed,rec.isQwen()?sourceLines.get(index):null).get();
                         else if(!rec.hasPart(index)){
-                            if(job.phone()){
+                            if(rec.bibleAudio()&&sourceLines.get(index).isEmpty())
+                                rec.save(index,Recording.bibleSilence(),Recording.epoch);
+                            else if(job.phone()){
                                 if(device==null){device=new PhoneRender(this);device.prepare(phoneEngine,phoneName,()->job.canceled);}
                                 device.generate(rec,index,sourceLines.get(index),()->job.canceled);
                             }else neural.generate(rec,index,sourceLines,job.speaker,rec.speed).get();
@@ -806,7 +820,7 @@ public class Narrator extends Service {
             else neural.stop();
         }
         if(archive!=null||castEnabled()||speaker>=0||savedPhonePlayback){
-            neural.readBook(rec,archive==null?null:order,offsetMs,pos,lines,castEnabled()?castPlan():null,speaker,speed,index->{
+            neural.readBook(rec,archive==null?null:order,offsetMs,pos,speechLines(),castEnabled()?castPlan():null,speaker,speed,index->{
                 if(!playing||!("read"+revision).equals(token))return;
                 if(index!=pos){
                     if(afterSentence||(sleepAt>0&&SystemClock.elapsedRealtime()>=sleepAt)){
@@ -823,8 +837,15 @@ public class Narrator extends Service {
                 else listener.onError(token);
             },this::saveWarning,growing,styledPhone&&engine!=null?engine.getDefaultEngine():null,styledPhone&&voice!=null?voice.getName():null);
         }else{
-            phoneStarted=0;capture=new PhoneAudio(token,rec,pos);
-            if(engine.speak(lines.get(pos),TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+            phoneStarted=0;
+            String text=speechLines().get(pos);
+            if(text.isEmpty()){
+                capture=null;
+                listener.onDone(token);
+            }else{
+                capture=new PhoneAudio(token,rec,pos);
+                if(engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,token)!=0)listener.onError(token);
+            }
         }
         refresh();
     }

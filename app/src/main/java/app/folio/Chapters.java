@@ -302,6 +302,28 @@ final class Chapters {
         }
     }
 
+    static boolean bibleBookLabel(String text){
+        return Bible.name(norm(text))!=null;
+    }
+    private static final Pattern SPOKEN_HEADING=Pattern.compile(
+        "(?iu)^(?:cap(?:itol(?:ul|o)?|itulo|it)?|chapter|chapitre)\\.?\\s+(?:[0-9]{1,3}|[ivxlcdm]{1,9})\\b[.:]?");
+    private static final Pattern SPOKEN_INLINE=Pattern.compile(
+        "(?iu)^(.{2,65}?)\\s+cap\\.?\\s+(?:[0-9]{1,3}|[ivxlcdm]{1,9})\\b[.:]?");
+    static int bibleHeadingEnd(String text){
+        if(text.isEmpty())return 0;
+        if(standaloneBibleHeading(text)||TESTAMENT.matcher(text).matches()||
+            norm(text).matches("^(?:(?:the )?holy |sfanta |la sainte )?(?:bible|biblia|biblie)$"))return text.length();
+        String joined=Bible.joinRoman(text);
+        Matcher heading=SPOKEN_HEADING.matcher(joined);
+        if(!heading.find()){
+            heading=SPOKEN_INLINE.matcher(joined);
+            if(!heading.find())return 0;
+            String prefix=norm(heading.group(1)).replaceFirst("^\\d+ ", "");
+            if(Bible.name(prefix)==null&&!Bible.NAMES.containsKey(prefix.replace(" ","")))return 0;
+        }
+        // The join can remove spaces inside a split Roman numeral.
+        return heading.end()+text.length()-joined.length();
+    }
     static boolean standaloneBibleHeading(String text){
         if(text.length()>110)return false;
         String normalized=norm(Bible.joinRoman(text));

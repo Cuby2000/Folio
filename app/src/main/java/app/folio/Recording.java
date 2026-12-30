@@ -18,6 +18,21 @@ final class Recording {
     static volatile Codec codec;
     static final int MAGIC=0x464F5031;
     boolean isQwen(){return voice.startsWith("Character cast · Qwen")||voice.startsWith("Single narrator · Qwen");}
+    static final String BIBLE_SUFFIX=" · Bible verses v1";
+    private static final int BIBLE_RATE=24000;
+    boolean bibleAudio(){return voice.endsWith(BIBLE_SUFFIX);}
+    static Clip bibleSilence(){return new Clip(new short[BIBLE_RATE/20],BIBLE_RATE);}
+    static Clip bibleRate(Clip clip){
+        if(clip.rate==BIBLE_RATE)return clip;
+        double step=clip.rate/(double)BIBLE_RATE;
+        short[] pcm=new short[Math.max(1,(int)Math.round(clip.pcm.length/step))];
+        for(int i=0;i<pcm.length;i++){
+            double point=Math.min(clip.pcm.length-1,i*step);
+            int first=(int)point,next=Math.min(first+1,clip.pcm.length-1);
+            pcm[i]=(short)Math.round(clip.pcm[first]+(clip.pcm[next]-clip.pcm[first])*(point-first));
+        }
+        return new Clip(pcm,BIBLE_RATE);
+    }
     static final class Clip {
         final short[] pcm;
         final int rate;

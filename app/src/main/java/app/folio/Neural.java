@@ -237,6 +237,7 @@ final class Neural {
             }
             chunks.add(resampled);total+=count;
         }
+        if(total==0)return new Recording.Clip(new short[rate/20],rate);
         short[] result=new short[Math.max(4800,total)];
         int offset=0;
         for(short[] chunk:chunks){System.arraycopy(chunk,0,result,offset,chunk.length);offset+=chunk.length;}
@@ -250,7 +251,7 @@ final class Neural {
             if(!recording.hasPart(index))throw new IOException("Audio was not saved");
             if(recording.isQwen()){
                 recording.optimize(index,ticket);
-                if(text!=null&&QwenAlignment.installed(context)&&!recording.timings(index).isFile())align(recording,index,text,recording.read(index),ticket);
+                if(text!=null&&!text.isEmpty()&&QwenAlignment.installed(context)&&!recording.timings(index).isFile())align(recording,index,text,recording.read(index),ticket);
             }
             return null;
         });
@@ -292,6 +293,7 @@ final class Neural {
             if(phone){
                 Recording.Clip clip=rec.read(i);
                 if(clip!=null)return clip;
+                if(rec.bibleAudio()&&lines.get(i).isEmpty())return Recording.bibleSilence();
                 if(growingPhone.getAsBoolean())return null;
                 if(phoneEngine==null||phoneVoice==null)throw new IOException("Device voice audio is not generated yet");
                 Future<Recording.Clip> task=pending.get(i);
@@ -300,6 +302,7 @@ final class Neural {
                         if(request!=generation)return null;
                         Recording.Clip result=renderPhone(phoneEngine,phoneVoice,lines.get(i),speed,smoothing(rec),()->request!=generation);
                         if(request!=generation)return null;
+                        if(rec.bibleAudio())result=Recording.bibleRate(result);
                         try{rec.saveLive(i,result,ticket);rec.saveWords(i,result.words,ticket);}catch(IOException error){main.post(warning);}
                         return result;
                     });pending.put(i,task);
@@ -310,6 +313,8 @@ final class Neural {
                 catch(java.util.concurrent.ExecutionException e){throw new IOException(e.getCause());}
             }
             if(cast!=null){
+                if(rec.bibleAudio()&&lines.get(i).isEmpty())
+                    return obtainCast(rec,i,java.util.Collections.emptyList(),speed,ticket,warning);
                 if(qwen){
                     Recording.Clip saved=rec.read(i);if(saved!=null){pending.remove(i);return saved;}
                     Future<Recording.Clip> task=pending.get(i);

@@ -61,6 +61,7 @@ final class PhoneRender implements AutoCloseable {
     void generate(Recording rec,int index,String text,BooleanSupplier canceled)throws Exception{
         long ticket=Recording.epoch;
         Recording.Clip clip=synthesize(rec,index,text,rec.speed,VoiceStyle.fromRecording(rec.voice),canceled);
+        if(rec.bibleAudio())clip=Recording.bibleRate(clip);
         if(!canceled.getAsBoolean()){rec.save(index,clip,ticket);rec.saveWords(index,clip.words,ticket);}
     }
     Recording.Clip preview(String text,float speed,int style,BooleanSupplier canceled)throws Exception{

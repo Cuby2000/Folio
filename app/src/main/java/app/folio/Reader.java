@@ -212,7 +212,8 @@ public class Reader extends Activity {
     void highlight(SpannableString text,int base,int sentenceLength){
         int mode=highlightMode();
         if(mode==0||!n.playing)return;
-        boolean sentence=mode==2||mode==1&&n.end<=n.start;
+        boolean sentence=mode==2||mode==1&&(n.end<=n.start||
+            (n.archive==null||n.archive.bibleAudio())&&n.bible.changed(n.sourceIndex(n.pos),n.lines.get(n.pos)));
         int a=sentence?0:n.start,b=sentence?sentenceLength:n.end;
         if(b<=a||a<0||b>sentenceLength)return;
         int from=Math.max(0,base+a),to=Math.min(text.length(),base+b);
@@ -792,14 +793,14 @@ public class Reader extends Activity {
         boolean changed=selected!=n.pos;
         if(changed){
             if(selected>=0&&selected<n.lines.size()&&current!=null){
-                notes.shade(current,selected);current.setTextColor(night?0xfff6eddf:0xff222222);current.setText(n.lines.get(selected));
+                notes.shade(current,selected);current.setTextColor(night?0xfff6eddf:0xff222222);current.setText(n.displayLine(selected));
             }
             int row=n.pos-page*PAGE;
             if(row<0||row>=rows.size()){shown=null;return;}
             selected=n.pos;current=rows.get(row);
             notes.shade(current,selected);
         }
-        SpannableString s=new SpannableString(n.lines.get(selected));
+        SpannableString s=new SpannableString(n.displayLine(selected));
         highlight(s,0,s.length());
         if(!TextUtils.equals(current.getText(),s)||changed||n.playing||n.end>0||(current.getText() instanceof Spanned&&((Spanned)current.getText()).getSpans(0,current.length(),BackgroundColorSpan.class).length>0))current.setText(s);
         if((reopening||!manualReadingScroll&&changed&&n.pos==page*PAGE)&&!n.playing&&n.archive==null)restoreReadingPosition();
@@ -1311,9 +1312,9 @@ public class Reader extends Activity {
         scrollGeneration++;adjustingScroll=false;scroll.scrollTo(0,0);
     }
     void insertReadingRow(int index,boolean prepend){
-        TextView t=label(n.lines.get(index),n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
+        TextView t=label(n.displayLine(index),n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,false);
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
-        installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);t.setIncludeFontPadding(false);
+        installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);if(n.verseStart(index))t.setPadding(dp(5),dp(14),dp(5),dp(5));t.setIncludeFontPadding(false);
         if(!n.chapters.isEmpty()&&n.chapters.get(0).bible&&Chapters.standaloneBibleHeading(n.lines.get(index))){
             int slot=Collections.binarySearch(n.chapters,new Chapters.Entry(index,""),Comparator.comparingInt(e->e.position));
             if(slot>=0){

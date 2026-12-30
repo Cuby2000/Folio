@@ -36,10 +36,14 @@ final class PageBook extends FrameLayout {
         final int[] starts;
         final String content;
         final ArrayList<Integer> pages=new ArrayList<>();
-        Block(int f,List<String> lines){
+        Block(int f,Narrator n){
+            List<String> lines=n.lines;
             first=f;int count=Math.min(Reader.PAGE,lines.size()-f);starts=new int[count+1];
             StringBuilder b=new StringBuilder();
-            for(int i=0;i<count;i++){starts[i]=b.length();b.append(lines.get(f+i));if(i+1<count)b.append('\n');}
+            for(int i=0;i<count;i++){
+                if(i>0&&n.verseStart(f+i))b.append('\n');
+                starts[i]=b.length();b.append(n.displayLine(f+i));if(i+1<count)b.append('\n');
+            }
             starts[count]=b.length();content=b.toString();
         }
         int local(int offset){
@@ -111,7 +115,7 @@ final class PageBook extends FrameLayout {
             .setJustificationMode(text.getJustificationMode()).build();
     }
     Block paginate(int first){
-        Block b=new Block(first,r.n.lines);
+        Block b=new Block(first,r.n);
         int width=Math.max(1,sheetWidth()-margin*2-1);
         int height=Math.max(1,getHeight()-vertical*2-r.dp(3));
         StaticLayout l=layout(b.content,width);
