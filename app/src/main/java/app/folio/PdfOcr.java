@@ -16,6 +16,9 @@ import java.util.concurrent.ExecutionException;
 
 /** One local, bundled Latin recognizer per import. Called only after the permission check. */
 final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
+    static final class Failure extends IOException {
+        Failure(String message,Throwable cause){super(message,cause);}
+    }
     static final String KEY="pdf.imageText";
     static final String DETAILED_KEY="pdf.detailedImport";
     private final File file;
@@ -89,9 +92,20 @@ final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
                 if(!ordered.isEmpty())return ordered;
                 if(!usePlainFallback)return Collections.emptyList();
             }
-            List<String> lines=new ArrayList<>();
+            List<Text.Line> ordered=new ArrayList<>();
             for(Text.TextBlock block:text.getTextBlocks())
-                for(Text.Line line:block.getLines())lines.add(line.getText());
+                for(Text.Line line:block.getLines())if(line.getBoundingBox()!=null)ordered.add(line);
+            int split=width/2,left=0,right=0,crossing=0;
+            for(Text.Line line:ordered){
+                Rect bounds=line.getBoundingBox();
+                if(bounds.right<=split)left++;else if(bounds.left>=split)right++;else crossing++;
+            }
+            Comparator<Text.Line> topDown=Comparator.comparingInt((Text.Line line)->line.getBoundingBox().top)
+                .thenComparingInt(line->line.getBoundingBox().left);
+            if(left>=3&&right>=3&&crossing<=2)ordered.sort(Comparator.comparingInt((Text.Line line)->line.getBoundingBox().centerX()<split?0:1).thenComparing(topDown));
+            else ordered.sort(topDown);
+            List<String> lines=new ArrayList<>();
+            for(Text.Line line:ordered)lines.add(line.getText());
             return lines;
         }catch(InterruptedException e){
             // ML Kit may still own this bitmap until its task completes.
@@ -101,7 +115,7 @@ final class PdfOcr implements PdfPages.Scanner,AutoCloseable {
         }catch(ExecutionException|IOException|RuntimeException|LinkageError e){
             failures++;
             android.util.Log.w("Folio","Image recognition failed on page "+(index+1),e);
-            return Collections.emptyList();
+            throw new Failure("Could not recognize text on page "+(index+1),e);
         }finally{if(bitmap!=null)bitmap.recycle();}
     }
 

@@ -1,5 +1,11 @@
 # Folio Reader 1.18
 
+## Reader 1.45 import progress
+
+- Background imports show the current file, extraction stage, and page progress in Folio again. Choose **Continue in background** to leave the screen, and reopen **Import progress** from Home. Closing the screen does not cancel the job.
+- On Android 13 and later, Folio requests notification permission when an import starts. If notifications are disabled, the progress screen explains how to open Android notification settings. Existing active imports from the preceding version are also shown when Folio reopens.
+- Import results and errors are displayed in Folio even when notifications are unavailable. Image-based PDFs continue using the existing offline OCR setting and page checkpoints.
+
 Folio Reader runs on ARM64 devices with Android 8 or later. It appears alongside Studio 1.17. Keep Studio installed. Its CI signing key was ephemeral, so Android cannot update that package in place.
 
 ## Bring your library over

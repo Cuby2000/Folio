@@ -379,7 +379,39 @@ public class Reader extends Activity {
                 .setMessage(es?"No se detectaron encabezados claros en este documento. Puedes buscar un título en Ajustes.":"No clear chapter headings were detected in this document. You can search for a title in Settings.")
                 .setPositiveButton(Ui.s(R.string.ui_done),null).show();return;
         }
+        if(entries.get(0).book!=null){chapterBooks(entries,es);return;}
         new ChapterBrowser(this,entries).show();
+    }
+    void chapterBooks(List<Chapters.Entry> entries,boolean es){
+        ArrayList<String> names=new ArrayList<>();
+        ArrayList<List<Chapters.Entry>> groups=new ArrayList<>();
+        for(Chapters.Entry entry:entries){
+            if(entry.book==null)return;
+            if(names.isEmpty()||!names.get(names.size()-1).equals(entry.book)){
+                names.add(entry.book);groups.add(new ArrayList<>());
+            }
+            groups.get(groups.size()-1).add(entry);
+        }
+        final String book=n.id;
+        new FolioSheet.Builder(this).setTitle(es?"Libros de la Biblia":"Bible books")
+            .setItems(names.toArray(new String[0]),(d,i)->{
+                if(n!=null&&book.equals(n.id)&&i>=0&&i<groups.size())chapterEntries(groups.get(i),es,entries);
+            }).setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
+    }
+    void chapterEntries(List<Chapters.Entry> entries,boolean es,List<Chapters.Entry> parent){
+        String[] labels=new String[entries.size()];
+        int currentChapter=-1;
+        for(int i=0;i<labels.length;i++){Chapters.Entry e=entries.get(i);labels[i]=e.title;if(e.position<=n.pos)currentChapter=i;}
+        if(parent!=null){
+            Chapters.Entry current=null;
+            for(Chapters.Entry e:parent)if(e.position<=n.pos)current=e;
+            if(currentChapter>=0&&entries.get(currentChapter)!=current)currentChapter=-1;
+        }
+        if(currentChapter>=0)labels[currentChapter]+="\n"+(es?"Capítulo actual":"Current chapter");
+        final String book=n.id;
+        FolioSheet.Builder sheet=new FolioSheet.Builder(this).setTitle(parent==null?(es?"Capítulos":"Chapters"):entries.get(0).book).setSingleChoiceItems(labels,currentChapter,(d,i)->{if(n!=null&&book.equals(n.id)&&i>=0&&i<entries.size()){int at=entries.get(i).position;if(at>=0&&at<n.lines.size()){jump(at);if(!audio&&!bookPages())restoreReadingPosition();}}});
+        if(parent!=null)sheet.setNeutralButton(es?"Volver a los libros":"Back to books",(d,i)->{if(n!=null&&book.equals(n.id))chapterBooks(parent,es);});
+        sheet.setNegativeButton(Ui.s(R.string.ui_cancel),null).show();
     }
     void tools(){
         if(n!=null && !n.loading && n.id!=null && !n.making)new ReadingTools(this).show();
@@ -590,6 +622,8 @@ public class Reader extends Activity {
         launchLibrary=b==null?Intent.ACTION_MAIN.equals(getIntent().getAction()):b.getBoolean("launchLibrary");
         if(b!=null&&b.getBoolean("homeVisible",false)){showHomeNow();}else{focusedReading=b!=null&&b.getBoolean("readerFocused",false);updateReaderChrome();updateReadingBars();}
         observeDownloads();
+        importJobs=new ImportProgress(this);importJobs.restore();
+        if(ImportWork.OPEN.equals(getIntent().getAction()))importJobs.open(getIntent());
         bindService(new Intent(this,Narrator.class),connection,BIND_AUTO_CREATE);
     }
     final ServiceConnection connection=new ServiceConnection(){
@@ -599,12 +633,21 @@ public class Reader extends Activity {
         public void onServiceDisconnected(ComponentName name){n=null;}
     };
     ImportScreen importProgress;
+    ImportProgress importJobs;
+    String openImportedWhenConnected;
+    boolean importForeground(){return resumed;}
+    void openImportedBook(String book){
+        if(n==null){openImportedWhenConnected=book;Ui.notifyUser("Opening book…");return;}
+        if(n.loading||n.making){openImportedWhenConnected=book;Ui.notifyUser("Opening book when the current task finishes…");return;}
+        openReader();n.open(book);
+    }
     String importingBookId;
     void finishSingleImport(){if(importingBookId==null||n==null||n.loading)return;importingBookId=null;busy=false;if(importProgress!=null){importProgress.dismiss();importProgress=null;}}
     protected void onDestroy(){
         navigationRoot.removeCallbacks(ticker);indexWorker.shutdownNow();
         if(pageBook!=null)pageBook.cancelTurn();
         if(downloadData!=null&&downloadObserver!=null)downloadData.removeObserver(downloadObserver);
+        if(importJobs!=null)importJobs.close();
         if(characterScreen!=null&&characterScreen.isShowing())characterScreen.dismiss();
         if(castLab!=null&&castLab.isShowing())castLab.dismiss();
         if(onlineLibrary!=null&&onlineLibrary.isShowing())onlineLibrary.dismiss();
@@ -764,6 +807,7 @@ public class Reader extends Activity {
     }
     void show(){
         if(n==null)return;
+        if(openImportedWhenConnected!=null&&!n.loading&&!n.making){String book=openImportedWhenConnected;openImportedWhenConnected=null;openImportedBook(book);return;}
         finishSingleImport();
         completeLaunch();
         updateBookOrientation();
@@ -912,6 +956,7 @@ public class Reader extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
+        if(ImportWork.OPEN.equals(intent.getAction())&&importJobs!=null)importJobs.open(intent);
         if(DownloadWork.OPEN.equals(intent.getAction())){if(n==null)openDownloadsOnConnect=true;else downloads();}
         launchLibrary=Intent.ACTION_MAIN.equals(intent.getAction());
         if(launchLibrary&&shelf!=null&&shelf.isShowing())shelf.dismiss();
@@ -1463,6 +1508,7 @@ public class Reader extends Activity {
     }
     protected void onResume(){
         super.onResume();resumed=true;completeLaunch();navigationRoot.removeCallbacks(ticker);navigationRoot.post(ticker);
+        if(importJobs!=null)importJobs.resume();
         if(checkingVoices && n!=null){
             n.scanVoices();
             show();
@@ -1628,7 +1674,7 @@ public class Reader extends Activity {
         scan.setTextSize(16);
         scan.setTextColor(INK);
         scan.setMinHeight(dp(48));
-        scan.setChecked(Ui.prefs().getBoolean(PdfOcr.KEY,false));
+        scan.setChecked(Ui.prefs().getBoolean(PdfOcr.KEY,true));
         scan.setOnCheckedChangeListener((v,on)->{
             if(v.isEnabled())Ui.prefs().edit().putBoolean(PdfOcr.KEY,on).apply();
         });
@@ -1661,7 +1707,7 @@ public class Reader extends Activity {
             boolean on=detailed.isChecked();
             scan.setEnabled(false);
             columns.setEnabled(false);
-            scan.setChecked(on||Ui.prefs().getBoolean(PdfOcr.KEY,false));
+            scan.setChecked(on||Ui.prefs().getBoolean(PdfOcr.KEY,true));
             columns.setChecked(on||Ui.prefs().getBoolean(PdfColumns.KEY,false));
             scan.setEnabled(!on);
             columns.setEnabled(!on);
@@ -1715,11 +1761,20 @@ public class Reader extends Activity {
         }
         if(request==7 && result==RESULT_OK && data!=null && data.getData()!=null){
             Uri uri=data.getData();
-            importBook("Selected document",p->Documents.load(getApplicationContext(),uri,p));
+            try{
+                getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                String session=importJobs.begin(false,1);
+                importJobs.queued(ImportWork.enqueue(getApplicationContext(),uri,session));
+            }catch(SecurityException e){
+                new FolioSheet.Builder(this).setTitle("Cannot import in the background")
+                    .setMessage("This file provider did not grant lasting access. Save the file on your device and select it again.")
+                    .setPositiveButton(Ui.t("OK"),null).show();
+            }
         }
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==74&&importJobs!=null)importJobs.notificationChanged();
         if(request==DownloadScanner.LEGACY&&DownloadScanner.permitted(this))DownloadScanner.launch(this);
     }
     interface ImportTask {String run(Documents.Progress progress)throws Exception;}

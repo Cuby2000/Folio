@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Derived reader data. The original text and recording identity stay unchanged. */
 final class BookReadCache {
-    private static final int VERSION=4;
+    private static final int VERSION=5;
     static final class Book {
         final List<String> lines;
         final List<Chapters.Entry> chapters;
@@ -44,10 +44,12 @@ final class BookReadCache {
                 for(int i=0;i<entries;i++){
                     int position=in.readInt();String title=in.readUTF();int level=in.readInt();
                     boolean bible=in.readBoolean();int character=in.readInt(),page=in.readInt();float top=in.readFloat();
+                    String book=in.readBoolean()?in.readUTF():null;
                     if(position< -1||position>=n||level<0||level>20||character<0||
                         position>=0&&character>lines.get(position).length()||page< -1||
                         !Float.isFinite(top)||top<0||top>1)throw new IOException("Invalid cached chapter");
-                    chapters.add(new Chapters.Entry(position,title,level,bible,character,page,top));
+                    chapters.add(book==null?new Chapters.Entry(position,title,level,bible,character,page,top):
+                        new Chapters.Entry(position,title,level,book));
                 }
                 BibleVerses bible=BibleVerses.read(in,lines);
                 if(in.read()!=-1)throw new IOException("Trailing reader data");
@@ -68,6 +70,7 @@ final class BookReadCache {
             for(Chapters.Entry entry:book.chapters){
                 out.writeInt(entry.position);out.writeUTF(entry.title);out.writeInt(entry.level);
                 out.writeBoolean(entry.bible);out.writeInt(entry.character);out.writeInt(entry.pdfPage);out.writeFloat(entry.pdfTop);
+                out.writeBoolean(entry.book!=null);if(entry.book!=null)out.writeUTF(entry.book);
             }
             book.bible.write(out,book.lines);
             out.flush();target.finishWrite(rawOut);

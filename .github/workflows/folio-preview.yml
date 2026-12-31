@@ -70,8 +70,10 @@ jobs:
       - name: Test chapter navigation
         run: |
           mkdir -p /tmp/folio-chapters
-          javac -encoding UTF-8 -d /tmp/folio-chapters app/src/main/java/app/folio/Passages.java app/src/main/java/app/folio/Chapters.java tests/ChaptersTest.java
+          javac -encoding UTF-8 -d /tmp/folio-chapters app/src/main/java/app/folio/{Passages,Chapters,CapChapters,ImportCheckpoint}.java tests/{ChaptersTest,CapChaptersTest,ImportCheckpointTest}.java
           java -cp /tmp/folio-chapters app.folio.ChaptersTest
+          java -cp /tmp/folio-chapters app.folio.CapChaptersTest
+          java -cp /tmp/folio-chapters app.folio.ImportCheckpointTest
       - name: Test contextual sound scene detection
         run: |
           mkdir -p /tmp/folio-sound

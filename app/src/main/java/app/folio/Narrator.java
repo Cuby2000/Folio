@@ -460,7 +460,9 @@ public class Narrator extends Service {
                     boolean match=sourceMatches;
                     if(match)for(Chapters.Entry chapter:sourceIndex){
                         int at=Arrays.binarySearch(saved,chapter.position);
-                        if(at>=0)index.add(new Chapters.Entry(at,chapter.title,chapter.level,chapter.bible,chapter.character));
+                        if(at>=0)index.add(chapter.book==null?
+                            new Chapters.Entry(at,chapter.title,chapter.level,chapter.bible,chapter.character):
+                            new Chapters.Entry(at,chapter.title,chapter.level,chapter.book));
                     }
                     for(int idx:saved)parts.add(match && idx<all.size()?all.get(idx):Ui.s(R.string.ui_saved_sentence)+(idx+1));
                 }

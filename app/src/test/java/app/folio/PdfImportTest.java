@@ -19,6 +19,39 @@ import static org.junit.Assert.*;
 public class PdfImportTest {
     @Before public void init(){PDFBoxResourceLoader.init(RuntimeEnvironment.getApplication());}
 
+    @Test public void resumedPagesRebuildPageMapAndKeepFollowingPages() throws Exception {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        File job=new File(context.getCacheDir(),"resumed-pdf-fixture");
+        assertTrue(job.isDirectory()||job.mkdirs());
+        try(PDDocument document=new PDDocument()){
+            for(String text:Arrays.asList("First original page.","Second original page.")){
+                PDPage page=new PDPage();document.addPage(page);
+                try(PDPageContentStream out=new PDPageContentStream(document,page)){
+                    out.beginText();out.setFont(PDType1Font.HELVETICA,12);out.newLineAtOffset(60,700);
+                    out.showText(text);out.endText();
+                }
+            }
+            File saved=new File(job,"pdfbox-v2-columns-text-1");
+            ImportCheckpoint.write(new File(saved.getPath()+".meta"),"false\n");
+            ImportCheckpoint.write(saved,"First restored page.");
+            PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+            String result=PdfPages.read(document,"fixture",Documents.SILENT,null,true,mapping,job);
+            assertTrue(result.contains("First restored page."));
+            assertTrue(result.contains("Second original page."));
+            assertFalse(result.contains("First original page."));
+            List<String> lines=Passages.split(result);
+            mapping.save(context,"resume-map-fixture");
+            PdfPageMap pages=PdfPageMap.load(context,"resume-map-fixture",lines.size());
+            assertEquals(2,pages.total);
+            assertEquals(1,pages.at(0));
+            assertEquals(2,pages.at(1));
+            assertTrue(new File(job,"pdfbox-v2-columns-text-2").isFile());
+        }finally{
+            context.deleteFile("pdfpages-resume-map-fixture");
+            ImportCheckpoint.remove(job);
+        }
+    }
+
     /** Exercise the real byte counter without allocating a gigabyte in the test VM. */
     private long copy(long bytes,boolean pdf) throws IOException {
         InputStream source=new InputStream(){
@@ -322,7 +355,7 @@ public class PdfImportTest {
         StringBuilder text=new StringBuilder();
         for(int i=1;i<900;i++)Documents.appendPdfPage(text,page);
         Documents.appendPdfPage(text,"Apocalipsa\n\nCAP I\n\nTextul de pe ultima pagină.");
-        assertTrue(text.length()>Documents.MAX);
+        assertTrue(text.length()>4_000_000);
         assertTrue(text.toString().endsWith("Textul de pe ultima pagină.\n\n"));
     }
 
@@ -368,6 +401,45 @@ public class PdfImportTest {
             assertEquals("Opening page A printed heading Chart title Scanned paragraph Last page",text.trim().replaceAll("\\s+"," "));
             assertEquals("Opening page A printed heading Last page",Documents.pdfBoxText(doc).trim().replaceAll("\\s+"," "));
         }
+    }
+
+    @Test public void interruptedImageImportReusesCompletedPages() throws Exception {
+        File job=java.nio.file.Files.createTempDirectory("folio-pdf-pages").toFile();
+        try(PDDocument doc=new PDDocument()){
+            page(doc,null,true);page(doc,null,true);
+            List<Integer> first=new ArrayList<>();
+            assertThrows(java.util.concurrent.CancellationException.class,()->PdfPages.read(doc,"scan",Documents.SILENT,index->{
+                first.add(index);
+                if(index==1)throw new java.util.concurrent.CancellationException();
+                return Collections.singletonList("Page "+index);
+            },job));
+            assertEquals(Arrays.asList(0,1),first);
+            List<Integer> resumed=new ArrayList<>();
+            String result=PdfPages.read(doc,"scan",Documents.SILENT,index->{
+                resumed.add(index);return Collections.singletonList("Page "+index);
+            },job);
+            assertEquals(Collections.singletonList(1),resumed);
+            assertEquals("Page 0 Page 1",result.trim().replaceAll("\\s+"," "));
+        }finally{ImportCheckpoint.remove(job);}
+    }
+
+    @Test public void resumedLegacyImportKeepsExtractedPagesAndPageMap() throws Exception {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        File job=java.nio.file.Files.createTempDirectory("folio-pdf-legacy").toFile();
+        try(PDDocument doc=new PDDocument()){
+            page(doc,null,true);page(doc,null,true);
+            ImportCheckpoint.write(new File(job,"pdfbox-1"),"Earlier page.");
+            List<Integer> scanned=new ArrayList<>();
+            PdfPageMap.Builder mapping=new PdfPageMap.Builder();
+            String text=PdfPages.read(doc,"scan",Documents.SILENT,index->{
+                scanned.add(index);return Collections.singletonList("Later page.");
+            },false,mapping,job);
+            assertEquals(Collections.singletonList(1),scanned);
+            assertEquals("Earlier page. Later page.",text.trim().replaceAll("\\s+"," "));
+            mapping.save(context,"legacy-map-fixture");
+            PdfPageMap pages=PdfPageMap.load(context,"legacy-map-fixture",Passages.split(text).size());
+            assertEquals(2,pages.total);assertEquals(2,pages.at(1));
+        }finally{context.deleteFile("pdfpages-legacy-map-fixture");ImportCheckpoint.remove(job);}
     }
 
     @Test public void dedupAndMemoryBounds(){

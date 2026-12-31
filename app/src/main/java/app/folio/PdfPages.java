@@ -17,6 +17,7 @@ final class PdfPages extends PDFTextStripper {
     private final String name;
     private final Documents.Progress progress;
     private final Scanner scanner;
+    private final File job;
     private final StringBuilder result=new StringBuilder();
     private final StringWriter pageText=new StringWriter();
     private boolean image;
@@ -26,10 +27,11 @@ final class PdfPages extends PDFTextStripper {
     private String previousText;
     private boolean previousColumns;
 
-    private PdfPages(String name,Documents.Progress progress,Scanner scanner) throws IOException {
+    private PdfPages(String name,Documents.Progress progress,Scanner scanner,File job) throws IOException {
         this.name=name;
         this.progress=progress;
         this.scanner=scanner;
+        this.job=job;
         setSortByPosition(true);
         setParagraphEnd("\n\n");
     }
@@ -41,7 +43,13 @@ final class PdfPages extends PDFTextStripper {
         return read(doc,name,progress,scanner,columns,null);
     }
     static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,boolean columns,PdfPageMap.Builder mapping) throws IOException {
-        PdfPages pages=new PdfPages(name,progress,scanner);
+        return read(doc,name,progress,scanner,columns,mapping,null);
+    }
+    static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,File job) throws IOException {
+        return read(doc,name,progress,scanner,false,null,job);
+    }
+    static String read(PDDocument doc,String name,Documents.Progress progress,Scanner scanner,boolean columns,PdfPageMap.Builder mapping,File job) throws IOException {
+        PdfPages pages=new PdfPages(name,progress,scanner,job);
         pages.mapping=mapping;
         if(mapping!=null)mapping.reset(doc.getNumberOfPages());
         pages.columns=columns;
@@ -70,6 +78,31 @@ final class PdfPages extends PDFTextStripper {
     @Override public void processPage(PDPage page) throws IOException {
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
         int number=getCurrentPageNo(),count=document.getNumberOfPages();
+        progress.update(name,1,"Extracting page "+number+" / "+count,number-1,count);
+        boolean detailed=scanner instanceof PdfOcr&&((PdfOcr)scanner).detailed();
+        String profile=(columns?"columns":"plain")+(scanner==null?"-text":detailed?"-detailed":"-ocr");
+        File checkpoint=job==null?null:new File(job,"pdfbox-v2-"+profile+"-"+number);
+        File metadata=checkpoint==null?null:new File(checkpoint.getPath()+".meta");
+        File legacy=job==null?null:new File(job,"pdfbox-"+number);
+        if(!columns&&scanner!=null&&!detailed&&checkpoint!=null&&!checkpoint.isFile()&&legacy.isFile()){
+            accept(number,ImportCheckpoint.read(legacy),false);
+            return;
+        }
+        if(checkpoint!=null&&checkpoint.isFile()&&metadata.isFile()){
+            String[] fields=ImportCheckpoint.read(metadata).split("\\n");
+            boolean recovered=Boolean.parseBoolean(fields[0]);
+            if(scanner instanceof PdfOcr){
+                PdfOcr ocr=(PdfOcr)scanner;
+                if(fields.length>1&&fields[1].equals("review")&&ocr.reviewPage<0)ocr.reviewPage=number-1;
+                for(int i=2;i<fields.length;i++){
+                    String[] hit=fields[i].split(" ");
+                    if(hit.length==2)try{ocr.headings.add(new PdfScanIndex.Heading(Integer.parseInt(hit[0]),number-1,Float.parseFloat(hit[1])));}
+                    catch(NumberFormatException invalid){throw new IOException("Invalid saved PDF heading",invalid);}
+                }
+            }
+            accept(number,ImportCheckpoint.read(checkpoint),recovered);
+            return;
+        }
         image=false;
         pageText.getBuffer().setLength(0);
         String text;
@@ -81,15 +114,21 @@ final class PdfPages extends PDFTextStripper {
             text=Documents.pdfPage(document,number,false);
         }
         boolean recoveredColumns=false;
+        int headingStart=scanner instanceof PdfOcr?((PdfOcr)scanner).headings.size():0;
         if(image||columns&&scanner!=null){
-            boolean detailed=scanner instanceof PdfOcr&&((PdfOcr)scanner).detailed();
             String phase=detailed?Reader.tr("Detailed PDF scan","Escaneo detallado de PDF",
                 "Scanare PDF detaliată","Numérisation PDF détaillée"):
                 Reader.tr("Reading text in images","Leyendo texto en imágenes",
                     "Se citește textul din imagini","Lecture du texte des images");
             progress.update(name,1,phase+" · "+number+" / "+count,number-1,count);
-            List<String> recognized=columns&&scanner instanceof PdfOcr?
-                ((PdfOcr)scanner).lines(number-1,text.trim().isEmpty()):scanner.lines(number-1);
+            List<String> recognized;
+            try{
+                recognized=columns&&scanner instanceof PdfOcr?
+                    ((PdfOcr)scanner).lines(number-1,text.trim().isEmpty()):scanner.lines(number-1);
+            }catch(PdfOcr.Failure failure){
+                if(image||text.trim().isEmpty())throw failure;
+                recognized=Collections.emptyList();
+            }
             if(columns){
                 if(!recognized.isEmpty()){
                     text=String.join("\n",recognized);
@@ -97,6 +136,25 @@ final class PdfPages extends PDFTextStripper {
                 }
             }else text=merge(text,recognized);
         }
+        if(checkpoint!=null){
+            StringBuilder info=new StringBuilder(Boolean.toString(recoveredColumns)).append('\n');
+            if(scanner instanceof PdfOcr){
+                PdfOcr ocr=(PdfOcr)scanner;
+                info.append(ocr.reviewPage==number-1?"review":"ok").append('\n');
+                for(int i=headingStart;i<ocr.headings.size();i++){
+                    PdfScanIndex.Heading hit=ocr.headings.get(i);
+                    info.append(hit.number).append(' ').append(hit.top).append('\n');
+                }
+            }
+            ImportCheckpoint.write(metadata,info.toString());
+            ImportCheckpoint.write(checkpoint,text);
+        }
+        accept(number,text,recoveredColumns);
+        if(image||number==1||number==count||number%3==0)
+            progress.update(name,1,"Extracting page "+number+" / "+count,number,count);
+    }
+
+    private void accept(int number,String text,boolean recoveredColumns) throws IOException {
         if(columns){
             if(previousColumns&&recoveredColumns&&previousPage+1==number){
                 String[] pair=joinRunningTitle(previousText,text);
@@ -106,8 +164,6 @@ final class PdfPages extends PDFTextStripper {
             flushPage();
             previousPage=number;previousText=text;previousColumns=recoveredColumns;
         }else append(number,text);
-        if(image||number==1||number==count||number%3==0)
-            progress.update(name,1,"Extracting page "+number+" / "+count,number,count);
     }
 
     private void append(int page,String text) throws IOException {

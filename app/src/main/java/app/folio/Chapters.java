@@ -9,7 +9,7 @@ final class Chapters {
     static final class Entry {
         final int position; final String title;
         final int level;
-        final boolean bible;
+        final boolean bible; final String book;
         final int character,pdfPage;
         final float pdfTop;
         Entry(int position,String title){this(position,title,3);}
@@ -22,7 +22,11 @@ final class Chapters {
         }
         Entry(int position,String title,int level,boolean bible,int character,int pdfPage,float pdfTop){
             this.position=position;this.title=title;this.level=level;this.bible=bible;this.character=character;
-            this.pdfPage=pdfPage;this.pdfTop=pdfTop;
+            this.pdfPage=pdfPage;this.pdfTop=pdfTop;this.book=null;
+        }
+        Entry(int position,String title,int level,String book){
+            this.position=position;this.title=title;this.level=level;this.book=book;
+            this.bible=false;this.character=0;this.pdfPage=-1;this.pdfTop=0;
         }
     }
     private static final Pattern EXPLICIT=Pattern.compile("(?iu)^(?:chapter|cap[ií]tulo|chapitre|capitol(?:ul)?|kapitel|part(?:e|ie)?|book|libro)\\s+(?:\\d{1,3}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco)\\b.*");
@@ -612,6 +616,12 @@ final class Chapters {
         if(offset!=passages.size())return Collections.emptyList();
         List<Entry> scriptureEntries=scriptureIndex.entries();
         if(!scriptureEntries.isEmpty())return Collections.unmodifiableList(scriptureEntries);
+        List<CapChapters.Entry> caps=CapChapters.scan(raw,passages);
+        if(caps.size()>=2&&caps.stream().allMatch(e->!CapChapters.capNumber(e.title).isEmpty())){
+            List<Entry> grouped=new ArrayList<>();
+            for(CapChapters.Entry entry:caps)grouped.add(new Entry(entry.position,entry.title,3,entry.book));
+            return Collections.unmodifiableList(grouped);
+        }
         candidates.sort(Comparator.comparingInt(e->e.position));
         final int cutoff=back;
         if(cutoff>=0)candidates.removeIf(e->e.position>=cutoff);
