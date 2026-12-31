@@ -23,8 +23,16 @@ public class Narrator extends Service {
     String id,title="Folio",error;
     List<String> lines=Collections.emptyList();
     BibleVerses bible=BibleVerses.EMPTY;
+    String speechIdentity="";
     int sourceIndex(int index){return archive!=null&&order!=null?order[index]:index;}
     String displayLine(int index){return bible.display(sourceIndex(index),lines.get(index));}
+    String bookHeading(int index){
+        if(archive!=null)return "";
+        for(Chapters.Entry entry:chapters)
+            if(entry.bible&&entry.level==2&&entry.position==index&&
+                !Chapters.bibleBookLabel(lines.get(index)))return entry.title;
+        return "";
+    }
     boolean verseStart(int index){return bible.starts(sourceIndex(index));}
     List<String> speechLines(){return archive==null?bible.speech(lines):lines;}
     PdfPageMap pdfPages=PdfPageMap.EMPTY;
@@ -280,7 +288,10 @@ public class Narrator extends Service {
             else name+=VoiceStyle.suffix(voiceStyle);
         }
         if(castEnabled()){castPlan();name+=" · "+planId;}
-        if(bible.active())name+=Recording.BIBLE_SUFFIX;
+        if(bible.active()){
+            name+=" · headings "+speechIdentity;
+            name+=Recording.BIBLE_SUFFIX;
+        }
         return new Recording(recordings(),id,title,name,speed,lines.size(),layout);
     }
     void saveWarning(){
@@ -443,6 +454,7 @@ public class Narrator extends Service {
                 boolean sourceMatches=rec==null||new Recording(recordings(),source,rec.title,rec.voice,rec.speed,all.size(),signature).dir.equals(rec.dir);
                 List<Chapters.Entry> sourceIndex=sourceMatches?book.chapters:Collections.emptyList();
                 BibleVerses verses=sourceMatches?book.bible:BibleVerses.EMPTY;
+                String identity=verses.active()?Recording.key(source,"",1,verses.speech(all)):"";
                 if(rec==null){index.addAll(sourceIndex);}
                 else{
                     boolean match=sourceMatches;
@@ -459,7 +471,7 @@ public class Narrator extends Service {
                     id=key;
                     archive=rec;order=saved;layout=signature;warned=false;
                     title=rec==null?books.getString(key,"The Lighthouse Keeper"):books.getString(source,rec.title)+" · "+VoiceStorage.display(rec.voice);
-                    lines=parts;chapters=index;bible=verses;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=AmbienceTimeline.empty(0);
+                    lines=parts;chapters=index;bible=verses;speechIdentity=identity;pdfPages=sourceMatches?pages:PdfPageMap.EMPTY;ambienceTimeline=AmbienceTimeline.empty(0);
                     pos=Math.min(parts.size()-1,prefs.getInt(key,0));
                     speed=prefs.getFloat("rate."+key,prefs.getFloat("speed",1f));
                     int previous=speaker;

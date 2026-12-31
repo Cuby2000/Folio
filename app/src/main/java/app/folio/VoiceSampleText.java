@@ -8,7 +8,7 @@ final class VoiceSampleText {
             case "pt":return "Quando abriu a janela, uma brisa suave entrou no quarto. Que aventuras o esperavam hoje?";
             case "fr":return "Elle ouvrit la fenêtre. Une brise légère traversa la pièce. Que lui réservait cette journée ?";
             case "it":return "Aprì la finestra e una brezza leggera entrò nella stanza. Che cosa sarebbe successo oggi?";
-            case "ro":return "Dimineața era liniștită. A deschis fereastra și a zâmbit simțind adierea ușoară.";
+            case "ro":return "Dimineața era liniștită. Ce aventuri o așteptau astăzi? Ce bucurie să fie din nou acasă!";
             case "ar":return "كان الصباح هادئًا. فتحت النافذة وابتسمت حين شعرت بالنسيم اللطيف.";
             case "de":return "Der Morgen war still. Sie öffnete das Fenster und lächelte im sanften Wind.";
             case "ru":return "Утро было тихим. Она открыла окно и улыбнулась, почувствовав лёгкий ветер.";

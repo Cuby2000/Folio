@@ -14,6 +14,16 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34)
 public class RecordedPreviewTest {
+    @Test public void recordedSamplesAreOnlyUsedWhenStylesAreOff(){
+        String path=RecordedPreview.forVoice(ModelVoices.encode(ModelVoices.QWEN,210),"en");
+        assertTrue(RecordedPreview.useRecording(0,path));
+        for(int smooth=0;smooth<4;smooth++)for(int expression=0;expression<3;expression++){
+            int style=VoiceStyle.pack(smooth,expression);
+            assertEquals(style==0,RecordedPreview.useRecording(style,path));
+        }
+        assertFalse(RecordedPreview.useRecording(0,null));
+        assertFalse(RecordedPreview.useRecording(VoiceStyle.pack(3,2),null));
+    }
     @Test public void pathsAreEngineAndLanguageSpecific(){
         Set<String> paths=new HashSet<>();
         for(String language:Director.LANGUAGES){

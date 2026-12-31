@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Derived reader data. The original text and recording identity stay unchanged. */
 final class BookReadCache {
-    private static final int VERSION=3;
+    private static final int VERSION=4;
     static final class Book {
         final List<String> lines;
         final List<Chapters.Entry> chapters;

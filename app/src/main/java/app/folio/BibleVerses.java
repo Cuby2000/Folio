@@ -78,7 +78,25 @@ final class BibleVerses {
     }
 
     static BibleVerses analyze(String raw,List<String> passages,List<Chapters.Entry> index){
-        if(index.isEmpty()||!index.get(0).bible||passages.isEmpty())return EMPTY;
+        if(index.isEmpty()||passages.isEmpty())return EMPTY;
+        if(!index.get(0).bible){
+            List<String> spoken=new ArrayList<>(passages);
+            boolean changed=false;
+            for(Chapters.Entry entry:index){
+                if(entry.position<0||entry.position>=passages.size())continue;
+                String original=passages.get(entry.position);
+                int from=entry.character;
+                if(from<0||from>original.length())continue;
+                String rest=original.substring(from);
+                if(!rest.regionMatches(true,0,entry.title,0,entry.title.length()))continue;
+                int end=from+entry.title.length();
+                if(end<original.length()&&!Character.isWhitespace(original.charAt(end)))continue;
+                spoken.set(entry.position,(original.substring(0,from)+original.substring(end)).trim());
+                changed=true;
+            }
+            return changed?new BibleVerses(Collections.unmodifiableList(new ArrayList<>(passages)),
+                Collections.unmodifiableList(spoken),new BitSet(),Collections.emptyMap()):EMPTY;
+        }
         List<Marker> marks=new ArrayList<>(),numbers=new ArrayList<>();
         int offset=0,chapter=0;
         for(String row:raw.replace("\r","").split("\n",-1)){

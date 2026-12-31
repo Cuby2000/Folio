@@ -10,6 +10,8 @@ import java.io.IOException;
 final class RecordedPreview {
     private MediaPlayer player;
 
+    static boolean useRecording(int style,String path){return style==0&&path!=null;}
+
     static String standard(int id){
         if(id>=0&&id<100)return "previews/kokoro/"+id+".mp3";
         if((id>=100&&id<=103)||(id>=200&&id<=219)||id==230)return "previews/"+id+".mp3";
@@ -26,10 +28,10 @@ final class RecordedPreview {
     }
 
     static String hint(){
-        return Reader.tr("Tap Play for a recording. Hold Play to hear live narration.",
-            "Toca Reproducir para oír una grabación. Mantén pulsado para escuchar la narración en vivo.",
-            "Apasă Redă pentru o înregistrare. Ține apăsat pentru a asculta lectura în timp real.",
-            "Touchez Lecture pour un extrait enregistré. Maintenez pour écouter la narration en direct.");
+        return Reader.tr("Tap Play to hear your settings. With both off, a recording plays when available. Hold Play for a generated sample.",
+            "Toca Reproducir para escuchar tus ajustes. Con ambos desactivados se usa una grabación si está disponible. Mantén pulsado para generar una muestra.",
+            "Apasă Redă pentru a asculta setările. Cu ambele dezactivate se folosește o înregistrare, dacă există. Ține apăsat pentru a genera o mostră.",
+            "Touchez Lecture pour entendre vos réglages. Si les deux sont désactivés, un extrait enregistré est utilisé si disponible. Maintenez pour générer un extrait.");
     }
 
     static String playing(){

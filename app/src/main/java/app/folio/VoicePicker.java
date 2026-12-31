@@ -308,7 +308,10 @@ final class VoicePicker extends FolioScreen {
             play.setOnClickListener(v->{
                 if(active==play){stop();return;}
                 stop();
-                previewRecording(play,RecordedPreview.forVoice(ref,qwenLanguage),name+" · Qwen",live);
+                String path=RecordedPreview.forVoice(ref,qwenLanguage);
+                if(RecordedPreview.useRecording(n.neural.smoothing(null),path))
+                    previewRecording(play,path,name+" · Qwen",live);
+                else live.run();
             });
             play.setOnLongClickListener(v->{live.run();return true;});
             View rule=new View(r);rule.setBackgroundColor(MINT);rows.addView(rule,-1,r.dp(1));
@@ -331,7 +334,8 @@ final class VoicePicker extends FolioScreen {
             }).setNegativeButton("Cancel",null).show();
     }
     private void previewQwen(Icons icon,int ref){
-        String lang=qwenLanguage;String passage=ModelVoices.sample(lang);
+        String lang=qwenLanguage;String passage=VoiceSampleText.forLanguage(lang);
+        if(passage==null)passage=ModelVoices.sample(lang);
         if(passage.length()>180){int end=passage.lastIndexOf('.',180);passage=passage.substring(0,end>40?end+1:180);}
         Cast.Part part=ModelVoices.withRef(new Cast.Part(passage,"Narrator",ModelVoices.raw(ref),1f,1f),ref,lang);
         List<Cast.Part> parts=Collections.singletonList(part);
@@ -429,14 +433,15 @@ final class VoicePicker extends FolioScreen {
         }
         if(v==null&&VoiceStorage.hasCopy(r,id)){TextView remove=r.chip("Delete",()->removeVoice(id,name));r.pad(remove,5,5);line.addView(remove);}
         else if(v!=null){TextView manage=r.chip("Manage",()->settings.performClick());r.pad(manage,5,5);line.addView(manage);}
-        // Short presses use the packaged clip. Hold to audition the current voice settings.
         Icons play=r.icon(line,"Play",48,0,INK,null);
         play.setContentDescription(Ui.s(R.string.ui_preview)+name);
         play.setOnClickListener(b->{
             if(active==play){stop();return;}
             choose.run();
             String path=v==null?RecordedPreview.standard(id):null;
-            previewRecording(play,path,name,()->preview(play,id,v,true));
+            if(RecordedPreview.useRecording(n.neural.smoothing(null),path))
+                previewRecording(play,path,name,()->preview(play,id,v,true));
+            else preview(play,id,v,n.neural.smoothing(null)==0);
         });
         if(v==null&&(RecordedPreview.standard(id)!=null||ready))
             play.setOnLongClickListener(b->{choose.run();preview(play,id,null,false);return true;});

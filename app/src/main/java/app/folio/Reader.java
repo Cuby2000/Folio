@@ -1046,7 +1046,8 @@ public class Reader extends Activity {
     }
     View outerRow(int i){
         View row=rows.get(i);
-        return row.getParent() instanceof FrameLayout?(View)row.getParent():row;
+        while(row.getParent() instanceof View&&row.getParent()!=body)row=(View)row.getParent();
+        return row;
     }
     void focusReading(){
         if(n==null||n.loading||busy||n.making)return;
@@ -1370,7 +1371,8 @@ public class Reader extends Activity {
         t.setText(styledPassage(index));
         t.setTypeface(readingFace(readerFont()));t.setJustificationMode(n.prefs.getBoolean("justifyText",false)?android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD:android.graphics.text.LineBreaker.JUSTIFICATION_MODE_NONE);
         installWordSelection(t,index);t.setLineSpacing(dp(n.prefs.getBoolean("spacing",false)?10:4),1.05f);pad(t,5,5);if(n.verseStart(index))t.setPadding(dp(5),dp(14),dp(5),dp(5));t.setIncludeFontPadding(false);
-        if(!n.chapters.isEmpty()&&n.chapters.get(0).bible&&Chapters.standaloneBibleHeading(n.lines.get(index))){
+        if(!n.chapters.isEmpty()&&(n.chapters.get(0).bible?Chapters.standaloneBibleHeading(n.lines.get(index)):
+            n.chapters.stream().anyMatch(entry->entry.position==index&&n.lines.get(index).trim().equalsIgnoreCase(entry.title.trim())))){
             if(n.chapters.stream().anyMatch(entry->entry.position==index)){
                 t.setTypeface(readingFace(readerFont()),Typeface.BOLD);
                 t.setGravity(Gravity.CENTER);
@@ -1384,6 +1386,13 @@ public class Reader extends Activity {
             FrameLayout layer=new FrameLayout(this);layer.addView(t,new FrameLayout.LayoutParams(-1,-2));
             if(!focusedReading)layer.addView(ink.layer(InkStore.key(n.id,"text",index,n.lines.get(index))),new FrameLayout.LayoutParams(-1,-1));
             outer=layer;
+        }
+        String bookTitle=n.bookHeading(index);
+        if(!bookTitle.isEmpty()){
+            LinearLayout group=box(true);
+            TextView heading=label(bookTitle,n.prefs.getInt("font",20),night?0xfff6eddf:0xff222222,true);
+            heading.setGravity(Gravity.CENTER);heading.setAccessibilityHeading(true);pad(heading,5,16);
+            group.addView(heading,-1,-2);group.addView(outer,-1,-2);outer=group;
         }
         if(prepend){body.addView(outer,0,new LinearLayout.LayoutParams(-1,-2));rows.add(0,t);}
         else{body.addView(outer,-1,-2);rows.add(t);}

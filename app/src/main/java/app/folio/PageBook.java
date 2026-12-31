@@ -40,13 +40,26 @@ final class PageBook extends FrameLayout {
             List<String> lines=n.lines;
             first=f;int count=Math.min(Reader.PAGE,lines.size()-f);starts=new int[count+1];
             StringBuilder b=new StringBuilder();
+            List<int[]> headings=new ArrayList<>();
             for(int i=0;i<count;i++){
                 if(i>0&&n.verseStart(f+i))b.append('\n');
+                String heading=n.bookHeading(f+i);
+                if(!heading.isEmpty()){
+                    int start=b.length();b.append(heading);headings.add(new int[]{start,b.length()});b.append('\n');
+                }
                 starts[i]=b.length();b.append(n.displayLine(f+i));if(i+1<count)b.append('\n');
             }
             starts[count]=b.length();
             content=new SpannableString(b.toString());
+            for(int[] heading:headings)content.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),heading[0],heading[1],Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             for(int i=0;i<count;i++)BibleLabels.apply(content,starts[i],n,f+i);
+            for(Chapters.Entry entry:n.chapters){
+                int local=entry.position-first;
+                if(entry.bible||local<0||local>=count)continue;
+                String text=n.displayLine(entry.position);
+                if(text.trim().equalsIgnoreCase(entry.title.trim()))
+                    content.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),starts[local],starts[local]+text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
         }
         int local(int offset){
             int i=Arrays.binarySearch(starts,Math.max(0,offset));

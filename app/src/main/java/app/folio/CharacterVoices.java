@@ -4,13 +4,15 @@ import android.graphics.Color;
 import android.media.AudioManager;
 import android.view.*;
 import android.widget.*;
+import java.io.*;
 import java.util.*;
 import static app.folio.Reader.*;
 
 /** Per-book Qwen character cards with independent preview and voice assignment. */
 final class CharacterVoices extends FolioScreen {
     final Reader r;final Narrator n;final String book;
-    LinearLayout list;TextView status,summary;EditText search;boolean previewing,closed,customOnly;int serial;
+    LinearLayout list;TextView status,summary;EditText search;boolean previewing,customOnly;
+    volatile boolean closed;volatile int serial;
     private final RecordedPreview recorded=new RecordedPreview();
     private boolean stockPreview;
     String playingCharacter="";int playingVoice=-1;
@@ -118,7 +120,12 @@ final class CharacterVoices extends FolioScreen {
             if(same)return;
         }
         String path=RecordedPreview.forVoice(ref,part.language);
-        if(path==null){preview(part);return;}
+        if(!RecordedPreview.useRecording(n.neural.smoothing(null),path)){
+            if(path!=null&&ModelVoices.model(ref)!=ModelVoices.QWEN&&!modelReady(ref))
+                previewProcessedSample(part,path);
+            else preview(part);
+            return;
+        }
         if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
             sampleFeedback(Ui.t("Audio is in use."),false);return;
         }
@@ -137,6 +144,38 @@ final class CharacterVoices extends FolioScreen {
             if(request==serial){sampleFeedback(RecordedPreview.playing()+" · "+ModelVoices.label(ref),false);render();}
         },()->{if(request==serial)stopPreview();},retry);
         if(!opened)retry.run();
+    }
+
+    private void previewProcessedSample(Cast.Part part,String path){
+        int ref=ModelVoices.partRef(part),id=ModelVoices.raw(ref);
+        if(n.audio.requestAudioFocus(n.focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
+            sampleFeedback(Ui.t("Audio is in use."),false);return;
+        }
+        previewing=true;playingCharacter=part.character;playingVoice=ref;
+        int request=++serial;
+        sampleFeedback("Preparing voice sample…",true);render();
+        new Thread(()->{
+            try{
+                File root=new File(r.getNoBackupFilesDir(),"voice-preview-cache");
+                File file=VoicePreviewCache.cached(root,id);
+                if(file==null){
+                    try(InputStream in=r.getAssets().open(path)){
+                        file=VoicePreviewCache.save(root,id,in,()->request!=serial||closed);
+                    }
+                }
+                File sample=file;
+                n.main.post(()->{
+                    if(request!=serial||closed||!previewing)return;
+                    n.neural.previewSampleFile(sample,id,"",n.speed,hit->{
+                        if(request==serial){sampleFeedback("Playing processed sample · "+part.character,false);render();}
+                    },()->{if(request==serial)stopPreview();},()->{
+                        if(request==serial){stopPreview();sampleFeedback("Voice preview failed · try again",false);}
+                    });
+                });
+            }catch(IOException error){n.main.post(()->{
+                if(request==serial&&!closed){stopPreview();sampleFeedback("Voice sample unavailable",false);}
+            });}
+        },"Folio styled character sample").start();
     }
 
     void preview(Cast.Part part){

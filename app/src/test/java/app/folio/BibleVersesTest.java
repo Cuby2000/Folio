@@ -31,11 +31,23 @@ public class BibleVersesTest {
         assertEquals("Iar\n23 făcu cerul\n24 și pământul\n25 și toate celelalte.",verses.display(3,source.get(3)));
     }
 
-    @Test public void ordinaryBooksKeepNumbersAndHeadings(){
+    @Test public void ordinaryBooksKeepNumbersAndSilenceHeadings(){
         String raw="Chapter 1\n\n1 A title.\n2 Be careful.\n\nChapter 2\n\nThere were 40 people.";
         List<String> source=Passages.split(raw);
         BibleVerses verses=BibleVerses.analyze(raw,source,Chapters.scan(raw,source));
-        assertSame(source,verses.speech(source));
+        assertEquals("",verses.speech(source).get(0));
+        assertEquals(source.size(),verses.speech(source).size());
+        assertTrue(verses.speech(source).stream().anyMatch(s->s.contains("40 people")));
+        assertEquals(source.get(0),verses.display(0,source.get(0)));
+    }
+
+    @Test public void ordinaryHeadingKeepsFollowingProse(){
+        List<String> source=java.util.Arrays.asList("Chapter 1 The beginning. The story starts here.","Later text.");
+        List<Chapters.Entry> chapters=java.util.Collections.singletonList(new Chapters.Entry(0,"Chapter 1 The beginning."));
+        BibleVerses view=BibleVerses.analyze("",source,chapters);
+        assertEquals("The story starts here.",view.speech(source).get(0));
+        assertEquals(source.get(0),view.display(0,source.get(0)));
+        assertEquals("Later text.",view.speech(source).get(1));
     }
 
     @Test public void silentAndSpokenBibleSegmentsUseOneRate(){
