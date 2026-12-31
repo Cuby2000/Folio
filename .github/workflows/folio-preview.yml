@@ -179,8 +179,6 @@ jobs:
           python -m venv /tmp/folio-kokoro-preview
           /tmp/folio-kokoro-preview/bin/pip install sherpa-onnx==1.13.8 numpy
           /tmp/folio-kokoro-preview/bin/python tools/kokoro_previews.py
-      - name: Bundle verified offline Qwen voice model
-        run: python3 tools/bundle_qwen.py
       - name: Bundle Spanish offline dictionary
         run: python3 tools/bundle_dictionary.py
       - name: Prepare offline ambient MP3 loops
@@ -206,7 +204,9 @@ jobs:
           fi
           echo "Compact APK bytes: $(stat -c%s "$APK")"
           unzip -l "$APK" | grep -F "assets/speech/pocket-es.zip"
-          python3 tools/bundle_qwen.py --check-apk "$APK"
+          if unzip -l "$APK" | grep -E "assets/.*/qwen-[0-9]+\.gguf"; then
+            echo "Qwen must be downloaded separately"; exit 1
+          fi
           python3 tools/bundle_dictionary.py --check-apk "$APK"
           python3 tools/bundle_ambience.py --check-apk "$APK"
           python3 tests/visual_assets.py "$APK"

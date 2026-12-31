@@ -42,7 +42,7 @@ For subsequent releases, sign locally, verify the certificate above and use the 
 
 ## Reader 1.20 update
 
-Qwen is included in the APK and prepared locally. Manual backup now includes generated audio and timing files (stop generation and playback first); optional alignment/dictionary packs remain separate. Automatic notes-only backups stay small. The renderer remembers an interrupted job and resumes it on supported service restarts or when the app opens; Android force-stop and processing time limits still apply. For reliable word highlighting, install the optional model. Sentence highlighting is used if timing data is unavailable; no invented character timing is used.
+Qwen is an optional download and runs locally after installation. Manual backup now includes generated audio and timing files (stop generation and playback first); optional alignment/dictionary packs remain separate. Automatic notes-only backups stay small. The renderer remembers an interrupted job and resumes it on supported service restarts or when the app opens; Android force-stop and processing time limits still apply. For reliable word highlighting, install the optional model. Sentence highlighting is used if timing data is unavailable; no invented character timing is used.
 
 To sign any successful later CI build and smoke test with the existing Reader key, run:
 
@@ -60,7 +60,7 @@ Based on the Qwen-enabled Reader 1.28 revision 8844cdf (successful Android build
   without erasing previously stored reading progress or recordings.
 - Full available language packs can be requested in onboarding or Offline languages.
   Missing models are deduplicated; the large dictionary and extra voice models are
-  optional downloads. Qwen remains the included shared multilingual model.
+  optional downloads. Qwen is available as an optional shared multilingual model download.
 - Settings and reading tools are grouped by purpose; voice library is directly
   accessible from Home. The antique bookshelf is optional, grows vertically,
   and keeps edition grouping and the existing list view.
